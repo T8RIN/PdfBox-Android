@@ -76,9 +76,9 @@ public class PDDeviceCMYK extends PDDeviceColorSpace
       float y = value[2];
       float k = value[3];
 
-      float r = 255 * (1 - c) * (1 - k);
-      float g = 255 * (1 - m) * (1 - k);
-      float b = 255 * (1 - y) * (1 - k);
+      float r = (1 - c) * (1 - k);
+      float g = (1 - m) * (1 - k);
+      float b = (1 - y) * (1 - k);
       return new float[] { r, g, b };
    }
 

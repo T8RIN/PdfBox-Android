@@ -17,16 +17,20 @@ package com.tom_roush.pdfbox.pdmodel.graphics.shading;
 
 import android.graphics.PointF;
 import android.graphics.RectF;
-import android.util.Log;
 
+import java.io.BufferedInputStream;
+import java.io.EOFException;
 import java.io.IOException;
-import java.util.List;
+import java.io.InputStream;
 
 import com.tom_roush.harmony.awt.geom.AffineTransform;
 import com.tom_roush.harmony.javax.imageio.stream.ImageInputStream;
+import com.tom_roush.harmony.javax.imageio.stream.ImageInputStreamImpl;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.cos.COSNumber;
+import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.pdmodel.common.PDRange;
 import com.tom_roush.pdfbox.util.Matrix;
 
@@ -42,7 +46,6 @@ abstract class PDTriangleBasedShadingType extends PDShading
 
     private int bitsPerCoordinate = -1;
     private int bitsPerColorComponent = -1;
-    private int numberOfColorComponents = -1;
 
     PDTriangleBasedShadingType(COSDictionary shadingDictionary)
     {
@@ -59,7 +62,6 @@ abstract class PDTriangleBasedShadingType extends PDShading
         if (bitsPerColorComponent == -1)
         {
             bitsPerColorComponent = getCOSObject().getInt(COSName.BITS_PER_COMPONENT, -1);
-            Log.d("PdfBox-Android", "bitsPerColorComponent: " + bitsPerColorComponent);
         }
         return bitsPerColorComponent;
     }
@@ -86,7 +88,6 @@ abstract class PDTriangleBasedShadingType extends PDShading
         if (bitsPerCoordinate == -1)
         {
             bitsPerCoordinate = getCOSObject().getInt(COSName.BITS_PER_COORDINATE, -1);
-            Log.d("PdfBox-Android", "bitsPerCoordinate: " + (Math.pow(2, bitsPerCoordinate) - 1));
         }
         return bitsPerCoordinate;
     }
@@ -109,13 +110,9 @@ abstract class PDTriangleBasedShadingType extends PDShading
      */
     public int getNumberOfColorComponents() throws IOException
     {
-        if (numberOfColorComponents == -1)
-        {
-            numberOfColorComponents = getFunction() != null ? 1
-                : getColorSpace().getNumberOfComponents();
-            Log.d("PdfBox-Android", "numberOfColorComponents: " + numberOfColorComponents);
-        }
-        return numberOfColorComponents;
+        // A /Function array also takes a single interpolated input.
+        return getCOSObject().getDictionaryObject(COSName.FUNCTION) == null ?
+            getColorSpace().getNumberOfComponents() : 1;
     }
 
     /**
@@ -127,7 +124,7 @@ abstract class PDTriangleBasedShadingType extends PDShading
     {
         if (decode == null)
         {
-            decode = (COSArray) getCOSObject().getDictionaryObject(COSName.DECODE);
+            decode = getCOSObject().getCOSArray(COSName.DECODE);
         }
         return decode;
     }
@@ -153,7 +150,9 @@ abstract class PDTriangleBasedShadingType extends PDShading
     {
         PDRange retval = null;
         COSArray decodeValues = getDecodeValues();
-        if (decodeValues != null && decodeValues.size() >= paramNum * 2 + 1)
+        if (decodeValues != null && paramNum >= 0 && paramNum < decodeValues.size() / 2 &&
+            decodeValues.getObject(2 * paramNum) instanceof COSNumber &&
+            decodeValues.getObject(2 * paramNum + 1) instanceof COSNumber)
         {
             retval = new PDRange(decodeValues, paramNum);
         }
@@ -171,7 +170,7 @@ abstract class PDTriangleBasedShadingType extends PDShading
      */
     protected float interpolate(float src, long srcMax, float dstMin, float dstMax)
     {
-        return dstMin + (src * (dstMax - dstMin) / srcMax);
+        return (float) (dstMin + src * ((double) dstMax - dstMin) / srcMax);
     }
 
     /**
@@ -191,12 +190,12 @@ abstract class PDTriangleBasedShadingType extends PDShading
         PDRange rangeX, PDRange rangeY, PDRange[] colRangeTab,
         Matrix matrix, AffineTransform xform) throws IOException
     {
+        int numberOfColorComponents = colRangeTab.length;
         float[] colorComponentTab = new float[numberOfColorComponents];
         long x = input.readBits(bitsPerCoordinate);
         long y = input.readBits(bitsPerCoordinate);
         float dstX = interpolate(x, maxSrcCoord, rangeX.getMin(), rangeX.getMax());
         float dstY = interpolate(y, maxSrcCoord, rangeY.getMin(), rangeY.getMax());
-        Log.d("PdfBox-Android", "coord: " + String.format("[%06X,%06X] -> [%f,%f]", x, y, dstX, dstY));
         PointF p = matrix.transformPoint(dstX, dstY);
         xform.transform(p, p);
 
@@ -205,8 +204,6 @@ abstract class PDTriangleBasedShadingType extends PDShading
             int color = (int) input.readBits(bitsPerColorComponent);
             colorComponentTab[n] = interpolate(color, maxSrcColor, colRangeTab[n].getMin(),
                 colRangeTab[n].getMax());
-            Log.d("PdfBox-Android", "color[" + n + "]: " + color + "/" + String.format("%02x", color)
-                + "-> color[" + n + "]: " + colorComponentTab[n]);
         }
 
         // "Each set of vertex data shall occupy a whole number of bytes.
@@ -221,28 +218,153 @@ abstract class PDTriangleBasedShadingType extends PDShading
         return new Vertex(p, colorComponentTab);
     }
 
-    abstract List<ShadedTriangle> collectTriangles(AffineTransform xform, Matrix matrix) throws IOException;
+    interface TriangleConsumer
+    {
+        void accept(ShadedTriangle triangle) throws IOException;
+    }
+
+    // Process triangles in stream order. Type 5 only needs one lattice row and
+    // types 6 and 7 only need the preceding patch for shared edges.
+    final void processTriangles(AffineTransform xform, Matrix matrix, TriangleConsumer target)
+        throws IOException
+    {
+        if (!(getCOSObject() instanceof COSStream))
+        {
+            return;
+        }
+        try (InputStream stream = new BufferedInputStream(((COSStream) getCOSObject()).createInputStream()))
+        {
+            MeshInput input = new MeshInput(stream, xform, matrix);
+            readTriangles(input, target);
+        }
+    }
+
+    abstract void readTriangles(MeshInput input, TriangleConsumer target) throws IOException;
+
+    /**
+     * Forward-only reader for the packed values in a shading stream. No seeking
+     * or buffering of previously consumed vertices is necessary.
+     */
+    final class MeshInput extends ImageInputStreamImpl
+    {
+        private final InputStream stream;
+        private int current;
+        final Matrix matrix;
+        final AffineTransform xform;
+        final PDRange rangeX;
+        final PDRange rangeY;
+        final PDRange[] colors;
+        final long maxCoord;
+        final long maxColor;
+        final int flagBits;
+
+        MeshInput(InputStream stream, AffineTransform xform, Matrix matrix) throws IOException
+        {
+            this.stream = stream;
+            this.matrix = matrix;
+            this.xform = xform;
+            int coordinateBits = getBitsPerCoordinate();
+            int colorBits = getBitsPerComponent();
+            flagBits = PDTriangleBasedShadingType.this instanceof PDShadingType4 ?
+                ((PDShadingType4) PDTriangleBasedShadingType.this).getBitsPerFlag() : 0;
+            if (coordinateBits < 1 || coordinateBits > 32 || colorBits < 1 || colorBits > 16 ||
+                getShadingType() != SHADING_TYPE5 && flagBits != 2 && flagBits != 4 && flagBits != 8)
+            {
+                throw new IOException("Invalid mesh bit depths");
+            }
+            maxCoord = (1L << coordinateBits) - 1;
+            maxColor = (1L << colorBits) - 1;
+            int count = getNumberOfColorComponents();
+            if (count < 1 || count > 32)
+            {
+                throw new IOException("Invalid mesh component count: " + count);
+            }
+            rangeX = range(0);
+            rangeY = range(1);
+            colors = new PDRange[count];
+            for (int i = 0; i < count; i++)
+            {
+                colors[i] = range(2 + i);
+            }
+        }
+
+        private PDRange range(int index) throws IOException
+        {
+            PDRange result = getDecodeForParameter(index);
+            if (result == null)
+            {
+                throw new IOException("Missing mesh /Decode range " + index);
+            }
+            return result;
+        }
+
+        boolean hasNext() throws IOException
+        {
+            stream.mark(1);
+            int next = stream.read();
+            stream.reset();
+            return next != -1;
+        }
+
+        int flag() throws IOException
+        {
+            return (int) (readBits(flagBits) & 3);
+        }
+
+        Vertex vertex() throws IOException
+        {
+            return readVertex(this, maxCoord, maxColor, rangeX, rangeY, colors, matrix, xform);
+        }
+
+        @Override
+        public long readBits(int count) throws IOException
+        {
+            long result = 0;
+            while (count > 0)
+            {
+                if (bitOffset == 0)
+                {
+                    current = stream.read();
+                    if (current == -1)
+                    {
+                        throw new EOFException("Truncated mesh data");
+                    }
+                }
+                int bits = Math.min(8 - bitOffset, count);
+                int shift = 8 - bitOffset - bits;
+                result = (result << bits) | ((current >> shift) & ((1 << bits) - 1));
+                bitOffset = (bitOffset + bits) & 7;
+                count -= bits;
+            }
+            return result;
+        }
+
+        @Override
+        public int read() throws IOException
+        {
+            bitOffset = 0;
+            return stream.read();
+        }
+
+        @Override
+        public int read(byte[] bytes, int offset, int length) throws IOException
+        {
+            bitOffset = 0;
+            return stream.read(bytes, offset, length);
+        }
+    }
 
     @Override
     public RectF getBounds(AffineTransform xform, Matrix matrix) throws IOException
     {
-        RectF bounds = null;
-        for (ShadedTriangle shadedTriangle : collectTriangles(xform, matrix))
-        {
-            if (bounds == null)
+        final RectF bounds = new RectF(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY);
+        processTriangles(xform, matrix, triangle -> {
+            for (PointF point : triangle.corner)
             {
-                bounds = new RectF(shadedTriangle.corner[0].x,
-                    shadedTriangle.corner[0].y, 0, 0);
+                bounds.union(point.x, point.y);
             }
-            bounds.union(shadedTriangle.corner[0].x, shadedTriangle.corner[0].y);
-            bounds.union(shadedTriangle.corner[1].x, shadedTriangle.corner[1].y);
-            bounds.union(shadedTriangle.corner[2].x, shadedTriangle.corner[2].y);
-        }
-        if (bounds == null)
-        {
-            // Speeds up files where triangles are empty, e.g. ghostscript file 690425
-            return new RectF();
-        }
-        return bounds;
+        });
+        return bounds.isEmpty() ? new RectF() : bounds;
     }
 }

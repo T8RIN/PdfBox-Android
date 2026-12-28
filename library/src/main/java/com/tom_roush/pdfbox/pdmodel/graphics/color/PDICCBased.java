@@ -17,7 +17,6 @@
 package com.tom_roush.pdfbox.pdmodel.graphics.color;
 
 import android.graphics.Bitmap;
-import android.util.Log;
 
 import java.io.IOException;
 
@@ -28,6 +27,7 @@ import com.tom_roush.pdfbox.cos.COSObject;
 import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
+import com.tom_roush.pdfbox.pdmodel.ResourceCache;
 import com.tom_roush.pdfbox.pdmodel.common.PDStream;
 
 /**
@@ -43,11 +43,6 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
    private int numberOfComponents = -1;
    private PDColorSpace alternateColorSpace;
    private PDColor initialColor;
-   private boolean isRGB = false;
-   // allows to force using alternate color space instead of ICC color space for performance
-   // reasons with LittleCMS (LCMS), see PDFBOX-4309
-   // WARNING: do not activate this in a conforming reader
-   private boolean useOnlyAlternateColorSpace = true;
 
    /**
     * Creates a new ICC color space with an empty stream.
@@ -76,10 +71,14 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
    public PDICCBased(COSArray iccArray) throws IOException
    {
       checkArray(iccArray);
-      useOnlyAlternateColorSpace = true;
       array = iccArray;
       stream = new PDStream((COSStream) iccArray.getObject(1));
-      loadICCProfile();
+      alternateColorSpace = getAlternateColorSpace();
+      if (alternateColorSpace.getNumberOfComponents() != getNumberOfComponents())
+      {
+         throw new IOException("ICCBased color space has incompatible alternate color space");
+      }
+      initialColor = alternateColorSpace.getInitialColor();
    }
 
    /**
@@ -95,25 +94,20 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
    {
       checkArray(iccArray);
       COSBase base = iccArray.get(1);
-      COSObject indirect = null;
-      if (base instanceof COSObject)
+      ResourceCache cache = resources == null ? null : resources.getResourceCache();
+      if (base instanceof COSObject && cache != null)
       {
-         indirect = (COSObject) base;
-      }
-      if (indirect != null && resources != null && resources.getResourceCache() != null)
-      {
-         PDColorSpace space = resources.getResourceCache().getColorSpace(indirect);
+         COSObject indirect = (COSObject) base;
+         PDColorSpace space = cache.getColorSpace(indirect);
          if (space instanceof PDICCBased)
          {
             return (PDICCBased) space;
          }
+         PDICCBased newSpace = new PDICCBased(iccArray);
+         cache.put(indirect, newSpace);
+         return newSpace;
       }
-      PDICCBased space = new PDICCBased(iccArray);
-      if (indirect != null && resources != null && resources.getResourceCache() != null)
-      {
-         resources.getResourceCache().put(indirect, space);
-      }
-      return space;
+      return new PDICCBased(iccArray);
    }
 
    private static void checkArray(COSArray iccArray) throws IOException
@@ -143,47 +137,9 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
       return stream;
    }
 
-   /**
-    * Load the ICC profile, or init alternateColorSpace color space.
-    */
-   private void loadICCProfile() throws IOException
-   {
-      if (useOnlyAlternateColorSpace)
-      {
-         try
-         {
-            fallbackToAlternateColorSpace(null);
-            return;
-         }
-         catch ( IOException e )
-         {
-            Log.w("PdfBox-Android", "Error initializing alternate color space: " + e.getLocalizedMessage());
-         }
-      }
-   }
-
-   private void fallbackToAlternateColorSpace(Exception e) throws IOException
-   {
-      alternateColorSpace = getAlternateColorSpace();
-      if (alternateColorSpace.equals(PDDeviceRGB.INSTANCE))
-      {
-         isRGB = true;
-      }
-      if ( e != null )
-      {
-         Log.w("PdfBox-Android", "Can't read embedded ICC profile (" + e.getLocalizedMessage() +
-             "), using alternate color space: " + alternateColorSpace.getName());
-      }
-      initialColor = alternateColorSpace.getInitialColor();
-   }
-
    @Override
    public float[] toRGB(float[] value) throws IOException
    {
-      if (isRGB)
-      {
-         return value;
-      }
       return alternateColorSpace.toRGB(value);
    }
 
@@ -272,7 +228,7 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
     */
    public COSStream getMetadata()
    {
-      return (COSStream)stream.getCOSObject().getDictionaryObject(COSName.METADATA);
+      return stream.getCOSObject().getCOSStream(COSName.METADATA);
    }
 
    /**

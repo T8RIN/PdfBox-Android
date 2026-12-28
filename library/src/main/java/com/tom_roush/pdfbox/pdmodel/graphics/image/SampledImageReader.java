@@ -26,16 +26,21 @@ import android.util.Log;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.List;
 
-import com.tom_roush.harmony.javax.imageio.stream.ImageInputStream;
-import com.tom_roush.harmony.javax.imageio.stream.MemoryCacheImageInputStream;
 import com.tom_roush.pdfbox.cos.COSArray;
+import com.tom_roush.pdfbox.cos.COSBase;
+import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNumber;
 import com.tom_roush.pdfbox.filter.DecodeOptions;
 import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceCMYK;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDJPXColorSpace;
+import com.tom_roush.pdfbox.util.GraphicsUtil;
 
 /**
  * Reads a sampled image from a PDF file.
@@ -43,6 +48,9 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
  */
 final class SampledImageReader
 {
+    private static final List<String> DCT_FILTERS = Arrays.asList(
+        COSName.DCT_DECODE.getName(), COSName.DCT_DECODE_ABBREVIATION.getName());
+
     private SampledImageReader()
     {
     }
@@ -59,119 +67,84 @@ final class SampledImageReader
         int width = pdImage.getWidth();
         int height = pdImage.getHeight();
 
-        // compose to ARGB
+        GraphicsUtil.checkBitmapDimensions(width, height);
         Bitmap masked = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        Canvas g = new Canvas(masked);
+        new Canvas(masked).drawRect(0, 0, width, height, paint);
 
-        // draw the mask
-        //g.drawImage(mask, 0, 0, null);
-
-        // fill with paint using src-in
-        //g.setComposite(AlphaComposite.SrcIn);
-        g.drawRect(0, 0, width, height, paint);
-
-        // set the alpha
-
-        // avoid getting a Bitmap for the mask to lessen memory footprint.
-        // Such masks are always bpc=1 and have no colorspace, but have a decode.
-        // (see 8.9.6.2 Stencil Masking)
-        ImageInputStream iis = null;
-        try
+        // Stencil masks are always one bit per sample, padded to whole rows.
+        float[] decode = getDecodeArray(pdImage, PDDeviceGray.INSTANCE, 1);
+        int transparent = decode[0] < decode[1] ? 1 : 0;
+        byte[] row = new byte[(width + 7) / 8];
+        int[] pixels = new int[width];
+        try (InputStream input = pdImage.createInputStream())
         {
-            iis = new MemoryCacheImageInputStream(pdImage.createInputStream());
-            final float[] decode = getDecodeArray(pdImage);
-            int value = decode[0] < decode[1] ? 1 : 0;
-            int rowLen = width / 8;
-            if (width % 8 > 0)
-            {
-                rowLen++;
-            }
-            byte[] buff = new byte[rowLen];
             for (int y = 0; y < height; y++)
             {
-                int x = 0;
-                int readLen = iis.read(buff);
-                for (int r = 0; r < rowLen && r < readLen; r++)
-                {
-                    int byteValue = buff[r];
-                    int mask = 128;
-                    int shift = 7;
-                    for (int i = 0; i < 8; i++)
-                    {
-                        int bit = (byteValue & mask) >> shift;
-                        mask >>= 1;
-                        --shift;
-                        if (bit == value)
-                        {
-                            masked.setPixel(x, y, Color.TRANSPARENT);
-                        }
-                        x++;
-                        if (x == width)
-                        {
-                            break;
-                        }
-                    }
-                }
-                if (readLen != rowLen)
+                if (IOUtils.populateBuffer(input, row) < row.length)
                 {
                     Log.w("PdfBox-Android", "premature EOF, image will be incomplete");
                     break;
                 }
+                masked.getPixels(pixels, 0, width, 0, y, width, 1);
+                for (int x = 0; x < width; x++)
+                {
+                    if (((row[x >> 3] >> (7 - (x & 7))) & 1) == transparent)
+                    {
+                        pixels[x] = Color.TRANSPARENT;
+                    }
+                }
+                masked.setPixels(pixels, 0, width, 0, y, width, 1);
             }
         }
-        finally
-        {
-            if (iis != null)
-            {
-                iis.close();
-            }
-        }
-
         return masked;
     }
 
-    /**
-     * Returns the content of the given image as an AWT buffered image with an RGB color space.
-     * If a color key mask is provided then an ARGB image is returned instead.
-     * This method never returns null.
-     * @param pdImage the image to read
-     * @param colorKey an optional color key mask
-     * @return content of this image as an RGB buffered image
-     * @throws IOException if the image cannot be read
-     */
     public static Bitmap getRGBImage(PDImage pdImage, COSArray colorKey) throws IOException
     {
         return getRGBImage(pdImage, null, 1, colorKey);
     }
 
-    private static Rect clipRegion(PDImage pdImage, Rect region)
+    private static Rect clipRegion(int width, int height, Rect region, int subsampling)
+        throws IOException
     {
-        if (region == null)
+        Rect clipped = new Rect(0, 0, width, height);
+        if (subsampling < 1 || clipped.isEmpty() || region != null && !clipped.intersect(region))
         {
-            return new Rect(0, 0, pdImage.getWidth(), pdImage.getHeight());
+            throw new IOException("Invalid image region or subsampling");
         }
-        else
+        return clipped;
+    }
+
+    static Bitmap sampleBitmap(Bitmap bitmap, Rect region, int subsampling) throws IOException
+    {
+        if (region == null && subsampling == 1)
         {
-            int x = Math.max(0, region.left);
-            int y = Math.max(0, region.top);
-            int width = Math.min(region.width(), pdImage.getWidth() - x);
-            int height = Math.min(region.height(), pdImage.getHeight() - y);
-            return new Rect(x, y, width, height);
+            return bitmap;
         }
+        Rect clipped = clipRegion(bitmap.getWidth(), bitmap.getHeight(), region, subsampling);
+        if (subsampling == 1)
+        {
+            return Bitmap.createBitmap(bitmap, clipped.left, clipped.top, clipped.width(), clipped.height());
+        }
+        int width = 1 + (clipped.width() - 1) / subsampling;
+        int height = 1 + (clipped.height() - 1) / subsampling;
+        Bitmap result = Bitmap.createBitmap(width, height, bitmap.getConfig());
+        int[] row = new int[clipped.width()];
+        for (int y = 0; y < height; y++)
+        {
+            bitmap.getPixels(row, 0, row.length, clipped.left, clipped.top + y * subsampling, row.length, 1);
+            for (int x = 1; x < width; x++)
+            {
+                row[x] = row[x * subsampling];
+            }
+            result.setPixels(row, 0, width, 0, y, width, 1);
+        }
+        return result;
     }
 
     /**
-     * Returns the content of the given image as a newly created Bitmap with an RGB color space.
-     * If a color key mask is provided then an ARGB image is returned instead.
-     * This method never returns null.
-     * @param pdImage the image to read
-     * @param region The region of the source image to get, or null if the entire image is needed.
-     *               The actual region will be clipped to the dimensions of the source image.
-     * @param subsampling The amount of rows and columns to advance for every output pixel, a value
-     * of 1 meaning every pixel will be read. It must not be larger than the image width or height.
-     * @param colorKey an optional color key mask
-     * @return content of this image as an (A)RGB buffered image
-     * @throws IOException if the image cannot be read
+     * Returns the requested part of a sampled image. PDF rows are byte-aligned,
+     * even when a pixel occupies only part of a byte.
      */
     public static Bitmap getRGBImage(PDImage pdImage, Rect region, int subsampling,
         COSArray colorKey) throws IOException
@@ -180,305 +153,205 @@ final class SampledImageReader
         {
             throw new IOException("Image stream is empty");
         }
-        Rect clipped = clipRegion(pdImage, region);
+        Rect clipped = clipRegion(pdImage.getWidth(), pdImage.getHeight(), region, subsampling);
+        int width = 1 + (clipped.width() - 1) / subsampling;
+        int height = 1 + (clipped.height() - 1) / subsampling;
+        GraphicsUtil.checkBitmapDimensions(width, height);
 
-        // get parameters, they must be valid or have been repaired
-        final PDColorSpace colorSpace = pdImage.getColorSpace();
-        final int numComponents = colorSpace.getNumberOfComponents();
-        final int width = (int) Math.ceil(clipped.width() / subsampling);
-        final int height = (int) Math.ceil(clipped.height() / subsampling);
-        final int bitsPerComponent = pdImage.getBitsPerComponent();
-
-        if (width <= 0 || height <= 0 || pdImage.getWidth() <= 0 || pdImage.getHeight() <= 0)
+        if ("jpg".equals(pdImage.getSuffix()))
         {
-            throw new IOException("image width and height must be positive");
+            return readJPEG(pdImage, region, subsampling);
         }
 
-        try
+        PDColorSpace colorSpace = pdImage.getColorSpace();
+        int components = colorSpace.getNumberOfComponents();
+        int bits = pdImage.getBitsPerComponent();
+        if (components <= 0 || components > 32 ||
+            bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16)
         {
-            if (bitsPerComponent == 1 && colorKey == null && numComponents == 1)
-            {
-                return from1Bit(pdImage, clipped, subsampling, width, height);
-            }
-
-            //
-            // An AWT raster must use 8/16/32 bits per component. Images with < 8bpc
-            // will be unpacked into a byte-backed raster. Images with 16bpc will be reduced
-            // in depth to 8bpc as they will be drawn to TYPE_INT_RGB images anyway. All code
-            // in PDColorSpace#toRGBImage expects an 8-bit range, i.e. 0-255.
-            final float[] defaultDecode = pdImage.getColorSpace().getDefaultDecode(8);
-            final float[] decode = getDecodeArray(pdImage);
-            if (pdImage.getSuffix() != null && pdImage.getSuffix().equals("jpg") && subsampling == 1)
-            {
-                return BitmapFactory.decodeStream(pdImage.createInputStream());
-            }
-            else if (bitsPerComponent == 8 && colorKey == null && Arrays.equals(decode, defaultDecode))
-            {
-                // convert image, faster path for non-decoded, non-colormasked 8-bit images
-                return from8bit(pdImage, clipped, subsampling, width, height);
-            }
-            Log.e("PdfBox-Android", "Trying to create other-bit image not supported");
-//        return fromAny(pdImage, colorKey, clipped, subsampling, width, height);
-            return from8bit(pdImage, clipped, subsampling, width, height);
+            throw new IOException("Invalid image components or bit depth: " + components + " x " + bits);
         }
-        catch (NegativeArraySizeException ex)
+        float[] decode = getDecodeArray(pdImage, colorSpace, bits);
+        if (decode.length != components * 2)
+        {
+            throw new IOException("Invalid decode array for " + colorSpace.getName());
+        }
+        float[] ranges = colorKey != null && colorKey.size() >= components * 2 ?
+            colorKey.toFloatArray() : null;
+        boolean direct = bits == 8 && ranges == null &&
+            Arrays.equals(decode, colorSpace.getDefaultDecode(bits));
+        boolean rgb = direct && (colorSpace == PDDeviceRGB.INSTANCE || colorSpace instanceof PDJPXColorSpace);
+        boolean gray = direct && colorSpace == PDDeviceGray.INSTANCE;
+        boolean cmyk = direct && colorSpace == PDDeviceCMYK.INSTANCE;
+        DecodeOptions options = new DecodeOptions(subsampling);
+        options.setSourceRegion(clipped);
+        try (InputStream input = pdImage.createInputStream(options))
+        {
+            int inputWidth = pdImage.getWidth();
+            if (options.isFilterSubsampled())
+            {
+                clipped = new Rect(0, 0, width, height);
+                inputWidth = width;
+                subsampling = 1;
+            }
+            long rowBits = (long) inputWidth * components * bits;
+            if (rowBits > Integer.MAX_VALUE || (rowBits + 7) / 8 > Runtime.getRuntime().maxMemory())
+            {
+                throw new IOException("Image row too wide");
+            }
+            byte[] row = new byte[(int) ((rowBits + 7) / 8)];
+            int[] pixels = new int[width];
+            float[] values = new float[components];
+            int[] palette = components == 1 && bits <= 8 && !gray ? new int[1 << bits] : null;
+            Bitmap result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            for (int y = 0; y < clipped.bottom; y++)
+            {
+                if (IOUtils.populateBuffer(input, row) != row.length)
+                {
+                    Log.w("PdfBox-Android", "premature EOF, image will be incomplete");
+                    break;
+                }
+                if (y < clipped.top || (y - clipped.top) % subsampling != 0)
+                {
+                    continue;
+                }
+                for (int x = 0; x < width; x++)
+                {
+                    int offset = (clipped.left + x * subsampling) * components;
+                    if (rgb)
+                    {
+                        pixels[x] = Color.rgb(row[offset] & 255, row[offset + 1] & 255, row[offset + 2] & 255);
+                    }
+                    else if (gray)
+                    {
+                        int value = row[offset] & 255;
+                        pixels[x] = Color.rgb(value, value, value);
+                    }
+                    else if (cmyk)
+                    {
+                        // Same conversion as PDDeviceCMYK without allocating a float array per pixel.
+                        int k = 255 - (row[offset + 3] & 255);
+                        pixels[x] = Color.rgb(((255 - (row[offset] & 255)) * k + 127) / 255,
+                            ((255 - (row[offset + 1] & 255)) * k + 127) / 255,
+                            ((255 - (row[offset + 2] & 255)) * k + 127) / 255);
+                    }
+                    else if (palette != null)
+                    {
+                        // Convert at most 256 distinct samples, including Indexed and Separation.
+                        int bit = offset * bits;
+                        int sample = (row[bit >> 3] >> (8 - bits - (bit & 7))) & (palette.length - 1);
+                        if (palette[sample] == 0)
+                        {
+                            palette[sample] = readPixel(row, offset, bits, values, decode, ranges, colorSpace);
+                        }
+                        pixels[x] = palette[sample];
+                    }
+                    else
+                    {
+                        pixels[x] = readPixel(row, offset, bits, values, decode, ranges, colorSpace);
+                    }
+                }
+                result.setPixels(pixels, 0, width, 0, (y - clipped.top) / subsampling, width, 1);
+            }
+            return result;
+        }
+        catch (IllegalArgumentException ex)
         {
             throw new IOException(ex);
         }
     }
 
-//    public static WritableRaster getRawRaster(PDImage pdImage) throws IOException TODO: PdfBox-Android
-
-//    private static void readRasterFromAny(PDImage pdImage, WritableRaster raster) TODO: PdfBox-Android
-
-    private static Bitmap from1Bit(PDImage pdImage, Rect clipped, final int subsampling,
-        final int width, final int height) throws IOException
+    private static Bitmap readJPEG(PDImage image, Rect region, int subsampling) throws IOException
     {
-        int currentSubsampling = subsampling;
-        final PDColorSpace colorSpace = pdImage.getColorSpace();
-        final float[] decode = getDecodeArray(pdImage);
-        Bitmap raster = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8);
-        ByteBuffer buffer = ByteBuffer.allocate(raster.getRowBytes() * height);
-        raster.copyPixelsToBuffer(buffer);
-
-        DecodeOptions options = new DecodeOptions(currentSubsampling);
-        options.setSourceRegion(clipped);
-        // read bit stream
-        InputStream iis = null;
-        try
+        // DCTFilter passes the compressed bytes through. Stop before it to avoid copying
+        // the entire JPEG. Check the JPEG header independently of the PDF dictionary.
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        try (InputStream input = image.createInputStream(DCT_FILTERS))
         {
-            // create stream
-            iis = pdImage.createInputStream(options);
-
-            final int inputWidth;
-            final int startx;
-            final int starty;
-            final int scanWidth;
-            final int scanHeight;
-            if (options.isFilterSubsampled())
-            {
-                // Decode options were honored, and so there is no need for additional clipping or subsampling
-                inputWidth = width;
-                startx = 0;
-                starty = 0;
-                scanWidth = width;
-                scanHeight = height;
-                currentSubsampling = 1;
-            }
-            else
-            {
-                // Decode options not honored, so we need to clip and subsample ourselves.
-                inputWidth = pdImage.getWidth();
-                startx = clipped.left;
-                starty = clipped.top;
-                scanWidth = clipped.width();
-                scanHeight = clipped.height();
-            }
-            final byte[] output = buffer.array();
-            int idx = 0;
-
-            // read stream byte per byte, invert pixel bits if necessary,
-            // and then simply shift bits out to the left, detecting set bits via sign
-            final boolean nosubsampling = currentSubsampling == 1;
-            final int stride = (inputWidth + 7) / 8;
-            final int invert = /*colorSpace instanceof PDIndexed TODO: PdfBox-Android ||*/ decode[0] < decode[1] ? 0 : -1;
-            final int endX = startx + scanWidth;
-            final byte[] buff = new byte[stride];
-            for (int y = 0; y < starty + scanHeight; y++)
-            {
-                int read = (int) IOUtils.populateBuffer(iis, buff);
-                if (y >= starty && y % currentSubsampling == 0)
-                {
-                    int x = startx;
-                    for (int r = x / 8; r < stride && r < read; r++)
-                    {
-                        int value = (buff[r] ^ invert) << (24 + (x & 7));
-                        for (int count = Math.min(8 - (x & 7), endX - x); count > 0; x++, count--)
-                        {
-                            if (nosubsampling || x % currentSubsampling == 0)
-                            {
-                                if (value < 0)
-                                {
-                                    output[idx] = (byte) 255;
-                                }
-                                idx++;
-                            }
-                            value <<= 1;
-                        }
-                    }
-                }
-                if (read != stride)
-                {
-                    Log.w("PdfBox-Android", "premature EOF, image will be incomplete");
-                    break;
-                }
-            }
-
-            buffer.rewind();
-            raster.copyPixelsFromBuffer(buffer);
-
-            // use the color space to convert the image to RGB
-            return colorSpace.toRGBImage(raster);
+            BitmapFactory.decodeStream(input, null, options);
         }
-        finally
+        options.inSampleSize = 1;
+        if (region == null && Integer.bitCount(subsampling) == 1)
         {
-            if (iis != null)
+            options.inSampleSize = subsampling;
+            subsampling = 1;
+        }
+        GraphicsUtil.checkBitmapDimensions(
+            (int) Math.ceil((double) options.outWidth / options.inSampleSize),
+            (int) Math.ceil((double) options.outHeight / options.inSampleSize));
+
+        options.inJustDecodeBounds = false;
+        try (InputStream input = image.createInputStream(DCT_FILTERS))
+        {
+            Bitmap bitmap = BitmapFactory.decodeStream(input, null, options);
+            if (bitmap == null)
             {
-                iis.close();
+                throw new IOException("Cannot decode JPEG image");
             }
+            return sampleBitmap(bitmap, region, subsampling);
         }
     }
 
-    // faster, 8-bit non-decoded, non-colormasked image conversion
-    private static Bitmap from8bit(PDImage pdImage, Rect clipped, final int subsampling,
-        final int width, final int height) throws IOException
+    private static int readPixel(byte[] row, int offset, int bits, float[] values, float[] decode,
+        float[] ranges, PDColorSpace colorSpace) throws IOException
     {
-        int currentSubsampling = subsampling;
-        DecodeOptions options = new DecodeOptions(currentSubsampling);
-        options.setSourceRegion(clipped);
-        InputStream input = pdImage.createInputStream(options);
-        try
+        int max = (1 << bits) - 1;
+        boolean masked = ranges != null;
+        for (int i = 0; i < values.length; i++)
         {
-            final int inputWidth;
-            int startx;
-            int starty;
-            final int scanWidth;
-            final int scanHeight;
-            if (options.isFilterSubsampled())
+            int bit = (offset + i) * bits;
+            int index = bit >> 3;
+            int sample = bits == 16 ? (row[index] & 255) << 8 | row[index + 1] & 255 :
+                (row[index] >> (8 - bits - (bit & 7))) & max;
+            if (masked && (sample < ranges[2 * i] || sample > ranges[2 * i + 1]))
             {
-                // Decode options were honored, and so there is no need for additional clipping or subsampling
-                inputWidth = width;
-                startx = 0;
-                starty = 0;
-                scanWidth = width;
-                scanHeight = height;
-                currentSubsampling = 1;
+                masked = false;
             }
-            else
-            {
-                // Decode options not honored, so we need to clip and subsample ourselves.
-                inputWidth = pdImage.getWidth();
-                startx = clipped.left;
-                starty = clipped.top;
-                scanWidth = clipped.width();
-                scanHeight = clipped.height();
-            }
-            final int numComponents = pdImage.getColorSpace().getNumberOfComponents();
-            if (startx == 0 && starty == 0 && scanWidth == width && scanHeight == height)
-            {
-                // we just need to copy all sample data, then convert to RGB image.
-                return createBitmapFromRawStream(input, inputWidth, numComponents, currentSubsampling);
-            }
-            else
-            {
-                Bitmap origin = createBitmapFromRawStream(input, inputWidth, numComponents,
-                    currentSubsampling);
-                if (currentSubsampling > 1)
-                {
-                    startx /= currentSubsampling;
-                    starty /= currentSubsampling;
-                }
-                return Bitmap.createBitmap(origin, startx, starty, width, height);
-            }
+            float min = decode[2 * i];
+            values[i] = min + sample * (decode[2 * i + 1] - min) / max;
         }
-        finally
+        if (masked)
         {
-            IOUtils.closeQuietly(input);
+            return Color.TRANSPARENT;
         }
+        float[] rgb = colorSpace.toRGB(values);
+        return Color.rgb(channel(rgb[0]), channel(rgb[1]), channel(rgb[2]));
     }
 
-    private static Bitmap createBitmapFromRawStream(InputStream input, int originalWidth, int numComponents,
-        int sampleSize) throws IOException
+    private static int channel(float value)
     {
-        byte[] bytes = IOUtils.toByteArray(input);
-        int originalHeight = bytes.length / numComponents / originalWidth;
-        if (numComponents == 1)
-        {
-            byte[] result = new byte[originalWidth * originalHeight * 4];
-            for (int i = originalWidth * originalHeight - 1; i >= 0; i--)
-            {
-                int to = i * 4;
-                result[to + 3] = bytes[i];
-                result[to] = bytes[i];
-                result[to + 1] = bytes[i];
-                result[to + 2] = bytes[i];
-            }
-            bytes = result;
-        }
-        else if (numComponents == 3)
-        {
-            byte[] result = new byte[originalWidth * originalHeight * 4];
-            for (int i = originalWidth * originalHeight - 1; i >= 0; i--)
-            {
-                int to = i * 4;
-                int from = i * 3;
-                result[to + 3] = (byte)255;
-                result[to] = bytes[from];
-                result[to + 1] = bytes[from + 1];
-                result[to + 2] = bytes[from + 2];
-            }
-            bytes = result;
-        }
-        Bitmap bitmap = Bitmap.createBitmap(originalWidth, originalHeight, Bitmap.Config.ARGB_8888);
-        bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(bytes));
-        if (sampleSize > 1)
-        {
-            int width = originalWidth / sampleSize;
-            int height = originalHeight / sampleSize;
-            bitmap = Bitmap.createScaledBitmap(bitmap, width, height, true);
-        }
-        return bitmap;
+        return Math.max(0, Math.min(255, Math.round(value * 255)));
     }
 
-    // slower, general-purpose image conversion from any image format
-//    private static BufferedImage fromAny(PDImage pdImage, WritableRaster raster, COSArray colorKey, Rectangle clipped,
-//        final int subsampling, final int width, final int height) TODO: Pdfbox-Android
-
-    // color key mask: RGB + Binary -> ARGB
-//    private static BufferedImage applyColorKeyMask(BufferedImage image, BufferedImage mask) TODO: PdfBox-Android
-
-    // gets decode array from dictionary or returns default
-    private static float[] getDecodeArray(PDImage pdImage) throws IOException
+    private static float[] getDecodeArray(PDImage pdImage, PDColorSpace colorSpace, int bits)
     {
-        final COSArray cosDecode = pdImage.getDecode();
-        float[] decode = null;
-
+        COSArray cosDecode = pdImage.getDecode();
         if (cosDecode != null)
         {
-            int numberOfComponents = pdImage.getColorSpace().getNumberOfComponents();
-            if (cosDecode.size() != numberOfComponents * 2)
+            int count = colorSpace.getNumberOfComponents() * 2;
+            if (cosDecode.size() >= count)
             {
-                if (pdImage.isStencil() && cosDecode.size() >= 2
-                    && cosDecode.get(0) instanceof COSNumber
-                    && cosDecode.get(1) instanceof COSNumber)
+                float[] decode = new float[count];
+                boolean valid = true;
+                for (int i = 0; i < count; i++)
                 {
-                    float decode0 = ((COSNumber) cosDecode.get(0)).floatValue();
-                    float decode1 = ((COSNumber) cosDecode.get(1)).floatValue();
-                    if (decode0 >= 0 && decode0 <= 1 && decode1 >= 0 && decode1 <= 1)
+                    COSBase base = cosDecode.getObject(i);
+                    if (!(base instanceof COSNumber))
                     {
-                        Log.w("PdfBox-Android", "decode array " + cosDecode
-                            + " not compatible with color space, using the first two entries");
-                        return new float[]
-                            {
-                                decode0, decode1
-                            };
+                        valid = false;
+                        break;
                     }
+                    decode[i] = ((COSNumber) base).floatValue();
                 }
-                Log.e("PdfBox-Android", "decode array " + cosDecode
-                    + " not compatible with color space, using default");
+                if (valid && (!pdImage.isStencil() || decode[0] >= 0 && decode[0] <= 1 &&
+                    decode[1] >= 0 && decode[1] <= 1))
+                {
+                    return decode;
+                }
             }
-            else
-            {
-                decode = cosDecode.toFloatArray();
-            }
+            Log.w("PdfBox-Android", "Invalid image decode array, using default");
         }
-
-        // use color space default
-        if (decode == null)
-        {
-            return pdImage.getColorSpace().getDefaultDecode(pdImage.getBitsPerComponent());
-        }
-
-        return decode;
+        return colorSpace.getDefaultDecode(bits);
     }
 }

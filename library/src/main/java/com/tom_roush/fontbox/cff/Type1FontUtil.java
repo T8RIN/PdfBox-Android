@@ -22,7 +22,9 @@ import java.util.Locale;
  * This class contains some helper methods handling Type1-Fonts.
  *
  * @author Villu Ruusmann
+ * @deprecated This class isn't used and will be removed in 4.0.0.
  */
+@Deprecated
 public final class Type1FontUtil
 {
 
@@ -43,7 +45,7 @@ public final class Type1FontUtil
             String string = Integer.toHexString(aByte & 0xff);
             if (string.length() == 1)
             {
-                sb.append("0");
+                sb.append('0');
             }
             sb.append(string.toUpperCase(Locale.US));
         }

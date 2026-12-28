@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.StringTokenizer;
 
 import com.tom_roush.fontbox.util.BoundingBox;
@@ -310,7 +311,7 @@ public class AFMParser
      */
     public FontMetrics parse() throws IOException
     {
-        return parseFontMetric(false);
+        return parse(false);
     }
 
     /**
@@ -324,8 +325,16 @@ public class AFMParser
      */
     public FontMetrics parse(boolean reducedDataset) throws IOException
     {
-        return parseFontMetric(reducedDataset);
+        try
+        {
+            return parseFontMetric(reducedDataset);
+        }
+        catch (NoSuchElementException ex)
+        {
+            throw new IOException(ex);
+        }
     }
+
     /**
      * This will parse a font metrics item.
      *
@@ -757,10 +766,39 @@ public class AFMParser
             while( metricsTokenizer.hasMoreTokens() )
             {
                 String nextCommand = metricsTokenizer.nextToken();
+                // top 5 most used first
                 if( nextCommand.equals( CHARMETRICS_C ) )
                 {
                     String charCode = metricsTokenizer.nextToken();
                     charMetric.setCharacterCode( Integer.parseInt( charCode ) );
+                    verifySemicolon( metricsTokenizer );
+                }
+                else if( nextCommand.equals( CHARMETRICS_WX ) )
+                {
+                    charMetric.setWx(Float.parseFloat(metricsTokenizer.nextToken()));
+                    verifySemicolon( metricsTokenizer );
+                }
+                else if( nextCommand.equals( CHARMETRICS_N ) )
+                {
+                    charMetric.setName(metricsTokenizer.nextToken());
+                    verifySemicolon( metricsTokenizer );
+                }
+                else if( nextCommand.equals( CHARMETRICS_B ) )
+                {
+                    BoundingBox box = new BoundingBox();
+                    box.setLowerLeftX(Float.parseFloat(metricsTokenizer.nextToken()));
+                    box.setLowerLeftY(Float.parseFloat(metricsTokenizer.nextToken()));
+                    box.setUpperRightX(Float.parseFloat(metricsTokenizer.nextToken()));
+                    box.setUpperRightY(Float.parseFloat(metricsTokenizer.nextToken()));
+                    charMetric.setBoundingBox( box );
+                    verifySemicolon( metricsTokenizer );
+                }
+                else if( nextCommand.equals( CHARMETRICS_L ) )
+                {
+                    Ligature lig = new Ligature();
+                    lig.setSuccessor(metricsTokenizer.nextToken());
+                    lig.setLigature(metricsTokenizer.nextToken());
+                    charMetric.addLigature( lig );
                     verifySemicolon( metricsTokenizer );
                 }
                 else if( nextCommand.equals( CHARMETRICS_CH ) )
@@ -769,11 +807,6 @@ public class AFMParser
                     //unclear, wait and see if it breaks anything.
                     String charCode = metricsTokenizer.nextToken();
                     charMetric.setCharacterCode( Integer.parseInt( charCode, BITS_IN_HEX ) );
-                    verifySemicolon( metricsTokenizer );
-                }
-                else if( nextCommand.equals( CHARMETRICS_WX ) )
-                {
-                    charMetric.setWx(Float.parseFloat(metricsTokenizer.nextToken()));
                     verifySemicolon( metricsTokenizer );
                 }
                 else if( nextCommand.equals( CHARMETRICS_W0X ) )
@@ -831,29 +864,6 @@ public class AFMParser
                     vv[0] = Float.parseFloat(metricsTokenizer.nextToken());
                     vv[1] = Float.parseFloat(metricsTokenizer.nextToken());
                     charMetric.setVv( vv );
-                    verifySemicolon( metricsTokenizer );
-                }
-                else if( nextCommand.equals( CHARMETRICS_N ) )
-                {
-                    charMetric.setName(metricsTokenizer.nextToken());
-                    verifySemicolon( metricsTokenizer );
-                }
-                else if( nextCommand.equals( CHARMETRICS_B ) )
-                {
-                    BoundingBox box = new BoundingBox();
-                    box.setLowerLeftX(Float.parseFloat(metricsTokenizer.nextToken()));
-                    box.setLowerLeftY(Float.parseFloat(metricsTokenizer.nextToken()));
-                    box.setUpperRightX(Float.parseFloat(metricsTokenizer.nextToken()));
-                    box.setUpperRightY(Float.parseFloat(metricsTokenizer.nextToken()));
-                    charMetric.setBoundingBox( box );
-                    verifySemicolon( metricsTokenizer );
-                }
-                else if( nextCommand.equals( CHARMETRICS_L ) )
-                {
-                    Ligature lig = new Ligature();
-                    lig.setSuccessor(metricsTokenizer.nextToken());
-                    lig.setLigature(metricsTokenizer.nextToken());
-                    charMetric.addLigature( lig );
                     verifySemicolon( metricsTokenizer );
                 }
                 else
@@ -996,10 +1006,9 @@ public class AFMParser
      *
      * @return true If the character is whitespace as defined by the AFM spec.
      */
-    private boolean isEOL( int character )
+    private static boolean isEOL( int character )
     {
-        return character == 0x0D ||
-            character == 0x0A;
+        return character == 0x0D || character == 0x0A;
     }
 
     /**
@@ -1009,11 +1018,17 @@ public class AFMParser
      *
      * @return true If the character is whitespace as defined by the AFM spec.
      */
-    private boolean isWhitespace( int character )
+    private static boolean isWhitespace( int character )
     {
-        return character == ' ' ||
-            character == '\t' ||
-            character == 0x0D ||
-            character == 0x0A;
+        switch (character)
+        {
+        case ' ':
+        case '\t':
+        case 0x0D:
+        case 0x0A:
+            return true;
+        default:
+            return false;
+        }
     }
 }

@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import com.tom_roush.fontbox.ttf.HorizontalMetricsTable;
 import com.tom_roush.fontbox.ttf.TrueTypeFont;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -31,6 +32,7 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.Encoding;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.GlyphList;
+
 
 /**
  * Embedded PDTrueTypeFont builder. Helper class to populate a PDTrueTypeFont from a TTF.
@@ -79,9 +81,9 @@ final class PDTrueTypeFontEmbedder extends TrueTypeEmbedder
         HorizontalMetricsTable hmtx = ttf.getHorizontalMetrics();
 
         Map<Integer, String> codeToName = getFontEncoding().getCodeToNameMap();
-
-        int firstChar = Collections.min(codeToName.keySet());
-        int lastChar = Collections.max(codeToName.keySet());
+        Set<Integer> codes = codeToName.keySet();
+        int firstChar = Collections.min(codes);
+        int lastChar = Collections.max(codes);
 
         List<Integer> widths = new ArrayList<Integer>(lastChar - firstChar + 1);
         for (int i = 0; i < lastChar - firstChar + 1; i++)
@@ -99,8 +101,12 @@ final class PDTrueTypeFontEmbedder extends TrueTypeEmbedder
             if (code >= firstChar && code <= lastChar)
             {
                 String uni = glyphList.toUnicode(name);
-                int charCode = uni.codePointAt(0);
-                int gid = cmapLookup.getGlyphId(charCode);
+                int gid = 0;
+                if (uni != null)
+                {
+                    int charCode = uni.codePointAt(0);
+                    gid = cmapLookup.getGlyphId(charCode);
+                }
                 widths.set(entry.getKey() - firstChar,
                     Math.round(hmtx.getAdvanceWidth(gid) * scaling));
             }

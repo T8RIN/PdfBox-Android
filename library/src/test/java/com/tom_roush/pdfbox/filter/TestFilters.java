@@ -30,6 +30,7 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -100,9 +101,7 @@ public class TestFilters
                     // Skip filters that don't currently support roundtripping
                     if( filter instanceof DCTFilter ||
                         filter instanceof CCITTFaxFilter ||
-                        filter instanceof JPXFilter ||
-//                        filter instanceof JBIG2Filter || TODO: PdfBox-Android
-                        filter instanceof RunLengthDecodeFilter )
+                        filter instanceof JPXFilter )
                     {
                         continue;
                     }
@@ -149,6 +148,55 @@ public class TestFilters
         Filter lzwFilter = FilterFactory.INSTANCE.getFilter(COSName.LZW_DECODE);
         byte[] byteArray = IOUtils.toByteArray(this.getClass().getResourceAsStream("/pdfbox/com/tom_roush/pdfbox/filter/PDFBOX-1977.bin"));
         checkEncodeDecode(lzwFilter, byteArray);
+    }
+
+    @Test
+    public void testRunLengthBoundaries() throws IOException
+    {
+        Filter filter = FilterFactory.INSTANCE.getFilter(COSName.RUN_LENGTH_DECODE);
+        for (int length : new int[] { 0, 1, 2, 127, 128, 129, 256 })
+        {
+            byte[] input = new byte[length];
+            checkEncodeDecode(filter, input);
+            for (int i = 0; i < length; i++)
+            {
+                input[i] = (byte) i;
+            }
+            checkEncodeDecode(filter, input);
+        }
+    }
+
+    @Test
+    public void testCCITTBufferLimit() throws IOException
+    {
+        String key = Filter.SYSPROP_CCITTFAX_MAXBYTES;
+        String previous = System.getProperty(key);
+        try
+        {
+            System.setProperty(key, "4096");
+            COSDictionary parameters = new COSDictionary();
+            COSDictionary decode = new COSDictionary();
+            parameters.setItem(COSName.DECODE_PARMS, decode);
+            parameters.setItem(COSName.FILTER, COSName.CCITTFAX_DECODE);
+            decode.setInt(COSName.ROWS, 1);
+            decode.setInt(COSName.COLUMNS, 1024);
+
+            // A single scan line fits, but the decoder's two change lists exceed the limit.
+            IOException error = assertThrows(IOException.class, () -> new CCITTFaxFilter().decode(
+                new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream(), parameters, 0));
+            assertTrue(error.getMessage().contains(key));
+        }
+        finally
+        {
+            if (previous == null)
+            {
+                System.clearProperty(key);
+            }
+            else
+            {
+                System.setProperty(key, previous);
+            }
+        }
     }
 
     private void checkEncodeDecode(Filter filter, byte[] original) throws IOException

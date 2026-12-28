@@ -18,8 +18,6 @@ package com.tom_roush.pdfbox.pdmodel.graphics.shading;
 import android.graphics.Point;
 import android.graphics.PointF;
 
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * This is an assistant class for accomplishing type 4, 5, 6 and 7 shading. It
@@ -43,12 +41,17 @@ class ShadedTriangle
     private final int degree;
 
     // describes a rasterized line when a triangle degerates to a line, otherwise null
-    private final Line line;
+    private Line line;
 
     // corner's edge (the opposite edge of a corner) equation value
     private final double v0;
     private final double v1;
     private final double v2;
+
+    ShadedTriangle(Vertex a, Vertex b, Vertex c)
+    {
+        this(new PointF[] { a.point, b.point, c.point }, new float[][] { a.color, b.color, c.color });
+    }
 
     /**
      * Constructor.
@@ -64,30 +67,6 @@ class ShadedTriangle
         area = getArea(p[0], p[1], p[2]);
         degree = calcDeg(p);
 
-        if (degree == 2)
-        {
-            if (overlaps(corner[1], corner[2]) && !overlaps(corner[0], corner[2]))
-            {
-                Point p0 = new Point((int) Math.round(corner[0].x),
-                        (int) Math.round(corner[0].y));
-                Point p1 = new Point((int) Math.round(corner[2].x),
-                        (int) Math.round(corner[2].y));
-                line = new Line(p0, p1, color[0], color[2]);
-            }
-            else
-            {
-                Point p0 = new Point((int) Math.round(corner[1].x),
-                        (int) Math.round(corner[1].y));
-                Point p1 = new Point((int) Math.round(corner[2].x),
-                        (int) Math.round(corner[2].y));
-                line = new Line(p0, p1, color[1], color[2]);
-            }
-        }
-        else
-        {
-            line = null;
-        }
-
         v0 = edgeEquationValue(p[0], p[1], p[2]);
         v1 = edgeEquationValue(p[1], p[2], p[0]);
         v2 = edgeEquationValue(p[2], p[0], p[1]);
@@ -102,13 +81,11 @@ class ShadedTriangle
      */
     private int calcDeg(PointF[] p)
     {
-        Set<Point> set = new HashSet<Point>();
-        for (PointF itp : p)
+        if (overlaps(p[0], p[1]))
         {
-            Point np = new Point((int) Math.round(itp.x * 1000), (int) Math.round(itp.y * 1000));
-            set.add(np);
+            return overlaps(p[0], p[2]) ? 1 : 2;
         }
-        return set.size();
+        return overlaps(p[0], p[2]) || overlaps(p[1], p[2]) ? 2 : 3;
     }
 
     public int getDeg()
@@ -146,6 +123,14 @@ class ShadedTriangle
      */
     public Line getLine()
     {
+        // A mesh must not rasterize an unbounded line while parsing its vertices.
+        if (degree == 2 && line == null)
+        {
+            int start = overlaps(corner[1], corner[2]) ? 0 : 1;
+            Point p0 = new Point(Math.round(corner[start].x), Math.round(corner[start].y));
+            Point p1 = new Point(Math.round(corner[2].x), Math.round(corner[2].y));
+            line = new Line(p0, p1, color[start], color[2]);
+        }
         return line;
     }
 
@@ -164,7 +149,7 @@ class ShadedTriangle
         else if (degree == 2)
         {
             Point tp = new Point((int) Math.round(p.x), (int) Math.round(p.y));
-            return line.linePoints.contains(tp);
+            return getLine().linePoints.contains(tp);
         }
 
         /*
@@ -234,11 +219,12 @@ class ShadedTriangle
     public float[] calcColor(PointF p)
     {
         int numberOfColorComponents = color[0].length;
-        float[] pCol = new float[numberOfColorComponents];
+        float[] pCol = null;
 
         switch (degree)
         {
             case 1:
+                pCol = new float[numberOfColorComponents];
                 for (int i = 0; i < numberOfColorComponents; i++)
                 {
                     // average
@@ -248,8 +234,10 @@ class ShadedTriangle
             case 2:
                 // linear interpolation
                 Point tp = new Point((int) Math.round(p.x), (int) Math.round(p.y));
-                return line.calcColor(tp);
+                pCol = getLine().calcColor(tp);
+                break;
             default:
+                pCol = new float[numberOfColorComponents];
                 float aw = (float) (getArea(p, corner[1], corner[2]) / area);
                 float bw = (float) (getArea(p, corner[2], corner[0]) / area);
                 float cw = (float) (getArea(p, corner[0], corner[1]) / area);

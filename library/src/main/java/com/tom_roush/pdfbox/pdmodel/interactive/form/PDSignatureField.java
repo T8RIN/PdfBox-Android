@@ -25,6 +25,7 @@ import java.util.Set;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
 import com.tom_roush.pdfbox.pdmodel.interactive.digitalsignature.PDSeedValue;
 import com.tom_roush.pdfbox.pdmodel.interactive.digitalsignature.PDSignature;
@@ -193,7 +194,7 @@ public class PDSignatureField extends PDTerminalField
      */
     public PDSeedValue getSeedValue()
     {
-        COSDictionary dict = (COSDictionary) getCOSObject().getDictionaryObject(COSName.SV);
+        COSDictionary dict = getCOSObject().getCOSDictionary(COSName.SV);
         PDSeedValue sv = null;
         if (dict != null)
         {
@@ -223,10 +224,10 @@ public class PDSignatureField extends PDTerminalField
         PDAnnotationWidget widget = this.getWidgets().get(0);
         if (widget != null)
         {
+            PDRectangle rectangle = widget.getRectangle();
             // check if the signature is visible
-            if (widget.getRectangle() == null ||
-                widget.getRectangle().getHeight() == 0 && widget.getRectangle().getWidth() == 0 ||
-                widget.isNoView() ||  widget.isHidden())
+            if (rectangle == null || rectangle.getHeight() == 0 && rectangle.getWidth() == 0 ||
+                widget.isNoView() || widget.isHidden())
             {
                 return;
             }

@@ -112,7 +112,7 @@ public class BufferedRandomAccessFile extends RandomAccessFile
      */
     private int fillBuffer() throws IOException
     {
-        int n = super.read(buffer);
+        int n = super.read(buffer, 0, buffer.length);
 
         if (n >= 0)
         {

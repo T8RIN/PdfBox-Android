@@ -49,4 +49,19 @@ public class TestCOSName
         document.close();
     }
 
+    @Test
+    public void nameKeepsOriginalBytes() throws IOException
+    {
+        byte[] input = { 'x', (byte) 0xe9 };
+        COSName name = COSName.getPDFName(input);
+        input[1] = 'y';
+        name.getBytes()[0] = 'z';
+
+        Assert.assertSame(name, COSName.getPDFName(new byte[] { 'x', (byte) 0xe9 }));
+        Assert.assertNotEquals(name, COSName.getPDFName("xé"));
+        Assert.assertNull(COSName.getPDFName((String) null));
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        name.writePDF(output);
+        Assert.assertEquals("/x#E9", output.toString("US-ASCII"));
+    }
 }

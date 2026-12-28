@@ -93,7 +93,7 @@ public abstract class PDAnnotation implements COSObjectable
      * Create the correct annotation from the base COS object.
      *
      * @param base The COS object that is the annotation.
-     * @return The correctly typed annotation object.
+     * @return The correctly typed annotation object, never null.
      *
      * @throws IOException If the annotation type is unknown.
      */
@@ -236,7 +236,7 @@ public abstract class PDAnnotation implements COSObjectable
      */
     public PDRectangle getRectangle()
     {
-        COSArray rectArray = (COSArray) dictionary.getDictionaryObject(COSName.RECT);
+        COSArray rectArray = dictionary.getCOSArray(COSName.RECT);
         PDRectangle rectangle = null;
         if (rectArray != null)
         {
@@ -313,6 +313,20 @@ public abstract class PDAnnotation implements COSObjectable
     public void setAppearanceState(String as)
     {
         getCOSObject().setName(COSName.AS, as);
+    }
+
+    /**
+     * This will set the annotations appearance state name.
+     *
+     * <p>Note that the PDF specification defines the AS entry as a name, but some PDFs use a string.
+     * This method will write a name, which is correct and should be preferred but may cause issues
+     * with some viewers if the PDF being edited already uses a string.</p>
+     *
+     * @param as The COSName of the appearance stream.
+     */
+    public void setAppearanceState(COSName as)
+    {
+        getCOSObject().setItem(COSName.AS, as);
     }
 
     /**
@@ -818,7 +832,9 @@ public abstract class PDAnnotation implements COSObjectable
     }
 
     /**
-     * This will set the corresponding page for this annotation.
+     * This will set the corresponding page for this annotation. This is optional but recommended.
+     * Not doing it <a href="https://stackoverflow.com/questions/74836898/">can cause trouble when
+     * PDFs get signed</a>.
      *
      * @param page is the corresponding page
      */

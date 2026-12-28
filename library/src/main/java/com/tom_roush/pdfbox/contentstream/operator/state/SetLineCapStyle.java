@@ -41,6 +41,10 @@ public class SetLineCapStyle extends OperatorProcessor
         {
             throw new MissingOperandException(operator, arguments);
         }
+        if (!checkArrayTypesClass(arguments, COSNumber.class))
+        {
+            return;
+        }
         Paint.Cap lineCapStyle;
         switch (((COSNumber)arguments.get( 0 )).intValue())
         {

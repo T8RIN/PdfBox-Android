@@ -1,92 +1,59 @@
-name: "Android CI"
+name: Android CI
 
 on:
   pull_request:
   push:
-    branches:
-      - master
+    branches: [master]
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    name: Build & Run Unit Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
-      - name: Fetch Source
-        uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v3.11.0
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
-          java-version: 11
-          distribution: 'adopt'
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
 
-      - name: Build & Test
-        run: ./gradlew build test
+      - name: Run unit tests and build the Maven publication
+        run: ./gradlew :library:testDebugUnitTest :library:publishToMavenLocal :sample:assembleDebug
 
-  instrumentation-tests:
-    name: Instrumentation Tests
-    runs-on: macos-latest
-    timeout-minutes: 30
-    strategy:
-      # Allow tests to continue on other devices if they fail on one device.
-      fail-fast: false
-      matrix:
-        api-level:
-          - 33
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
 
-    steps:
-      - name: Fetch Source
-        uses: actions/checkout@v4
-
-      - name: Set up JDK
-        uses: actions/setup-java@v3.11.0
-        with:
-          java-version: 11
-          distribution: 'adopt'
-
-      - name: Instrumentation Tests
+      - name: Run instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api-level }}
-          target: google_apis
+          api-level: 35
           arch: x86_64
-          script: adb logcat *:S TestRunner:V & ./gradlew connectedCheck --no-build-cache --no-daemon --stacktrace
+          target: google_apis
+          script: ./gradlew --no-parallel :library:connectedDebugAndroidTest :sample:connectedDebugAndroidTest
 
-  instrumentation-test-summary:
-    if: ${{ always() }}
-    runs-on: ubuntu-latest
-    name: Instrumentation Test Matrix Summary
-    needs: instrumentation-tests
+      - name: Verify instrumentation reports
+        shell: python
+        run: |
+          from pathlib import Path
+          from xml.etree import ElementTree
 
-    steps:
-      - name: Check build matrix status
-        if: ${{ needs.instrumentation-tests.result != 'success' }}
-        run: exit 1
-
-  publish-snapshot:
-    name: Publish OSS Sonatype Snapshot
-    runs-on: ubuntu-latest
-    if: "github.event_name == 'push'"
-    needs:
-      - build
-      - instrumentation-test-summary
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Configure JDK
-        uses: actions/setup-java@v3.11.0
-        with:
-          java-version: 11
-          distribution: 'adopt'
-
-      - name: Upload Snapshot
-        run: ./gradlew publish
-        env:
-          ORG_GRADLE_PROJECT_signingKeyId: ${{ secrets.SIGNING_KEY_ID }}
-          ORG_GRADLE_PROJECT_signingKey: ${{ secrets.SIGNING_KEY }}
-          ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.SIGNING_PASSWORD }}
-          OSSRH_USERNAME: ${{ secrets.OSSRH_USERNAME }}
-          OSSRH_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
+          for module in ('library', 'sample'):
+              results = Path(module, 'build/outputs/androidTest-results/connected/debug')
+              reports = list(results.glob('TEST-*.xml'))
+              if not reports:
+                  raise SystemExit(f'No instrumentation reports in {results}')
+              for report in reports:
+                  root = ElementTree.parse(report).getroot()
+                  for failure in root.findall('.//failure') + root.findall('.//error'):
+                      raise SystemExit(f'{report}: {failure.text or failure.get("message")}')
+                  if int(root.get('failures', 0)) or int(root.get('errors', 0)):
+                      raise SystemExit(f'Instrumentation failed in {report}')
+                  if not any(case.find('skipped') is None for case in root.iter('testcase')):
+                      raise SystemExit(f'No tests ran in {report}')

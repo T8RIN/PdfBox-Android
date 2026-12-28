@@ -28,10 +28,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
-import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.filter.Filter;
-import com.tom_roush.pdfbox.filter.FilterFactory;
 import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
@@ -104,6 +101,10 @@ public final class JPEGFactory
         BitmapFactory.decodeStream(stream, null, options);
         stream.reset();
 
+        if (options.outWidth <= 0 || options.outHeight <= 0)
+        {
+            throw new IOException("Invalid JPEG image dimensions");
+        }
         Dimensions meta = new Dimensions();
         meta.width = options.outWidth;
         meta.height = options.outHeight;
@@ -208,7 +209,6 @@ public final class JPEGFactory
         return pdImage;
     }
 
-    // createAlphaFromARGBImage and prepareImageXObject taken from LosslessFactory
     /**
      * Creates a grayscale Flate encoded PDImageXObject from the alpha channel
      * of an image.
@@ -223,62 +223,29 @@ public final class JPEGFactory
     private static PDImageXObject createAlphaFromARGBImage(PDDocument document, Bitmap image)
         throws IOException
     {
-        // this implementation makes the assumption that the raster uses
-        // SinglePixelPackedSampleModel, i.e. the values can be used 1:1 for
-        // the stream.
-        // Sadly the type of the databuffer is TYPE_INT and not TYPE_BYTE.
-        if (!image.hasAlpha())
+        int width = image.getWidth();
+        int height = image.getHeight();
+        int[] row = new int[width];
+        byte[] alpha = new byte[width * height];
+        int offset = 0;
+        for (int y = 0; y < height; y++)
         {
-            return null;
+            image.getPixels(row, 0, width, 0, y, width, 1);
+            for (int pixel : row)
+            {
+                alpha[offset++] = (byte) Color.alpha(pixel);
+            }
         }
-
-        int[] pixels = new int[image.getHeight() * image.getWidth()];
-        image.getPixels(pixels, 0, image.getWidth(), 0, 0, image.getWidth(), image.getHeight());
-
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        int bpc;
-        bpc = 8;
-        for (int pixel : pixels)
-        {
-            bos.write(Color.alpha(pixel));
-        }
-        //        }
-
-        return prepareImageXObject(document, bos.toByteArray(),
-            image.getWidth(), image.getHeight(), bpc, PDDeviceGray.INSTANCE);
-    }
-
-    /**
-     * Create a PDImageXObject while making a decision whether not to
-     * compress, use Flate filter only, or Flate and LZW filters.
-     *
-     * @param document The document.
-     * @param byteArray array with data.
-     * @param width the image width
-     * @param height the image height
-     * @param bitsPerComponent the bits per component
-     * @param initColorSpace the color space
-     * @return the newly created PDImageXObject with the data compressed.
-     * @throws IOException
-     */
-    private static PDImageXObject prepareImageXObject(PDDocument document,
-        byte [] byteArray, int width, int height, int bitsPerComponent,
-        PDColorSpace initColorSpace) throws IOException
-    {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-
-        Filter filter = FilterFactory.INSTANCE.getFilter(COSName.FLATE_DECODE);
-        filter.encode(new ByteArrayInputStream(byteArray), baos, new COSDictionary(), 0);
-
-        ByteArrayInputStream encodedByteStream = new ByteArrayInputStream(baos.toByteArray());
-        return new PDImageXObject(document, encodedByteStream, COSName.FLATE_DECODE, // TODO: PdfBox-Android should be DCT
-            width, height, bitsPerComponent, initColorSpace);
+        return LosslessFactory.prepareImageXObject(document, alpha, width, height, 8, PDDeviceGray.INSTANCE);
     }
 
     private static byte[] encodeImageToJPEGStream(Bitmap image, float quality, int dpi) throws IOException
     {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        image.compress(Bitmap.CompressFormat.JPEG, (int)(quality * 100), baos);
+        if (!image.compress(Bitmap.CompressFormat.JPEG, (int)(quality * 100), baos))
+        {
+            throw new IOException("JPEG compression failed");
+        }
         return baos.toByteArray();
     }
 

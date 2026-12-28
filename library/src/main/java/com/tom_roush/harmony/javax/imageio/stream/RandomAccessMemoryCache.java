@@ -169,35 +169,20 @@ public final class RandomAccessMemoryCache {
             return 0;
         }
 
-        long startPos = length;
-        long lastPos = length + count - 1;
-        grow(lastPos); // Changes length
-
-        int blockIdx = (int)(startPos >> BLOCK_SHIFT);
-        int offset = (int) (startPos & BLOCK_MASK);
-
         int bytesAppended = 0;
-
-        while (count > 0) {
-            byte[] block = blocks.get(blockIdx);
-            int toCopy = Math.min(BLOCK_SIZE - offset, count);
-            count -= toCopy;
-            bytesAppended += toCopy;
-
-            while (toCopy > 0) {
-                int bytesRead = is.read(block, offset, toCopy);
-
-                if (bytesRead < 0) {
-                    length -= (count - bytesAppended);
-                    return bytesAppended;
-                }
-
-                toCopy -= bytesRead;
-                offset += bytesRead;
+        while (bytesAppended < count) {
+            int blockIdx = (int) (length >> BLOCK_SHIFT);
+            int offset = (int) (length & BLOCK_MASK);
+            if (blockIdx == blocks.size()) {
+                blocks.add(new byte[BLOCK_SIZE]);
             }
-
-            blockIdx++;
-            offset = 0;
+            int toCopy = Math.min(BLOCK_SIZE - offset, count - bytesAppended);
+            int bytesRead = is.read(blocks.get(blockIdx), offset, toCopy);
+            if (bytesRead <= 0) {
+                break;
+            }
+            length += bytesRead;
+            bytesAppended += bytesRead;
         }
 
         return bytesAppended;

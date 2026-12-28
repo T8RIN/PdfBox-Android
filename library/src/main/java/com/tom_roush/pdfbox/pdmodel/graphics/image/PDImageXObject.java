@@ -31,7 +31,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.ref.SoftReference;
-import java.util.Arrays;
+import java.util.Locale;
 import java.util.List;
 
 import com.tom_roush.pdfbox.cos.COSArray;
@@ -52,6 +52,8 @@ import com.tom_roush.pdfbox.pdmodel.documentinterchange.markedcontent.PDProperty
 import com.tom_roush.pdfbox.pdmodel.graphics.PDXObject;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
+import com.tom_roush.pdfbox.util.GraphicsUtil;
 import com.tom_roush.pdfbox.util.filetypedetector.FileType;
 import com.tom_roush.pdfbox.util.filetypedetector.FileTypeDetector;
 
@@ -68,6 +70,11 @@ public final class PDImageXObject extends PDXObject implements PDImage
 
     // initialize to MAX_VALUE as we prefer lower subsampling when keeping/replacing cache.
     private int cachedImageSubsampling = Integer.MAX_VALUE;
+    // indicates whether this image has an JPX-based filter applied
+    private boolean hasJPXFilter = false;
+    // is set to true after reading some values from a JPX-based image
+    private boolean jpxValuesInitialized = false;
+    private Bitmap jpxSMask = null;
 
     /**
      * current resource dictionary (has color spaces)
@@ -113,6 +120,8 @@ public final class PDImageXObject extends PDXObject implements PDImage
         setWidth(width);
         setHeight(height);
         setColorSpace(initColorSpace);
+        hasJPXFilter = COSName.JPX_DECODE.equals(cosFilter) ||
+            cosFilter instanceof COSArray && ((COSArray) cosFilter).indexOfObject(COSName.JPX_DECODE) >= 0;
     }
 
     /**
@@ -129,39 +138,8 @@ public final class PDImageXObject extends PDXObject implements PDImage
         super(stream, COSName.IMAGE);
         this.resources = resources;
         List<COSName> filters = stream.getFilters();
-        // JPX would be decode twice in rending. here is no need. just to ensure no parameters is missing.
-        if (filters != null && !filters.isEmpty() && COSName.JPX_DECODE.equals(filters.get(filters.size() - 1)))
-        {
-            // skip decode jpx is no parameters is missing. see PDFBOX-5375 PDFBOX-3340
-            List<COSName> requireKeys = Arrays.asList(COSName.WIDTH, COSName.HEIGHT, COSName.COLORSPACE);
-            boolean needDecode = false;
-            COSStream cos = stream.getCOSObject();
-            for (COSName k : requireKeys)
-            {
-                if (!cos.containsKey(k))
-                {
-                    needDecode = true;
-                    break;
-                }
-            }
-            if (!needDecode)
-            {
-                return;
-            }
-            COSInputStream is = null;
-            try
-            {
-                is = stream.createInputStream();
-                DecodeResult decodeResult = is.getDecodeResult();
-                stream.getCOSObject().addAll(decodeResult.getParameters());
-                // getJPXColorSpace would be null in most cases
-                this.colorSpace = decodeResult.getJPXColorSpace();
-            }
-            finally
-            {
-                IOUtils.closeQuietly(is);
-            }
-        }
+        hasJPXFilter = filters != null && !filters.isEmpty() &&
+            COSName.JPX_DECODE.equals(filters.get(filters.size() - 1));
     }
 
     /**
@@ -244,7 +222,7 @@ public final class PDImageXObject extends PDXObject implements PDImage
         {
             throw new IllegalArgumentException("Image type not supported: " + name);
         }
-        String ext = name.substring(dot + 1).toLowerCase();
+        String ext = name.substring(dot + 1).toLowerCase(Locale.ROOT);
         if ("jpg".equals(ext) || "jpeg".equals(ext))
         {
             FileInputStream fis = null;
@@ -485,27 +463,34 @@ public final class PDImageXObject extends PDXObject implements PDImage
         if (region == null && subsampling == cachedImageSubsampling && cachedImage != null)
         {
             Bitmap cached = cachedImage.get();
-            if (cached != null)
+            if (cached != null && !cached.isRecycled())
             {
                 return cached;
             }
         }
-
+        initJPXValues();
         // get RGB image w/o reference because applyMask might modify it, take long time and a lot of memory.
         final Bitmap image;
         final PDImageXObject softMask = getSoftMask();
         final PDImageXObject mask = getMask();
+        if (jpxSMask != null)
+        {
+            // PDFBOX-5657: handle JPEG2000 SMaskInData
+            image = applyMask(SampledImageReader.getRGBImage(this, region, subsampling, getColorKeyMask()),
+                SampledImageReader.sampleBitmap(jpxSMask, region, subsampling), false, true, null);
+        }
         // soft mask (overrides explicit mask)
-        if (softMask != null)
+        else if (softMask != null)
         {
             image = applyMask(SampledImageReader.getRGBImage(this, region, subsampling, getColorKeyMask()),
-                softMask.getOpaqueImage(), softMask.getInterpolate(), true, extractMatte(softMask));
+                softMask.getOpaqueImage(region, subsampling), softMask.getInterpolate(), true,
+                extractMatte(softMask));
         }
         // explicit mask - to be applied only if /ImageMask true
         else if (mask != null && mask.isStencil())
         {
             image = applyMask(SampledImageReader.getRGBImage(this, region, subsampling, getColorKeyMask()),
-                mask.getOpaqueImage(), mask.getInterpolate(), false, null);
+                mask.getOpaqueImage(region, subsampling), mask.getInterpolate(), false, null);
         }
         else
         {
@@ -572,14 +557,30 @@ public final class PDImageXObject extends PDXObject implements PDImage
      */
     public Bitmap getOpaqueImage() throws IOException
     {
-        return SampledImageReader.getRGBImage(this, null);
+        return getOpaqueImage(null, 1);
+    }
+
+    /**
+     * Returns an RGB buffered image containing the opaque image stream without any masks applied. If this Image XObject
+     * is a mask then the buffered image will contain the raw mask.
+     *
+     * @param region The region of the source image to get, or null if the entire image is needed. The actual region
+     * will be clipped to the dimensions of the source image.
+     *
+     * @param subsampling The amount of rows and columns to advance for every output pixel, a value of 1 meaning every
+     * pixel will be read. It must not be larger than the image width or height.
+     *
+     * @return the image without any masks applied
+     * @throws IOException if the image cannot be read
+     */
+    public Bitmap getOpaqueImage(Rect region, int subsampling) throws IOException
+    {
+        return SampledImageReader.getRGBImage(this, region, subsampling, null);
     }
 
     /**
      * @param image The image to apply the mask to as alpha channel.
-     * @param mask A mask image in 8 bit Gray. Even for a stencil mask image due to
-     * {@link #getOpaqueImage()} and {@link SampledImageReader}'s {@code from1Bit()} special
-     * handling of DeviceGray.
+     * @param mask A grayscale or alpha-only mask image.
      * @param interpolateMask interpolation flag of the mask image.
      * @param isSoft {@code true} if a soft mask. If not stencil mask, then alpha will be inverted
      * by this method.
@@ -587,57 +588,34 @@ public final class PDImageXObject extends PDXObject implements PDImage
      * @return an ARGB image (can be the altered original image)
      */
     private Bitmap applyMask(Bitmap image, Bitmap mask, boolean interpolateMask,
-        boolean isSoft, float[] matte)
+        boolean isSoft, float[] matte) throws IOException
     {
         if (mask == null)
         {
             return image;
         }
 
+        // The mask can contain all the detail, e.g. text over a solid 2x2 image.
         final int width = Math.max(image.getWidth(), mask.getWidth());
         final int height = Math.max(image.getHeight(), mask.getHeight());
-
-        // scale mask to fit image, or image to fit mask, whichever is larger.
-        // also make sure that mask is 8 bit gray and image is ARGB as this
-        // is what needs to be returned.
-        if (mask.getWidth() < width || mask.getHeight() < height)
+        GraphicsUtil.checkBitmapDimensions(width, height);
+        if (mask.getWidth() != width || mask.getHeight() != height)
         {
-            mask = scaleImage(mask, width, height, interpolateMask);
+            mask = Bitmap.createScaledBitmap(mask, width, height, interpolateMask);
         }
-        if (mask.getConfig() != Bitmap.Config.ALPHA_8 || !image.isMutable())
+        if (image.getWidth() != width || image.getHeight() != height)
         {
-            mask = mask.copy(Bitmap.Config.ALPHA_8, true);
-        }
-
-        if (image.getWidth() < width || image.getHeight() < height)
-        {
-            image = scaleImage(image, width, height, getInterpolate());
+            image = Bitmap.createScaledBitmap(image, width, height, getInterpolate());
         }
         if (image.getConfig() != Bitmap.Config.ARGB_8888 || !image.isMutable())
         {
             image = image.copy(Bitmap.Config.ARGB_8888, true);
         }
+        image.setHasAlpha(true);
         int[] pixels = new int[width];
         int[] maskPixels = new int[width];
-
-        // compose alpha into ARGB image, either:
-        // - very fast by direct bit combination if not a soft mask and a 8 bit alpha source.
-        // - fast by letting the sample model do a bulk band operation if no matte is set.
-        // - slow and complex by matte calculations on individual pixel components.
-        if (!isSoft && image.getByteCount() == mask.getByteCount())
-        {
-            for (int y = 0; y < height; y++)
-            {
-                image.getPixels(pixels, 0, width, 0, y, width, 1);
-                mask.getPixels(maskPixels, 0, width, 0, y, width, 1);
-                for (int i = 0, c = width; c > 0; i++, c--)
-                {
-                    pixels[i] = pixels[i] & 0xffffff | ~maskPixels[i] & 0xff000000;
-                }
-                image.setPixels(pixels, 0, width, 0, y, width, 1);
-            }
-        }
-        else if (matte == null)
+        boolean alphaOnly = mask.getConfig() == Bitmap.Config.ALPHA_8;
+        if (matte == null)
         {
             for (int y = 0; y < height; y++)
             {
@@ -645,11 +623,9 @@ public final class PDImageXObject extends PDXObject implements PDImage
                 mask.getPixels(maskPixels, 0, width, 0, y, width, 1);
                 for (int x = 0; x < width; x++)
                 {
-                    if (!isSoft)
-                    {
-                        maskPixels[x] ^= -1;
-                    }
-                    pixels[x] = pixels[x] & 0xffffff | maskPixels[x] & 0xff000000;
+                    int value = alphaOnly ? Color.alpha(maskPixels[x]) : Color.red(maskPixels[x]);
+                    int alpha = isSoft ? value : 255 - value;
+                    pixels[x] = pixels[x] & 0xffffff | alpha << 24;
                 }
                 image.setPixels(pixels, 0, width, 0, y, width, 1);
             }
@@ -680,7 +656,7 @@ public final class PDImageXObject extends PDXObject implements PDImage
                 mask.getPixels(maskPixels, 0, width, 0, y, width, 1);
                 for (int x = 0; x < width; x++)
                 {
-                    int a = Color.alpha(maskPixels[x]);
+                    int a = alphaOnly ? Color.alpha(maskPixels[x]) : Color.red(maskPixels[x]);
                     if (a == 0)
                     {
                         pixels[x] = pixels[x] & 0xffffff;
@@ -706,12 +682,33 @@ public final class PDImageXObject extends PDXObject implements PDImage
         return color < 0 ? 0 : color > 255 ? 255 : color;
     }
 
-    /**
-     * High-quality image scaling.
-     */
-    private Bitmap scaleImage(Bitmap image, int width, int height, boolean interpolate)
+    private void initJPXValues()
     {
-        return Bitmap.createScaledBitmap(image, width, height, !interpolate);
+        if (!hasJPXFilter || jpxValuesInitialized)
+        {
+            return;
+        }
+        PDStream stream = getStream();
+        try (COSInputStream is = stream.createInputStream())
+        {
+            DecodeResult result = is.getDecodeResult();
+            stream.getCOSObject().addAll(result.getParameters());
+            if (colorSpace == null && !isStencil())
+            {
+                colorSpace = result.getJPXColorSpace();
+                if (colorSpace == null && COSName.DEVICERGB.equals(
+                    stream.getCOSObject().getDictionaryObject(COSName.COLORSPACE)))
+                {
+                    colorSpace = PDDeviceRGB.INSTANCE;
+                }
+            }
+            jpxSMask = result.getJPXSMask();
+        }
+        catch (IOException exception)
+        {
+            Log.d("PdfBox-Android", "Can't initialize JPX based values", exception);
+        }
+        jpxValuesInitialized = true;
     }
 
     /**
@@ -778,6 +775,7 @@ public final class PDImageXObject extends PDXObject implements PDImage
         }
         else
         {
+            initJPXValues();
             return getCOSObject().getInt(COSName.BITS_PER_COMPONENT, COSName.BPC);
         }
     }
@@ -818,9 +816,13 @@ public final class PDImageXObject extends PDXObject implements PDImage
             else if (isStencil())
             {
                 // stencil mask color space must be gray, it is often missing
-                return PDDeviceGray.INSTANCE;
+                colorSpace = PDDeviceGray.INSTANCE;
             }
             else
+            {
+                initJPXValues();
+            }
+            if (colorSpace == null)
             {
                 // an image without a color space is always broken
                 throw new IOException("could not determine color space");
@@ -864,6 +866,7 @@ public final class PDImageXObject extends PDXObject implements PDImage
     @Override
     public int getHeight()
     {
+        initJPXValues();
         return getCOSObject().getInt(COSName.HEIGHT);
     }
 
@@ -876,6 +879,7 @@ public final class PDImageXObject extends PDXObject implements PDImage
     @Override
     public int getWidth()
     {
+        initJPXValues();
         return getCOSObject().getInt(COSName.WIDTH);
     }
 
@@ -901,11 +905,16 @@ public final class PDImageXObject extends PDXObject implements PDImage
     public void setDecode(COSArray decode)
     {
         getCOSObject().setItem(COSName.DECODE, decode);
+        cachedImage = null;
     }
 
     @Override
     public COSArray getDecode()
     {
+        if (hasJPXFilter && !isStencil())
+        {
+            return null;
+        }
         COSBase decode = getCOSObject().getDictionaryObject(COSName.DECODE);
         if (decode instanceof COSArray)
         {
@@ -939,7 +948,7 @@ public final class PDImageXObject extends PDXObject implements PDImage
         {
             return "png";
         }
-        else if (filters.contains(COSName.DCT_DECODE))
+        else if (filters.contains(COSName.DCT_DECODE) || filters.contains(COSName.DCT_DECODE_ABBREVIATION))
         {
             return "jpg";
         }

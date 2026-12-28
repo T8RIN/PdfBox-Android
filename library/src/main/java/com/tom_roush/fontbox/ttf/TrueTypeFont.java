@@ -595,6 +595,12 @@ public class TrueTypeFont implements FontBoxFont, Closeable
         }
         if (cmap == null)
         {
+            // PDFBOX-6015
+            cmap = cmapTable.getSubtable(CmapTable.PLATFORM_UNICODE,
+                                         CmapTable.ENCODING_UNICODE_1_1);
+        }
+        if (cmap == null)
+        {
             if (isStrict)
             {
                 throw new IOException("The TrueType font does not contain a Unicode cmap");
@@ -631,6 +637,12 @@ public class TrueTypeFont implements FontBoxFont, Closeable
         {
             CmapLookup cmap = getUnicodeCmapLookup(false);
             return cmap.getGlyphId(uni);
+        }
+
+        // PDFBOX-5604: assume gnnnnn is a gid
+        if (name.matches("g\\d+"))
+        {
+            return Integer.parseInt(name.substring(1));
         }
 
         return 0;

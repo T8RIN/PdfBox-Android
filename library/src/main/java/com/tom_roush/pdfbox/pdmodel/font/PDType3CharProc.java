@@ -27,7 +27,6 @@ import java.util.List;
 import com.tom_roush.pdfbox.contentstream.PDContentStream;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.cos.COSBase;
-import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNumber;
 import com.tom_roush.pdfbox.cos.COSStream;
@@ -84,7 +83,7 @@ public final class PDType3CharProc implements COSObjectable, PDContentStream
             // PDFBOX-5294
             Log.w("PdfBox-Android", "Using resources dictionary found in charproc entry");
             Log.w("PdfBox-Android", "This should have been in the font or in the page dictionary");
-            return new PDResources((COSDictionary) charStream.getDictionaryObject(COSName.RESOURCES));
+            return new PDResources(charStream.getCOSDictionary(COSName.RESOURCES));
         }
         return font.getResources();
     }

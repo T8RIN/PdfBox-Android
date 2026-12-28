@@ -3,4 +3,18 @@
    public <init>(...);
 }
 
- -keep,allowobfuscation class com.tom_roush.pdfbox.pdmodel.documentinterchange.** { *; }
+-keep,allowobfuscation class com.tom_roush.pdfbox.pdmodel.documentinterchange.** { *; }
+
+# PDNumberTreeNode looks up this constructor when reading page labels.
+-keepclassmembers,allowobfuscation class com.tom_roush.pdfbox.pdmodel.common.PDPageLabelRange {
+    public <init>(com.tom_roush.pdfbox.cos.COSDictionary);
+}
+
+# JPEG 2000 support is optional. JP2ForAndroid has a synchronous encoder.
+-dontwarn com.gemalto.jp2.JP2Decoder
+-dontwarn com.gemalto.jp2.JP2Decoder$Header
+-dontwarn com.gemalto.jp2.JP2Encoder
+-dontwarn com.tom_roush.pdfbox.filter.JPXFilter$KotlinEncoder
+-keepclassmembers class com.gemalto.jp2.JP2Encoder {
+    public byte[] encode();
+}

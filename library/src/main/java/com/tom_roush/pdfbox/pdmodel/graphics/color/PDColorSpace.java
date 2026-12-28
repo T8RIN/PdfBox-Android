@@ -39,6 +39,8 @@ import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
  */
 public abstract class PDColorSpace implements COSObjectable
 {
+    private static final ThreadLocal<Integer> nesting = new ThreadLocal<Integer>();
+
     /**
      * Creates a color space given a name or array.
      * @param colorSpace the color space COS object
@@ -83,6 +85,33 @@ public abstract class PDColorSpace implements COSObjectable
         PDResources resources,
         boolean wasDefault)
         throws IOException
+    {
+        // Alternate and indexed color spaces can refer back to the same resource.
+        Integer depth = nesting.get();
+        if (depth != null && depth >= 32)
+        {
+            throw new IOException("Recursive color space");
+        }
+        nesting.set(depth == null ? 1 : depth + 1);
+        try
+        {
+            return createColorSpace(colorSpace, resources, wasDefault);
+        }
+        finally
+        {
+            if (depth == null)
+            {
+                nesting.remove();
+            }
+            else
+            {
+                nesting.set(depth);
+            }
+        }
+    }
+
+    private static PDColorSpace createColorSpace(COSBase colorSpace, PDResources resources,
+        boolean wasDefault) throws IOException
     {
         if (colorSpace instanceof COSObject)
         {
@@ -133,9 +162,7 @@ public abstract class PDColorSpace implements COSObjectable
             }
             else if (name == COSName.PATTERN)
             {
-//                return new PDPattern(resources);
-                Log.e("PdfBox-Android", "Unsupported color space kind: " + name + ". Will try DeviceRGB instead");
-                return PDDeviceRGB.INSTANCE;
+                return new PDPattern(resources);
             }
             else if (resources != null)
             {
@@ -180,21 +207,15 @@ public abstract class PDColorSpace implements COSObjectable
             }
             else if (name == COSName.DEVICEN)
             {
-//                return new PDDeviceN(array);
-                Log.e("PdfBox-Android", "Unsupported color space kind: " + name + ". Will try DeviceRGB instead");
-                return PDDeviceRGB.INSTANCE;
+                return new PDDeviceN(array, resources);
             }
             else if (name == COSName.INDEXED)
             {
-//                return new PDIndexed(array);
-                Log.e("PdfBox-Android", "Unsupported color space kind: " + name + ". Will try DeviceRGB instead");
-                return PDDeviceRGB.INSTANCE;
+                return new PDIndexed(array, resources);
             }
             else if (name == COSName.SEPARATION)
             {
-//                return new PDSeparation(array);
-                Log.e("PdfBox-Android", "Unsupported color space kind: " + name + ". Will try DeviceRGB instead");
-                return PDDeviceRGB.INSTANCE;
+                return new PDSeparation(array, resources);
             }
             else if (name == COSName.ICCBASED)
             {
@@ -208,16 +229,8 @@ public abstract class PDColorSpace implements COSObjectable
             }
             else if (name == COSName.PATTERN)
             {
-                if (array.size() == 1)
-                {
-//                    return new PDPattern(resources);
-                }
-                else
-                {
-//                    return new PDPattern(resources, PDColorSpace.create(array.get(1)));
-                }
-                Log.e("PdfBox-Android", "Unsupported color space kind: " + name + ". Will try DeviceRGB instead");
-                return PDDeviceRGB.INSTANCE;
+                return array.size() == 1 ? new PDPattern(resources) :
+                    new PDPattern(resources, create(array.get(1), resources));
             }
             else if (name == COSName.DEVICECMYK ||
                 name == COSName.DEVICERGB ||
@@ -254,20 +267,26 @@ public abstract class PDColorSpace implements COSObjectable
         throws IOException
     {
         PDColorSpace cs;
-        if (resources != null && resources.getResourceCache() != null)
+        if (resources != null)
         {
             ResourceCache resourceCache = resources.getResourceCache();
-            cs = resourceCache.getColorSpace(colorSpace);
-            if (cs != null)
+            if (resourceCache != null)
             {
-                return cs;
+                cs = resourceCache.getColorSpace(colorSpace);
+                if (cs != null)
+                {
+                    return cs;
+                }
+            }
+            cs = create(colorSpace.getObject(), resources);
+            if (resourceCache != null && cs != null && !(cs instanceof PDPattern))
+            {
+                resourceCache.put(colorSpace, cs);
             }
         }
-        cs = create(colorSpace.getObject(), resources);
-        if (resources != null && resources.getResourceCache() != null && cs != null)
+        else
         {
-            ResourceCache resourceCache = resources.getResourceCache();
-            resourceCache.put(colorSpace, cs);
+            cs = create(colorSpace.getObject());
         }
         return cs;
     }
@@ -303,7 +322,7 @@ public abstract class PDColorSpace implements COSObjectable
     /**
      * Returns the RGB equivalent of the given color value.
      * @param value a color value with component values between 0 and 1
-     * @return an array of R,G,B value between 0 and 255
+     * @return an array of R,G,B values between 0 and 1
      * @throws IOException if the color conversion fails
      */
     public abstract float[] toRGB(float[] value) throws IOException;

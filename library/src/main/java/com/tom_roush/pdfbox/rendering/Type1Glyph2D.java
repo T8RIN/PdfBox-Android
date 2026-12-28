@@ -85,7 +85,7 @@ final class Type1Glyph2D implements Glyph2D
                     path = font.getPath(".notdef");
                 }
 
-//                cache.put(code, path); TODO: PdfBox-Android
+                cache.put(code, path);
                 return path;
             }
             catch (IOException e)

@@ -35,6 +35,7 @@ import com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentPr
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.AnnotationFilter;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
+import com.tom_roush.pdfbox.util.GraphicsUtil;
 
 /**
  * Renders a PDF document to a Bitmap.
@@ -255,12 +256,7 @@ public class PDFRenderer
         int widthPx = (int) Math.max(Math.floor(widthPt * scale), 1);
         int heightPx = (int) Math.max(Math.floor(heightPt * scale), 1);
 
-        // PDFBOX-4518 the maximum size (w*h) of a buffered image is limited to Integer.MAX_VALUE
-        if ((long) widthPx * (long) heightPx > Integer.MAX_VALUE)
-        {
-            throw new IOException("Maximum size of image exceeded (w * h * scale ^ 2) = "//
-                + widthPt + " * " + heightPt + " * " + scale + " ^ 2 > " + Integer.MAX_VALUE);
-        }
+        GraphicsUtil.checkBitmapDimensions(widthPx, heightPx);
 
         int rotationAngle = page.getRotation();
 

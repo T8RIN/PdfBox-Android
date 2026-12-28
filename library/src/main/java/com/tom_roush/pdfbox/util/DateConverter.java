@@ -220,7 +220,7 @@ public final class DateConverter
         return (int)proposedOffset;
     }
 
-    /*
+    /**
      * Formats a time zone offset as #hh^mm
      * where # is + or -, hh is hours, ^ is a separator, and mm is minutes.
      * Any separator may be specified by the second argument;
@@ -280,7 +280,7 @@ public final class DateConverter
      */
     static String formatTZoffset(long millis, String sep)
     {
-        SimpleDateFormat sdf = new SimpleDateFormat("Z"); // #hhmm
+        SimpleDateFormat sdf = new SimpleDateFormat("Z", Locale.ROOT); // #hhmm
         sdf.setTimeZone(new SimpleTimeZone(restrainTZoffset(millis),"unknown"));
         String tz = sdf.format(new Date());
         return tz.substring(0,3) + sep + tz.substring(3);

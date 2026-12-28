@@ -200,16 +200,8 @@ public abstract class FDFAnnotation implements COSObjectable
         {
             throw new IOException("Error: missing attribute 'rect'");
         }
-        String[] rectValues = rect.split(",");
-        if (rectValues.length != 4)
-        {
-            throw new IOException("Error: wrong amount of numbers in attribute 'rect'");
-        }
-        float[] values = new float[4];
-        for (int i = 0; i < 4; i++)
-        {
-            values[i] = Float.parseFloat(rectValues[i]);
-        }
+        float[] values = parseRectangleAttributes(
+                rect, "Error: wrong amount of numbers in attribute 'rect'");
         COSArray array = new COSArray();
         array.setFloatArray(values);
         setRectangle(new PDRectangle(array));
@@ -233,7 +225,10 @@ public abstract class FDFAnnotation implements COSObjectable
             // not conforming to spec, but qoppa produces it and Adobe accepts it
             intent = element.getAttribute("IT");
         }
-        setIntent(intent);
+        if (!intent.isEmpty())
+        {
+            setIntent(intent);
+        }
 
         XPath xpath = XPathFactory.newInstance().newXPath();
         try
@@ -273,25 +268,25 @@ public abstract class FDFAnnotation implements COSObjectable
             {
                 if (style.equals("dash"))
                 {
-                    borderStyle.setStyle("D");
+                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_DASHED);
                 }
                 else if (style.equals("bevelled"))
                 {
-                    borderStyle.setStyle("B");
+                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_BEVELED);
                 }
                 else if (style.equals("inset"))
                 {
-                    borderStyle.setStyle("I");
+                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_INSET);
                 }
                 else if (style.equals("underline"))
                 {
-                    borderStyle.setStyle("U");
+                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_UNDERLINE);
                 }
                 else if (style.equals("cloudy"))
                 {
-                    borderStyle.setStyle("S");
+                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_SOLID);
                     PDBorderEffectDictionary borderEffect = new PDBorderEffectDictionary();
-                    borderEffect.setStyle("C");
+                    borderEffect.setStyle(PDBorderEffectDictionary.STYLE_CLOUDY);
                     String intensity = element.getAttribute("intensity");
                     if (intensity != null && !intensity.isEmpty())
                     {
@@ -302,7 +297,7 @@ public abstract class FDFAnnotation implements COSObjectable
                 }
                 else
                 {
-                    borderStyle.setStyle("S");
+                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_SOLID);
                 }
             }
             String dashes = element.getAttribute("dashes");
@@ -316,8 +311,49 @@ public abstract class FDFAnnotation implements COSObjectable
                 }
                 borderStyle.setDashStyle(dashPattern);
             }
-            setBorderStyle(borderStyle);
         }
+        setBorderStyle(borderStyle);
+    }
+
+    final float[] parseRectangleAttributes(String rect, String errorMessage) throws IOException
+    {
+        String[] rectValues = rect.split(",");
+        if (rectValues.length != 4)
+        {
+            throw new IOException(errorMessage);
+        }
+        float[] values = new float[4];
+        values[0] = Float.parseFloat(rectValues[0]);
+        values[1] = Float.parseFloat(rectValues[1]);
+        values[2] = Float.parseFloat(rectValues[2]);
+        values[3] = Float.parseFloat(rectValues[3]);
+        return values;
+    }
+
+    final float[] parseFloats(String[] srcValues)
+    {
+        float[] values = new float[srcValues.length];
+        for (int i = 0; i < srcValues.length; i++)
+        {
+            values[i] = Float.parseFloat(srcValues[i]);
+        }
+        return values;
+    }
+
+    final PDRectangle createRectangleFromAttributes(String rect, String errorMessage) throws IOException
+    {
+        String[] rectValues = rect.split(",");
+        if (rectValues.length != 4)
+        {
+            throw new IOException(errorMessage);
+        }
+        PDRectangle rectangle = new PDRectangle();
+        rectangle.setLowerLeftX(Float.parseFloat(rectValues[0]));
+        rectangle.setLowerLeftY(Float.parseFloat(rectValues[1]));
+        rectangle.setUpperRightX(Float.parseFloat(rectValues[2]));
+        rectangle.setUpperRightY(Float.parseFloat(rectValues[3]));
+
+        return rectangle;
     }
 
     /**
@@ -456,8 +492,13 @@ public abstract class FDFAnnotation implements COSObjectable
      */
     public AWTColor getColor()
     {
+        return getColor(COSName.C);
+    }
+
+    final AWTColor getColor(COSName colorName)
+    {
         AWTColor retval = null;
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.C);
+        COSArray array = annot.getCOSArray(colorName);
         if (array != null)
         {
             float[] rgb = array.toFloatArray();

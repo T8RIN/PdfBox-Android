@@ -26,7 +26,6 @@ import java.util.List;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
-import com.tom_roush.pdfbox.cos.COSInteger;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.fdf.FDFField;
@@ -69,14 +68,8 @@ public class PDNonTerminalField extends PDField
     @Override
     public int getFieldFlags()
     {
-        int retval = 0;
-        COSInteger ff = (COSInteger) getCOSObject().getDictionaryObject(COSName.FF);
-        if (ff != null)
-        {
-            retval = ff.intValue();
-        }
         // There is no need to look up the parent hierarchy within a non terminal field
-        return retval;
+        return getCOSObject().getInt(COSName.FF, 0);
     }
 
     @Override
@@ -256,7 +249,7 @@ public class PDNonTerminalField extends PDField
      */
     public void setDefaultValue(COSBase value)
     {
-        getCOSObject().setItem(COSName.V, value);
+        getCOSObject().setItem(COSName.DV, value);
     }
 
     @Override

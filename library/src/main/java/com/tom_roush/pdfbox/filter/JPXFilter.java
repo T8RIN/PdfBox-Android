@@ -21,66 +21,123 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.os.Build;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.InvocationTargetException;
+
+import kotlin.coroutines.EmptyCoroutineContext;
+import kotlinx.coroutines.BuildersKt;
 
 import com.gemalto.jp2.JP2Decoder;
 import com.gemalto.jp2.JP2Encoder;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDJPXColorSpace;
+import com.tom_roush.pdfbox.util.GraphicsUtil;
 
 /**
  * Decompress data encoded using the wavelet-based JPEG 2000 standard,
  * reproducing the original data.
  *
- * Requires the JP2ForAndroid library to be available from com.gemalto.jp2:jp2-android:1.0.3, see
- * <a href="https://github.com/ThalesGroup/JP2ForAndroid">JP2ForAndroid</a>.
+ * Requires the optional ImageToolboxLibs jp2decoder or JP2ForAndroid.
  *
  * @author John Hewson
  * @author Timo Boehme
  */
 public final class JPXFilter extends Filter
 {
-    private static final int CACHE_SIZE = 1024;
-
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public DecodeResult decode(InputStream encoded, OutputStream decoded, COSDictionary
         parameters, int index, DecodeOptions options) throws IOException
     {
-        DecodeResult result = new DecodeResult(new COSDictionary());
-        result.getParameters().addAll(parameters);
-        Bitmap image = readJPX(encoded, options, result);
-
-        int arrLen = image.getWidth() * image.getHeight();
-        int[] pixels = new int[arrLen];
-        image.getPixels(pixels, 0, image.getWidth(), 0, 0, image.getWidth(), image.getHeight());
-
-        // here we use a buffer to write batch to `decoded`, which makes it 10x faster than write byte one by one
-        byte[] buffer = new byte[CACHE_SIZE * 3];
-        int pos = 0;
-
-        for (int i = 0; i < arrLen; i++)
+        Bitmap image;
+        try
         {
-            if (pos + 3 >= buffer.length)
+            JP2Decoder decoder = new JP2Decoder(encoded);
+            try
             {
-                decoded.write(buffer, 0, pos);
-                pos = 0;
+                JP2Decoder.Header header = decoder.readHeader();
+                if (header == null)
+                {
+                    throw new IOException("Cannot read JPX header");
+                }
+                GraphicsUtil.checkBitmapDimensions(header.getWidth(), header.getHeight());
             }
-            int color = pixels[i];
-            buffer[pos] = (byte)Color.red(color);
-            buffer[pos + 1] = (byte)Color.green(color);
-            buffer[pos + 2] = (byte)Color.blue(color);
-            pos += 3;
+            catch (NoSuchMethodError ex)
+            {
+                // Older JP2ForAndroid exposes the header as fields instead of getters.
+                if (parameters.containsKey(COSName.WIDTH) && parameters.containsKey(COSName.HEIGHT))
+                {
+                    GraphicsUtil.checkBitmapDimensions(parameters.getInt(COSName.WIDTH),
+                        parameters.getInt(COSName.HEIGHT));
+                }
+            }
+            image = decoder.decode();
         }
-        decoded.write(buffer, 0, pos);
-        return result;
+        catch (LinkageError ex)
+        {
+            throw missingCodec(ex);
+        }
+        if (image == null)
+        {
+            throw new IOException("Cannot decode JPX image");
+        }
+
+        try
+        {
+            COSDictionary repaired = new COSDictionary(parameters);
+            DecodeResult result = new DecodeResult(repaired);
+            int width = image.getWidth();
+            int height = image.getHeight();
+            repaired.setInt(COSName.WIDTH, width);
+            repaired.setInt(COSName.HEIGHT, height);
+            repaired.setInt(COSName.BITS_PER_COMPONENT, 8);
+            if (!parameters.getBoolean(COSName.IMAGE_MASK, false))
+            {
+                repaired.removeItem(COSName.DECODE);
+            }
+            if (!parameters.containsKey(COSName.COLORSPACE))
+            {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && image.getColorSpace() != null)
+                {
+                    result.setColorSpace(new PDJPXColorSpace(image.getColorSpace()));
+                }
+                else
+                {
+                    repaired.setItem(COSName.COLORSPACE, COSName.DEVICERGB);
+                }
+            }
+            if (parameters.getInt(COSName.SMASK_IN_DATA) > 0 && image.hasAlpha())
+            {
+                result.setJPXSMask(image.extractAlpha());
+            }
+
+            // The decoder expands grayscale samples to RGB as well.
+            boolean gray = COSName.DEVICEGRAY.equals(parameters.getDictionaryObject(COSName.COLORSPACE));
+            int[] pixels = new int[width];
+            byte[] row = new byte[gray ? width : width * 3];
+            for (int y = 0; y < height; y++)
+            {
+                image.getPixels(pixels, 0, width, 0, y, width, 1);
+                int pos = 0;
+                for (int color : pixels)
+                {
+                    row[pos++] = (byte) Color.red(color);
+                    if (!gray)
+                    {
+                        row[pos++] = (byte) Color.green(color);
+                        row[pos++] = (byte) Color.blue(color);
+                    }
+                }
+                decoded.write(row);
+            }
+            return result;
+        }
+        finally
+        {
+            image.recycle();
+        }
     }
 
     @Override
@@ -90,63 +147,76 @@ public final class JPXFilter extends Filter
         return decode(encoded, decoded, parameters, index, DecodeOptions.DEFAULT);
     }
 
-    // try to read using JP2ForAndroid
-    private Bitmap readJPX(InputStream input, DecodeOptions options, DecodeResult result) throws IOException
+    private MissingImageReaderException missingCodec(LinkageError cause)
     {
-        try
-        {
-            Class.forName("com.gemalto.jp2.JP2Decoder");
-        }
-        catch (ClassNotFoundException ex)
-        {
-            throw new MissingImageReaderException("Cannot read JPX image: JP2Android is not installed.");
-        }
-
-        JP2Decoder decoder = new JP2Decoder(input);
-
-        // TODO: uncomment after upgrading JP2ForAndroid
-        // decoder.setSourceRegion(options.getSourceRegion());
-
-        Bitmap image = decoder.decode();
-
-        COSDictionary parameters = result.getParameters();
-
-        // "If the image stream uses the JPXDecode filter, this entry is optional
-        // and shall be ignored if present"
-        //
-        // note that indexed color spaces make the BPC logic tricky, see PDFBOX-2204
-//        int bpc = image.getColorModel().getPixelSize() / image.getRaster().getNumBands();
-//        parameters.setInt(COSName.BITS_PER_COMPONENT, bpc); TODO: PdfBox-Android
-
-        // "Decode shall be ignored, except in the case where the image is treated as a mask"
-        if (!parameters.getBoolean(COSName.IMAGE_MASK, false))
-        {
-            parameters.setItem(COSName.DECODE, null);
-        }
-
-        // override dimensions, see PDFBOX-1735
-        parameters.setInt(COSName.WIDTH, image.getWidth());
-        parameters.setInt(COSName.HEIGHT, image.getHeight());
-
-        // extract embedded color space
-        if (!parameters.containsKey(COSName.COLORSPACE) && Build.VERSION.SDK_INT > Build.VERSION_CODES.O)
-        {
-            result.setColorSpace(new PDJPXColorSpace(image.getColorSpace()));
-        }
-
-        return image;
+        MissingImageReaderException exception = new MissingImageReaderException(
+            "Cannot load JPEG 2000 codec. Add ImageToolboxLibs:jp2decoder to the application.");
+        exception.initCause(cause);
+        return exception;
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     protected void encode(InputStream input, OutputStream encoded, COSDictionary parameters)
         throws IOException
     {
         Bitmap bitmap = BitmapFactory.decodeStream(input);
-        byte[] jpeBytes = new JP2Encoder(bitmap).encode();
-        IOUtils.copy(new ByteArrayInputStream(jpeBytes), encoded);
-        encoded.flush();
+        if (bitmap == null)
+        {
+            throw new IOException("Cannot read source image for JPX encoding");
+        }
+        try
+        {
+            JP2Encoder encoder = new JP2Encoder(bitmap);
+            byte[] data;
+            try
+            {
+                // JP2ForAndroid exposes a synchronous Java method.
+                data = (byte[]) JP2Encoder.class.getMethod("encode").invoke(encoder);
+            }
+            catch (NoSuchMethodException ex)
+            {
+                data = KotlinEncoder.encode(encoder);
+            }
+            catch (IllegalAccessException ex)
+            {
+                throw new IOException("Cannot encode JPX image", ex);
+            }
+            catch (InvocationTargetException ex)
+            {
+                throw new IOException("Cannot encode JPX image", ex);
+            }
+            if (data == null || data.length == 0)
+            {
+                throw new IOException("Cannot encode JPX image");
+            }
+            encoded.write(data);
+            encoded.flush();
+        }
+        catch (LinkageError ex)
+        {
+            throw missingCodec(ex);
+        }
+        finally
+        {
+            bitmap.recycle();
+        }
+    }
+
+    // Keep the optional coroutine types out of JPXFilter's method signatures.
+    private static final class KotlinEncoder
+    {
+        static byte[] encode(JP2Encoder encoder) throws IOException
+        {
+            try
+            {
+                return BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE,
+                    (scope, continuation) -> encoder.encode(continuation));
+            }
+            catch (InterruptedException ex)
+            {
+                Thread.currentThread().interrupt();
+                throw new IOException("JPX encoding interrupted", ex);
+            }
+        }
     }
 }

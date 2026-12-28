@@ -17,6 +17,7 @@
 package com.tom_roush.pdfbox.pdmodel.common;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -100,7 +101,7 @@ public class PDPageLabels implements COSObjectable
     private void findLabels(PDNumberTreeNode node) throws IOException
     {
         List<PDNumberTreeNode> kids = node.getKids();
-        if (node.getKids() != null)
+        if (kids != null)
         {
             for (PDNumberTreeNode kid : kids)
             {
@@ -208,7 +209,7 @@ public class PDPageLabels implements COSObjectable
     public Map<String, Integer> getPageIndicesByLabels()
     {
         int numberOfPages = doc.getNumberOfPages();
-        final Map<String, Integer> labelMap = new HashMap<String, Integer>(numberOfPages);
+        final Map<String, Integer> labelMap = new HashMap<String, Integer>();
         computeLabels(new LabelHandler()
         {
             @Override
@@ -363,7 +364,7 @@ public class PDPageLabels implements COSObjectable
             }
             else if (PDPageLabelRange.STYLE_LETTERS_UPPER.equals(style))
             {
-                return makeLetterLabel(pageIndex).toUpperCase();
+                return makeLetterLabel(pageIndex).toUpperCase(Locale.ROOT);
             }
             else if (PDPageLabelRange.STYLE_ROMAN_LOWER.equals(style))
             {
@@ -371,7 +372,7 @@ public class PDPageLabels implements COSObjectable
             }
             else if (PDPageLabelRange.STYLE_ROMAN_UPPER.equals(style))
             {
-                return makeRomanLabel(pageIndex).toUpperCase();
+                return makeRomanLabel(pageIndex).toUpperCase(Locale.ROOT);
             }
             else
             {

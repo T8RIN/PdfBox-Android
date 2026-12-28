@@ -16,6 +16,7 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.shading;
 
+import java.util.Locale;
 import android.graphics.PointF;
 
 /**
@@ -44,7 +45,7 @@ class Vertex
             {
                 sb.append(' ');
             }
-            sb.append(String.format("%3.2f", f));
+            sb.append(String.format(Locale.ROOT, "%3.2f", f));
         }
         return "Vertex{ " + point + ", colors=[" + sb + "] }";
     }

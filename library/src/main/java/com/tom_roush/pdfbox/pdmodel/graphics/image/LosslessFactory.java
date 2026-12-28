@@ -132,7 +132,7 @@ public final class LosslessFactory
             image.getPixels(rgbLineBuffer, 0, width, 0, y, width, 1);
             for (int pixel : rgbLineBuffer)
             {
-                mcios.writeBits(pixel & 0xFF, bpc);
+                mcios.writeBits(Color.alpha(pixel), bpc);
             }
 
             int bitOffset = mcios.getBitOffset();

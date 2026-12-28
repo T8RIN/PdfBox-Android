@@ -17,6 +17,7 @@
 package com.tom_roush.pdfbox.rendering;
 
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.DashPathEffect;
@@ -24,7 +25,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PointF;
 import android.graphics.RectF;
-import android.graphics.Region;
+import android.graphics.Shader;
 import android.util.Log;
 
 import java.io.IOException;
@@ -43,6 +44,7 @@ import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.common.function.PDFunction;
@@ -62,6 +64,8 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDICCBased;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDPattern;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDSeparation;
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDTransparencyGroup;
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImage;
@@ -69,6 +73,9 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentGroup;
 import com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentGroup.RenderState;
 import com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentMembershipDictionary;
+import com.tom_roush.pdfbox.pdmodel.graphics.pattern.PDAbstractPattern;
+import com.tom_roush.pdfbox.pdmodel.graphics.pattern.PDShadingPattern;
+import com.tom_roush.pdfbox.pdmodel.graphics.pattern.PDTilingPattern;
 import com.tom_roush.pdfbox.pdmodel.graphics.shading.PDShading;
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDGraphicsState;
@@ -78,6 +85,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.annotation.AnnotationFilter;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationUnknown;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceDictionary;
+import com.tom_roush.pdfbox.util.GraphicsUtil;
 import com.tom_roush.pdfbox.util.Matrix;
 import com.tom_roush.pdfbox.util.Vector;
 
@@ -121,11 +129,13 @@ public class PageDrawer extends PDFGraphicsStreamEngine
     private Path linePath = new Path();
 
     // last clipping path
-    private Region lastClip;
+    private List<Path> lastClip;
+    private int lastClipSize;
     private int lastStackSize = 0;
 
-    // clip when drawPage() is called, can be null, must be intersected when clipping
-    private Path initialClip;
+    private Path transformedGlyph = new Path();
+    private final Set<COSBase> activePatterns = new HashSet<COSBase>();
+    private final Map<COSBase, Boolean> blendModeMap = new HashMap<COSBase, Boolean>();
 
     // shapes of glyphs being drawn to be used for clipping
     private List<Path> textClippings;
@@ -245,80 +255,166 @@ public class PageDrawer extends PDFGraphicsStreamEngine
         Matrix m = new Matrix(xform);
         xformScalingFactorX = Math.abs(m.getScalingFactorX());
         xformScalingFactorY = Math.abs(m.getScalingFactorY());
-        // backup init status
-        canvas.save();
+        int saveCount = canvas.save();
         this.pageSize = pageSize;
 
         setRenderingHints();
 
-        canvas.translate(0, pageSize.getHeight());
-        canvas.scale(1, -1);
-
-        // adjust for non-(0,0) crop box
-        canvas.translate(-pageSize.getLowerLeftX(), -pageSize.getLowerLeftY());
-
-        processPage(getPage());
-
-        for (PDAnnotation annotation : getPage().getAnnotations(annotationFilter))
+        try
         {
-            showAnnotation(annotation);
+            canvas.translate(0, pageSize.getHeight());
+            canvas.scale(1, -1);
+
+            // adjust for non-(0,0) crop box
+            canvas.translate(-pageSize.getLowerLeftX(), -pageSize.getLowerLeftY());
+
+            processPage(getPage());
+
+            for (PDAnnotation annotation : getPage().getAnnotations(annotationFilter))
+            {
+                showAnnotation(annotation);
+            }
         }
-        canvas.restore();
+        finally
+        {
+            canvas.restoreToCount(saveCount);
+            lastStackSize = 0;
+            lastClip = null;
+        }
     }
 
-//    void drawTilingPattern(Graphics2D g, PDTilingPattern pattern, PDColorSpace colorSpace,
-//        PDColor color, Matrix patternMatrix) throws IOException TODO: PdfBox-Android
+    private Shader createTilingShader(PDTilingPattern pattern, PDColor color,
+        PDColorSpace underlying, Matrix matrix) throws IOException
+    {
+        PDRectangle box = pattern.getBBox();
+        float stepX = Math.abs(pattern.getXStep());
+        float stepY = Math.abs(pattern.getYStep());
+        if (box == null || stepX == 0 || stepY == 0 || !(pattern.getCOSObject() instanceof COSStream))
+        {
+            throw new IOException("Invalid tiling pattern");
+        }
+        int width = Math.max(1, Math.round(stepX * matrix.getScalingFactorX() * xformScalingFactorX));
+        int height = Math.max(1, Math.round(stepY * matrix.getScalingFactorY() * xformScalingFactorY));
+        GraphicsUtil.checkBitmapDimensions(width, height);
+        if (activePatterns.size() >= 16 || !activePatterns.add(pattern.getCOSObject()))
+        {
+            throw new IOException("Recursive tiling pattern");
+        }
+
+        Canvas parentCanvas = canvas;
+        Paint parentPaint = paint;
+        Path parentPath = linePath;
+        Path parentGlyph = transformedGlyph;
+        PointF parentPoint = currentPoint;
+        List<Path> parentText = textClippings;
+        Path.FillType parentClipRule = clipWindingRule;
+        List<Path> parentClip = lastClip;
+        int parentClipSize = lastClipSize;
+        int parentStackSize = lastStackSize;
+        try
+        {
+            Bitmap tile = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            canvas = new Canvas(tile);
+            canvas.scale(width / stepX, height / stepY);
+            canvas.translate(-box.getLowerLeftX(), -box.getLowerLeftY());
+            paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            linePath = new Path();
+            transformedGlyph = new Path();
+            currentPoint = new PointF();
+            clipWindingRule = null;
+            lastClip = null;
+            lastStackSize = 0;
+            processTilingPattern(pattern, color, underlying, new Matrix());
+
+            BitmapShader shader = new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            matrix.translate(box.getLowerLeftX(), box.getLowerLeftY());
+            matrix.scale(stepX / width, stepY / height);
+            shader.setLocalMatrix(matrix.createAffineTransform().toMatrix());
+            return shader;
+        }
+        finally
+        {
+            canvas = parentCanvas;
+            paint = parentPaint;
+            linePath = parentPath;
+            transformedGlyph = parentGlyph;
+            currentPoint = parentPoint;
+            textClippings = parentText;
+            clipWindingRule = parentClipRule;
+            lastClip = parentClip;
+            lastClipSize = parentClipSize;
+            lastStackSize = parentStackSize;
+            activePatterns.remove(pattern.getCOSObject());
+        }
+    }
 
     private float clampColor(float color)
     {
         return color < 0 ? 0 : (color > 1 ? 1 : color);
     }
 
-//    protected Paint getPaint(PDColor color) throws IOException TODO: PdfBox-Android
+    private void setPaintColor(Paint target, PDColor color, double alpha) throws IOException
+    {
+        if (!(color.getColorSpace() instanceof PDPattern))
+        {
+            target.setShader(null);
+            target.setColor(getColor(color, alpha));
+            return;
+        }
 
-    // returns an integer for color that Android understands from the PDColor
-    // TODO: alpha?
-    private int getColor(PDColor color) throws IOException {
-        double alphaConstant = this.getGraphicsState().getAlphaConstant();
+        PDPattern space = (PDPattern) color.getColorSpace();
+        PDAbstractPattern pattern = space.getPattern(color);
+        Matrix matrix = Matrix.concatenate(getInitialMatrix(), pattern.getMatrix());
+        Shader shader;
+        if (pattern instanceof PDTilingPattern)
+        {
+            PDTilingPattern tiling = (PDTilingPattern) pattern;
+            PDColorSpace underlying = tiling.getPaintType() == PDTilingPattern.PAINT_UNCOLORED ?
+                space.getUnderlyingColorSpace() : null;
+            shader = createTilingShader(tiling, color, underlying, matrix);
+        }
+        else
+        {
+            setClip();
+            shader = ShadingShader.create(((PDShadingPattern) pattern).getShading(), matrix, canvas, true);
+        }
+        target.setShader(shader);
+        target.setAlpha(shader == null ? 0 : Math.round(clampColor((float) alpha) * 255));
+    }
+
+    private int getColor(PDColor color, double alphaConstant) throws IOException
+    {
         PDColorSpace colorSpace = color.getColorSpace();
-        float[] floats = colorSpace.toRGB(color.getComponents());
-        int alpha = Long.valueOf(Math.round(alphaConstant * 255.0)).intValue();
-        int r = Math.round(floats[0] * 255);
-        int g = Math.round(floats[1] * 255);
-        int b = Math.round(floats[2] * 255);
-        return Color.argb(alpha, r, g, b);
+        if (colorSpace == null || colorSpace instanceof PDPattern || colorSpace instanceof PDSeparation &&
+            "None".equals(((PDSeparation) colorSpace).getColorantName()))
+        {
+            return Color.TRANSPARENT;
+        }
+        float[] rgb = colorSpace.toRGB(color.getComponents());
+        return Color.argb(Math.round(clampColor((float) alphaConstant) * 255),
+            Math.round(clampColor(rgb[0]) * 255), Math.round(clampColor(rgb[1]) * 255),
+            Math.round(clampColor(rgb[2]) * 255));
     }
 
     /**
-     * Sets the clipping path using caching for performance. We track lastClip manually because
-     * {@link Graphics2D#getClip()} returns a new object instead of the same one passed to
-     * {@link Graphics2D#setClip(java.awt.Shape) setClip()}. You may need to call this if you
-     * override {@link #showGlyph(Matrix, PDFont, int, Vector) showGlyph()}. See
-     * <a href="https://issues.apache.org/jira/browse/PDFBOX-5093">PDFBOX-5093</a> for more.
+     * Apply the clipping paths directly so subpixel edges survive the page transform.
      */
     protected final void setClip()
     {
-        Region clippingPath = getGraphicsState().getCurrentClippingPath();
-        if (clippingPath != lastClip)
+        List<Path> paths = getGraphicsState().getCurrentClippingPaths();
+        if (paths != lastClip || paths.size() != lastClipSize)
         {
-            // android canvas manage clips with save/restore in a private stack, we can not
-            // modify clip casually, so we store current stack size in `lastStackSize` after setting clip,
-            // and restore it before next setting
             if (lastStackSize >= 1)
             {
                 canvas.restoreToCount(lastStackSize);
             }
             lastStackSize = canvas.save();
-            if (!clippingPath.isEmpty())
+            for (Path path : paths)
             {
-                canvas.clipPath(clippingPath.getBoundaryPath());
+                canvas.clipPath(path);
             }
-            if (initialClip != null)
-            {
-                // apply the remembered initial clip, but transform it first
-                //TODO see PDFBOX-4583
-            }
-            lastClip = clippingPath;
+            lastClip = paths;
+            lastClipSize = paths.size();
         }
     }
 
@@ -416,7 +512,7 @@ public class PageDrawer extends PDFGraphicsStreamEngine
             if (!font.isEmbedded() && !font.isVertical() && !font.isStandard14() && font.hasExplicitWidth(code))
             {
                 float fontWidth = font.getWidthFromFont(code);
-                if (fontWidth > 0 && // ignore spaces
+                if (displacement.getX() > 0 && fontWidth > 0 && // ignore zero widths and spaces
                     Math.abs(fontWidth - displacement.getX() * 1000) > 0.0001)
                 {
                     float pdfWidth = displacement.getX() * 1000;
@@ -424,33 +520,32 @@ public class PageDrawer extends PDFGraphicsStreamEngine
                 }
             }
 
-            // render glyph
-//            Shape glyph = at.createTransformedShape(path);
-            path.transform(at.toMatrix());
+            // Glyph paths may belong to the font cache.
+            path.transform(at.toMatrix(), transformedGlyph);
 
             if (isContentRendered())
             {
                 if (renderingMode.isFill())
                 {
-                    paint.setColor(getNonStrokingColor());
+                    setNonStrokingColor(paint);
                     setClip();
                     paint.setStyle(Paint.Style.FILL);
-                    canvas.drawPath(path, paint);
+                    canvas.drawPath(transformedGlyph, paint);
                 }
 
                 if (renderingMode.isStroke())
                 {
-                    paint.setColor(getStrokingColor());
+                    setStrokingColor();
                     setStroke();
                     setClip();
                     paint.setStyle(Paint.Style.STROKE);
-                    canvas.drawPath(path, paint);
+                    canvas.drawPath(transformedGlyph, paint);
                 }
             }
 
             if (renderingMode.isClip())
             {
-//                textClippings.add(glyph); TODO: PdfBox-Android
+                textClippings.add(new Path(transformedGlyph));
             }
         }
     }
@@ -555,16 +650,23 @@ public class PageDrawer extends PDFGraphicsStreamEngine
 
 //    private Paint getStrokingPaint() throws IOException TODO: PdfBox-Android
 
-    private int getStrokingColor() throws IOException
+    private void setStrokingColor() throws IOException
     {
-        return getColor(getGraphicsState().getStrokingColor());
+        PDGraphicsState state = getGraphicsState();
+        setPaintColor(paint, state.getStrokingColor(), state.getAlphaConstant());
+    }
+
+    private void setNonStrokingColor(Paint target) throws IOException
+    {
+        PDGraphicsState state = getGraphicsState();
+        setPaintColor(target, state.getNonStrokingColor(), state.getNonStrokeAlphaConstant());
     }
 
 //    protected final Paint getNonStrokingPaint() throws IOException TODO: PdfBox-Android
 
     protected final int getNonStrokingColor() throws IOException
     {
-        return getColor(getGraphicsState().getNonStrokingColor());
+        return getColor(getGraphicsState().getNonStrokingColor(), getGraphicsState().getNonStrokeAlphaConstant());
     }
 
     // set stroke based on the current CTM and the current stroke
@@ -591,7 +693,7 @@ public class PageDrawer extends PDFGraphicsStreamEngine
         }
         float phaseStart = dashPattern.getPhase();
         dashArray = getDashArray(dashPattern);
-        phaseStart = transformWidth(phaseStart);
+        phaseStart = Math.min(transformWidth(phaseStart), Short.MAX_VALUE);
 
         paint.setStrokeWidth(lineWidth);
         paint.setStrokeCap(state.getLineCap());
@@ -603,10 +705,15 @@ public class PageDrawer extends PDFGraphicsStreamEngine
             miterLimit = 10;
         }
         paint.setStrokeMiter(miterLimit);
-        if (dashArray != null)
+        if (dashArray != null && (dashArray.length & 1) != 0)
         {
-            paint.setPathEffect(new DashPathEffect(dashArray, phaseStart));
+            // PDF repeats odd-length arrays. Android requires pairs.
+            float[] pairs = new float[dashArray.length * 2];
+            System.arraycopy(dashArray, 0, pairs, 0, dashArray.length);
+            System.arraycopy(dashArray, 0, pairs, dashArray.length, dashArray.length);
+            dashArray = pairs;
         }
+        paint.setPathEffect(dashArray == null ? null : new DashPathEffect(dashArray, phaseStart));
     }
 
     private boolean isAllZeroDash(float[] dashArray)
@@ -668,18 +775,17 @@ public class PageDrawer extends PDFGraphicsStreamEngine
         {
             setStroke();
             paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(getStrokingColor());
+            setStrokingColor();
             setClip();
             canvas.drawPath(linePath, paint);
         }
-        linePath.reset();
+        endPath();
     }
 
     @Override
     public void fillPath(Path.FillType windingRule) throws IOException
     {
-        PDGraphicsState graphicsState = getGraphicsState();
-        paint.setColor(getNonStrokingColor());
+        setNonStrokingColor(paint);
         setClip();
         linePath.setFillType(windingRule);
 
@@ -702,7 +808,7 @@ public class PageDrawer extends PDFGraphicsStreamEngine
             canvas.drawPath(linePath, paint);
         }
 
-        linePath.reset();
+        endPath();
 
         if (noAntiAlias)
         {
@@ -782,7 +888,16 @@ public class PageDrawer extends PDFGraphicsStreamEngine
     @Override
     public void endPath()
     {
-//        TODO: PdfBox-Android adding clipping causes rendering issues
+        if (clipWindingRule != null)
+        {
+            if (!linePath.isEmpty())
+            {
+                linePath.setFillType(clipWindingRule);
+                getGraphicsState().intersectClippingPath(linePath);
+                lastClip = null;
+            }
+            clipWindingRule = null;
+        }
         linePath.reset();
     }
 
@@ -801,62 +916,25 @@ public class PageDrawer extends PDFGraphicsStreamEngine
         Matrix ctm = getGraphicsState().getCurrentTransformationMatrix();
         AffineTransform at = ctm.createAffineTransform();
 
-        if (!pdImage.getInterpolate())
-        {
-            // if the image is scaled down, we use smooth interpolation, eg PDFBOX-2364
-            // only when scaled up do we use nearest neighbour, eg PDFBOX-2302 / mori-cvpr01.pdf
-            // PDFBOX-4930: we use the sizes of the ARGB image. These can be different
-            // than the original sizes of the base image, when the mask is bigger.
-            // PDFBOX-5091: also consider subsampling, the sizes are different too.
-            Bitmap bim;
-            if (subsamplingAllowed)
-            {
-                bim = pdImage.getImage(null, getSubsampling(pdImage, at));
-            }
-            else
-            {
-                bim = pdImage.getImage();
-            }
-            Matrix m = new Matrix(at);
-            boolean isScaledUp = bim.getWidth() < Math.abs(Math.round(m.getScalingFactorX())) ||
-                bim.getHeight() < Math.abs(Math.round(m.getScalingFactorY()));
-
-            if (isScaledUp)
-            {
-//                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-//                    RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-            }
-        }
-
-        setClip();
-
+        Bitmap image;
         if (pdImage.isStencil())
         {
-//            if (getGraphicsState().getNonStrokingColor().getColorSpace() instanceof PDPattern) TODO: PdfBox-Android
-//            else
-//            TODO: PdfBox-Android draw stenciled Bitmap
+            Paint stencilPaint = new Paint();
+            setNonStrokingColor(stencilPaint);
+            image = pdImage.getStencilImage(stencilPaint);
+            paint.setAlpha(255);
         }
         else
         {
-            if (subsamplingAllowed)
-            {
-                int subsampling = getSubsampling(pdImage, at);
-                // draw the subsampled image
-                drawBitmap(pdImage.getImage(null, subsampling), at);
-            }
-            else
-            {
-                // subsampling not allowed, draw the image
-                drawBitmap(pdImage.getImage(), at);
-            }
+            int subsampling = subsamplingAllowed ? getSubsampling(pdImage, at) : 1;
+            image = pdImage.getImage(null, subsampling);
+            paint.setAlpha(Math.round(clampColor((float) getGraphicsState().getNonStrokeAlphaConstant()) * 255));
         }
-
-        if (!pdImage.getInterpolate())
-        {
-            // JDK 1.7 has a bug where rendering hints are reset by the above call to
-            // the setRenderingHint method, so we re-set all hints, see PDFBOX-2302
-            setRenderingHints();
-        }
+        paint.setShader(null);
+        paint.setFilterBitmap(pdImage.getInterpolate() ||
+            image.getWidth() > Math.abs(ctm.getScalingFactorX() * xformScalingFactorX) ||
+            image.getHeight() > Math.abs(ctm.getScalingFactorY() * xformScalingFactorY));
+        drawBitmap(image, at);
     }
 
     /**
@@ -873,7 +951,7 @@ public class PageDrawer extends PDFGraphicsStreamEngine
         // calculate subsampling according to the resulting image size
         double scale = Math.abs(at.getDeterminant() * xform.getDeterminant());
 
-        int subsampling = (int) Math.floor(Math.sqrt(pdImage.getWidth() * pdImage.getHeight() / scale));
+        int subsampling = (int) Math.floor(Math.sqrt((double) pdImage.getWidth() * pdImage.getHeight() / scale));
         if (subsampling > 8)
         {
             subsampling = 8;
@@ -920,8 +998,9 @@ public class PageDrawer extends PDFGraphicsStreamEngine
 
     private Bitmap applyTransferFunction(Bitmap image, COSBase transfer) throws IOException
     {
-        Bitmap bim = Bitmap.createBitmap(image.getWidth(), image.getHeight(), Bitmap.Config.ARGB_8888);
-        // TODO: Pdfbox-Android - does this always need to be ARGB_8888?
+        int width = image.getWidth();
+        int height = image.getHeight();
+        Bitmap bim = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
 
         // prepare transfer functions (either one per color or one for all) 
         // and maps (actually arrays[256] to be faster) to avoid calculating values several times
@@ -953,11 +1032,13 @@ public class PageDrawer extends PDFGraphicsStreamEngine
 
         // apply the transfer function to each color, but keep alpha
         float[] input = new float[1];
-        for (int x = 0; x < image.getWidth(); ++x)
+        int[] row = new int[width];
+        for (int y = 0; y < height; ++y)
         {
-            for (int y = 0; y < image.getHeight(); ++y)
+            image.getPixels(row, 0, width, 0, y, width, 1);
+            for (int x = 0; x < width; ++x)
             {
-                int rgb = image.getPixel(x, y);
+                int rgb = row[x];
                 int ri = (rgb >> 16) & 0xFF;
                 int gi = (rgb >> 8) & 0xFF;
                 int bi = rgb & 0xFF;
@@ -994,8 +1075,9 @@ public class PageDrawer extends PDFGraphicsStreamEngine
                     bo = (int) (bf.eval(input)[0] * 255);
                     bMap[bi] = bo;
                 }
-                bim.setPixel(x, y, (rgb & 0xFF000000) | (ro << 16) | (go << 8) | bo);
+                row[x] = (rgb & 0xFF000000) | (ro << 16) | (go << 8) | bo;
             }
+            bim.setPixels(row, 0, width, 0, y, width, 1);
         }
         return bim;
     }
@@ -1013,49 +1095,33 @@ public class PageDrawer extends PDFGraphicsStreamEngine
             Log.e("PdfBox-Android", "shading " + shadingName + " does not exist in resources dictionary");
             return;
         }
-        Matrix ctm = getGraphicsState().getCurrentTransformationMatrix();
-
-//        graphics.setComposite(getGraphicsState().getNonStrokingJavaComposite());
-//        Shape savedClip = graphics.getClip();
-//        graphics.setClip(null);
-//        lastClips = null;
-
-        // get the transformed BBox and intersect with current clipping path
-        // need to do it here and not in shading getRaster() because it may have been rotated
-        PDRectangle bbox = shading.getBBox();
-//        Area area;
-        if (bbox != null)
+        PDGraphicsState state = getGraphicsState();
+        Matrix ctm = state.getCurrentTransformationMatrix();
+        setClip();
+        Shader shader = ShadingShader.create(shading, ctm, canvas, false);
+        if (shader == null)
         {
-//            area = new Area(bbox.transform(ctm));
-//            area.intersect(getGraphicsState().getCurrentClippingPath());
+            return;
+        }
+        Paint shadingPaint = new Paint();
+        shadingPaint.setShader(shader);
+        shadingPaint.setAlpha(Math.round(clampColor((float) state.getNonStrokeAlphaConstant()) * 255));
+        PDRectangle bbox = shading.getBBox();
+        if (bbox == null)
+        {
+            canvas.drawPaint(shadingPaint);
         }
         else
         {
-            RectF bounds = shading.getBounds(new AffineTransform(), ctm);
-            if (bounds != null)
-            {
-                bounds.union((float)Math.floor(bounds.left - 1),
-                    (float)Math.floor(bounds.top - 1));
-                bounds.union((float)Math.ceil(bounds.right + 1),
-                    (float)Math.ceil(bounds.bottom + 1));
-//                area = new Area(bounds);
-//                area.intersect(getGraphicsState().getCurrentClippingPath());
-            }
-            else
-            {
-//                area = getGraphicsState().getCurrentClippingPath();
-            }
+            canvas.drawPath(bbox.transform(ctm), shadingPaint);
         }
-//        if (!area.isEmpty()) TODO: PdfBox-Android
-//        graphics.setClip(savedClip);
     }
 
     @Override
     public void showAnnotation(PDAnnotation annotation) throws IOException
     {
         lastClip = null;
-        // Device checks shouldn't be needed
-        if (annotation.isNoView())
+        if (destination == RenderDestination.PRINT ? !annotation.isPrinted() : annotation.isNoView())
         {
             return;
         }
@@ -1090,8 +1156,14 @@ public class PageDrawer extends PDFGraphicsStreamEngine
             //  default user space; the annotation pivots around that point."
             canvas.rotate(getCurrentPage().getRotation(),
                 rect.getLowerLeftX(), rect.getUpperRightY());
-            super.showAnnotation(annotation);
-            canvas.setMatrix(savedTransform);
+            try
+            {
+                super.showAnnotation(annotation);
+            }
+            finally
+            {
+                canvas.setMatrix(savedTransform);
+            }
         }
         else
         {
@@ -1111,10 +1183,16 @@ public class PageDrawer extends PDFGraphicsStreamEngine
         }
         if (isContentRendered())
         {
-            Path savedLinePath = new Path(linePath);
+            Path savedLinePath = linePath;
             linePath = new Path();
-            super.showForm(form);
-            linePath = savedLinePath;
+            try
+            {
+                super.showForm(form);
+            }
+            finally
+            {
+                linePath = savedLinePath;
+            }
         }
     }
 
@@ -1447,16 +1525,24 @@ public class PageDrawer extends PDFGraphicsStreamEngine
 
     private boolean hasBlendMode(PDTransparencyGroup group, Set<COSBase> groupsDone)
     {
-        if (groupsDone.contains(group.getCOSObject()))
+        COSStream groupCOSStream = group.getCOSObject();
+        if (groupsDone.contains(groupCOSStream))
         {
-            // The group was already processed. Avoid endless recursion.
+            // The group is being processed. Avoid endless recursion.
             return false;
         }
-        groupsDone.add(group.getCOSObject());
+        groupsDone.add(groupCOSStream);
+
+        Boolean val = blendModeMap.get(groupCOSStream);
+        if (val != null)
+        {
+            return val;
+        }
 
         PDResources resources = group.getResources();
         if (resources == null)
         {
+            blendModeMap.put(groupCOSStream, false);
             return false;
         }
         for (COSName name : resources.getExtGStateNames())
@@ -1469,6 +1555,7 @@ public class PageDrawer extends PDFGraphicsStreamEngine
             BlendMode blendMode = extGState.getBlendMode();
             if (blendMode != BlendMode.NORMAL)
             {
+                blendModeMap.put(groupCOSStream, true);
                 return true;
             }
         }
@@ -1488,10 +1575,12 @@ public class PageDrawer extends PDFGraphicsStreamEngine
             if (xObject instanceof PDTransparencyGroup &&
                 hasBlendMode((PDTransparencyGroup)xObject, groupsDone))
             {
+                blendModeMap.put(groupCOSStream, true);
                 return true;
             }
         }
 
+        blendModeMap.put(groupCOSStream, false);
         return false;
     }
 
@@ -1506,11 +1595,11 @@ public class PageDrawer extends PDFGraphicsStreamEngine
             nestedHiddenOCGCount++;
             return;
         }
-        if (tag == null || getPage().getResources() == null)
+        if (properties == null)
         {
             return;
         }
-        if (isHiddenOCG(getPage().getResources().getProperties(tag)))
+        if (isHiddenOCG(PDPropertyList.create(properties)))
         {
             nestedHiddenOCGCount = 1;
         }
@@ -1535,6 +1624,15 @@ public class PageDrawer extends PDFGraphicsStreamEngine
 
     private boolean isHiddenOCG(PDPropertyList propertyList)
     {
+        return isHiddenOCG(propertyList, 0);
+    }
+
+    private boolean isHiddenOCG(PDPropertyList propertyList, int depth)
+    {
+        if (depth > 32)
+        {
+            return false;
+        }
         if (propertyList instanceof PDOptionalContentGroup)
         {
             PDOptionalContentGroup group = (PDOptionalContentGroup) propertyList;
@@ -1553,27 +1651,27 @@ public class PageDrawer extends PDFGraphicsStreamEngine
         }
         else if (propertyList instanceof PDOptionalContentMembershipDictionary)
         {
-            return isHiddenOCMD((PDOptionalContentMembershipDictionary) propertyList);
+            return isHiddenOCMD((PDOptionalContentMembershipDictionary) propertyList, depth);
         }
         return false;
     }
 
-    private boolean isHiddenOCMD(PDOptionalContentMembershipDictionary ocmd)
+    private boolean isHiddenOCMD(PDOptionalContentMembershipDictionary ocmd, int depth)
     {
-        if (ocmd.getCOSObject().getCOSArray(COSName.VE) != null)
+        COSArray veArray = ocmd.getCOSObject().getCOSArray(COSName.VE);
+        if (veArray != null && veArray.size() > 0)
         {
-            // support seems to be optional, and is approximated by /P and /OCGS
-            Log.i("PdfBox-Android", "/VE entry ignored in Optional Content Membership Dictionary");
+            return isHiddenVisibilityExpression(veArray, depth);
         }
         List<PDPropertyList> oCGs = ocmd.getOCGs();
         if (oCGs.isEmpty())
         {
             return false;
         }
-        List<Boolean> visibles = new ArrayList<Boolean>();
+        List<Boolean> visibles = new ArrayList<Boolean>(oCGs.size());
         for (PDPropertyList prop : oCGs)
         {
-            visibles.add(!isHiddenOCG(prop));
+            visibles.add(!isHiddenOCG(prop, depth + 1));
         }
         COSName visibilityPolicy = ocmd.getVisibilityPolicy();
         // visible if any of the entries in OCGs are OFF
@@ -1622,5 +1720,46 @@ public class PageDrawer extends PDFGraphicsStreamEngine
             }
         }
         return true;
+    }
+
+    private boolean isHiddenVisibilityExpression(COSArray expression, int depth)
+    {
+        if (expression.size() < 2 || depth > 32)
+        {
+            return false;
+        }
+        String operator = expression.getName(0);
+        boolean and = "And".equals(operator);
+        boolean or = "Or".equals(operator);
+        if (!and && !or && !("Not".equals(operator) && expression.size() == 2))
+        {
+            return false;
+        }
+        for (int i = 1; i < expression.size(); i++)
+        {
+            COSBase item = expression.getObject(i);
+            boolean hidden;
+            if (item instanceof COSArray)
+            {
+                hidden = isHiddenVisibilityExpression((COSArray) item, depth + 1);
+            }
+            else if (item instanceof COSDictionary)
+            {
+                hidden = isHiddenOCG(PDPropertyList.create((COSDictionary) item), depth + 1);
+            }
+            else
+            {
+                continue;
+            }
+            if (!and && !or)
+            {
+                return !hidden;
+            }
+            if (and && hidden || or && !hidden)
+            {
+                return hidden;
+            }
+        }
+        return or;
     }
 }

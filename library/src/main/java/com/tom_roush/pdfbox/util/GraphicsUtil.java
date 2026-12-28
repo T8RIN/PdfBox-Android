@@ -21,8 +21,20 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
 
+import java.io.IOException;
+
 public class GraphicsUtil
 {
+   /** Check ARGB_8888 byte counts before Android or a codec allocates the pixels. */
+   public static void checkBitmapDimensions(int width, int height) throws IOException
+   {
+      long maxBytes = Math.min(Integer.MAX_VALUE, Runtime.getRuntime().maxMemory());
+      if (width <= 0 || height <= 0 || (long) width * height > maxBytes / 4)
+      {
+         throw new IOException("Invalid bitmap dimensions: " + width + " x " + height);
+      }
+   }
+
    public static Region getPathRegion(Path path)
    {
       RectF bounds = new RectF();

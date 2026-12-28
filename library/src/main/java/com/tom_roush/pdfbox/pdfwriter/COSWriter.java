@@ -611,17 +611,18 @@ public class COSWriter implements ICOSVisitor, Closeable
         getStandardOutput().writeEOL();
 
         COSDictionary trailer = doc.getTrailer();
-        //sort xref, needed only if object keys not regenerated
-        Collections.sort(getXRefEntries());
-        COSWriterXRefEntry lastEntry = getXRefEntries().get( getXRefEntries().size()-1);
-        trailer.setLong(COSName.SIZE, lastEntry.getKey().getNumber()+1);
         // Only need to stay, if an incremental update will be performed
         if (!incrementalUpdate)
         {
-            trailer.removeItem( COSName.PREV );
+            // sort xref, needed only if object keys not regenerated
+            Collections.sort(getXRefEntries());
+            COSWriterXRefEntry lastEntry = getXRefEntries().get(getXRefEntries().size() - 1);
+            trailer.setLong(COSName.SIZE, lastEntry.getKey().getNumber() + 1);
+            trailer.removeItem(COSName.PREV);
         }
         if (!doc.isXRefStream())
         {
+            trailer.setLong(COSName.SIZE, number + 1);
             trailer.removeItem( COSName.XREF_STM );
         }
         // Remove a checksum if present
@@ -734,7 +735,9 @@ public class COSWriter implements ICOSVisitor, Closeable
     private void doWriteIncrement() throws IOException
     {
         // write existing PDF
-        IOUtils.copy(new RandomAccessInputStream(incrementalInput), incrementalOutput);
+        RandomAccessInputStream input = new RandomAccessInputStream(incrementalInput);
+        IOUtils.copy(input, incrementalOutput);
+        input.close();
         // write the actual incremental update
         incrementalOutput.write(((ByteArrayOutputStream) output).toByteArray());
     }
@@ -759,7 +762,9 @@ public class COSWriter implements ICOSVisitor, Closeable
         {
             throw new IOException("Can't write new byteRange '" + byteRange +
                 "' not enough space: byteRange.length(): " + byteRange.length() +
-                ", byteRangeLength: " + byteRangeLength);
+                    ", byteRangeLength: " + byteRangeLength +
+                    ", byteRangeOffset: " + byteRangeOffset +
+                    ", inLength: " + inLength);
         }
 
         // copy the new incremental data into a buffer (e.g. signature dict, trailer)
@@ -1036,14 +1041,7 @@ public class COSWriter implements ICOSVisitor, Closeable
     @Override
     public Object visitFromDictionary(COSDictionary obj) throws IOException
     {
-        if (!reachedSignature)
-        {
-            COSBase itemType = obj.getItem(COSName.TYPE);
-            if (COSName.SIG.equals(itemType) || COSName.DOC_TIME_STAMP.equals(itemType))
-            {
-                reachedSignature = true;
-            }
-        }
+        detectPossibleSignature(obj);
         getStandardOutput().write(DICT_OPEN);
         getStandardOutput().writeEOL();
         for (Map.Entry<COSName, COSBase> entry : obj.entrySet())
@@ -1139,6 +1137,36 @@ public class COSWriter implements ICOSVisitor, Closeable
         getStandardOutput().write(DICT_CLOSE);
         getStandardOutput().writeEOL();
         return null;
+    }
+
+    private void detectPossibleSignature(COSDictionary obj) throws IOException
+    {
+        if (!reachedSignature && incrementalUpdate)
+        {
+            COSBase itemType = obj.getItem(COSName.TYPE);
+            if (COSName.SIG.equals(itemType) || COSName.DOC_TIME_STAMP.equals(itemType))
+            {
+                COSArray byteRange = obj.getCOSArray(COSName.BYTERANGE);
+                if (byteRange != null && byteRange.size() == 4)
+                {
+                    COSBase base2 = byteRange.get(2);
+                    if (base2 instanceof COSInteger)
+                    {
+                        // PDFBOX-5521 avoid hitting "old" signatures
+                        long br2 = ((COSInteger) base2).longValue();
+                        if (br2 > incrementalInput.length())
+                        {
+                            if (Log.isLoggable("PdfBox-Android", Log.DEBUG))
+                            {
+                                Log.d("PdfBox-Android", "reachedSignature at offset " + getStandardOutput().getPos() +
+                                        ", byteRange: " + byteRange + ", input length: " + incrementalInput.length());
+                            }
+                            reachedSignature = true;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Override
@@ -1398,10 +1426,10 @@ public class COSWriter implements ICOSVisitor, Closeable
         }
         if( missingID || incrementalUpdate)
         {
-            MessageDigest md5;
+            MessageDigest sha256;
             try
             {
-                md5 = MessageDigest.getInstance("MD5");
+                sha256 = MessageDigest.getInstance("SHA-256");
             }
             catch (NoSuchAlgorithmException e)
             {
@@ -1411,20 +1439,20 @@ public class COSWriter implements ICOSVisitor, Closeable
 
             // algorithm says to use time/path/size/values in doc to generate the id.
             // we don't have path or size, so do the best we can
-            md5.update( Long.toString(idTime).getBytes(Charsets.ISO_8859_1) );
+            sha256.update(Long.toString(idTime).getBytes(Charsets.ISO_8859_1));
 
             COSDictionary info = trailer.getCOSDictionary(COSName.INFO);
             if( info != null )
             {
                 for (COSBase cosBase : info.getValues())
                 {
-                    md5.update(cosBase.toString().getBytes(Charsets.ISO_8859_1));
+                    sha256.update(cosBase.toString().getBytes(Charsets.ISO_8859_1));
                 }
             }
             // reuse origin documentID if available as first value
-            COSString firstID = missingID ? new COSString( md5.digest() ) : (COSString)idArray.get(0);
+            COSString firstID = missingID ? new COSString(sha256.digest()) : (COSString) idArray.get(0);
             // it's ok to use the same ID for the second part if the ID is created for the first time
-            COSString secondID = missingID ? firstID : new COSString( md5.digest() );
+            COSString secondID = missingID ? firstID : new COSString(sha256.digest() );
             idArray = new COSArray();
             idArray.add( firstID );
             idArray.add( secondID );

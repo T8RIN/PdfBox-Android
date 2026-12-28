@@ -18,6 +18,7 @@
 package com.tom_roush.pdfbox.pdmodel.encryption;
 
 import java.io.IOException;
+import java.util.Arrays;
 
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
@@ -106,6 +107,7 @@ public class PDEncryption implements COSObjectable
     {
         if (securityHandler == null)
         {
+            // Don't change this text, it's used by Apache Tika (TIKA-4082)
             throw new IOException("No security handler for filter " + getFilter());
         }
         return securityHandler;
@@ -291,6 +293,15 @@ public class PDEncryption implements COSObjectable
         if( owner != null )
         {
             o = owner.getBytes();
+            int r = getRevision();
+            if (r <= 4)
+            {
+                o = Arrays.copyOf(o, 32);
+            }
+            else if (r == 5 || r == 6)
+            {
+                o = Arrays.copyOf(o, 48);
+            }
         }
         return o;
     }
@@ -321,6 +332,15 @@ public class PDEncryption implements COSObjectable
         if( user != null )
         {
             u = user.getBytes();
+            int r = getRevision();
+            if (r <= 4)
+            {
+                u = Arrays.copyOf(u, 32);
+            }
+            else if (r == 5 || r == 6)
+            {
+                u = Arrays.copyOf(u, 48);
+            }
         }
         return u;
     }
@@ -350,7 +370,7 @@ public class PDEncryption implements COSObjectable
         COSString ownerEncryptionKey = (COSString)dictionary.getDictionaryObject( COSName.OE );
         if( ownerEncryptionKey != null )
         {
-            oe = ownerEncryptionKey.getBytes();
+            oe = Arrays.copyOf(ownerEncryptionKey.getBytes(), 32);
         }
         return oe;
     }
@@ -380,7 +400,7 @@ public class PDEncryption implements COSObjectable
         COSString userEncryptionKey = (COSString)dictionary.getDictionaryObject( COSName.UE );
         if( userEncryptionKey != null )
         {
-            ue = userEncryptionKey.getBytes();
+            ue = Arrays.copyOf(userEncryptionKey.getBytes(), 32);
         }
         return ue;
     }
@@ -557,7 +577,7 @@ public class PDEncryption implements COSObjectable
      */
     public COSName getStreamFilterName()
     {
-        COSName stmF = (COSName) dictionary.getDictionaryObject( COSName.STM_F );
+        COSName stmF = dictionary.getCOSName(COSName.STM_F );
         if (stmF == null)
         {
             stmF = COSName.IDENTITY;
@@ -583,7 +603,7 @@ public class PDEncryption implements COSObjectable
      */
     public COSName getStringFilterName()
     {
-        COSName strF = (COSName) dictionary.getDictionaryObject( COSName.STR_F );
+        COSName strF = dictionary.getCOSName(COSName.STR_F);
         if (strF == null)
         {
             strF = COSName.IDENTITY;

@@ -18,5 +18,5 @@ Copyright 1997, 1998, 2002, 2007, 2010 Adobe Systems Incorporated.
 Includes the Zapf Dingbats Glyph List
 Copyright 2002, 2010 Adobe Systems Incorporated.
 
-Includes the Script Property (Scripts-10.0.0.txt)
-Copyright 2017 Unicode, Inc.
+Includes the Script Property (Scripts-15.1.0.txt)
+Copyright 2023 Unicode, Inc.

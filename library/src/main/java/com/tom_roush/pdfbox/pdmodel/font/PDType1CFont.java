@@ -124,13 +124,14 @@ public class PDType1CFont extends PDSimpleFont
         }
         else
         {
+            String baseFont = getBaseFont();
             FontMapping<FontBoxFont> mapping = FontMappers.instance()
-                .getFontBoxFont(getBaseFont(), fd);
+                                                          .getFontBoxFont(baseFont, fd);
             genericFont = mapping.getFont();
 
             if (mapping.isFallback())
             {
-                Log.w("PdfBox-Android", "Using fallback font " + genericFont.getName() + " for " + getBaseFont());
+                Log.w("PdfBox-Android", "Using fallback font " + genericFont.getName() + " for " + baseFont);
             }
             isEmbedded = false;
         }
@@ -340,8 +341,8 @@ public class PDType1CFont extends PDSimpleFont
         if (!encoding.contains(name))
         {
             throw new IllegalArgumentException(
-                String.format("U+%04X ('%s') is not available in this font's encoding: %s",
-                    unicode, name, encoding.getEncodingName()));
+                    String.format("U+%04X ('%s') is not available in font %s encoding: %s",
+                                  unicode, name, getName(), encoding.getEncodingName()));
         }
 
         String nameInFont = getNameInFont(name);
@@ -371,6 +372,12 @@ public class PDType1CFont extends PDSimpleFont
         {
             int codePoint = string.codePointAt(i);
             String name = getGlyphList().codePointToName(codePoint);
+            if (!cffFont.hasGlyph(name))
+            {
+                throw new IllegalArgumentException(
+                    String.format("U+%04X ('%s') is not available in font %s",
+                                  codePoint, name, getName()));
+            }
             width += cffFont.getType1CharString(name).getWidth();
         }
         return width;

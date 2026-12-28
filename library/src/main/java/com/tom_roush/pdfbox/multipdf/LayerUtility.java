@@ -59,12 +59,12 @@ public class LayerUtility
 
     /**
      * Creates a new instance.
-     * @param document the PDF document to modify
+     * @param targetDoc the PDF document to modify
      */
-    public LayerUtility(PDDocument document)
+    public LayerUtility(PDDocument targetDoc)
     {
-        this.targetDoc = document;
-        this.cloner = new PDFCloneUtility(document);
+        this.targetDoc = targetDoc;
+        this.cloner = new PDFCloneUtility(targetDoc);
     }
 
     /**
@@ -131,7 +131,7 @@ public class LayerUtility
      * make sure that the graphics state is reset.
      *
      * @param sourceDoc the source PDF document that contains the page to be copied
-     * @param pageNumber the page number of the page to be copied
+     * @param pageNumber the 0-based page number of the page to be copied
      * @return a Form XObject containing the original page's content
      * @throws IOException if an I/O error occurs
      */
@@ -190,16 +190,16 @@ public class LayerUtility
             case 90:
                 at.scale(viewBox.getWidth() / viewBox.getHeight(), viewBox.getHeight() / viewBox.getWidth());
                 at.translate(0, viewBox.getWidth());
-                at.rotate(-Math.PI / 2.0);
+            at.rotate(-Math.PI / 2.0);
                 break;
             case 180:
                 at.translate(viewBox.getWidth(), viewBox.getHeight());
-                at.rotate(-Math.PI);
+            at.rotate(-Math.PI);
                 break;
             case 270:
                 at.scale(viewBox.getWidth() / viewBox.getHeight(), viewBox.getHeight() / viewBox.getWidth());
                 at.translate(viewBox.getHeight(), 0);
-                at.rotate(-Math.PI * 1.5);
+            at.rotate(Math.PI / 2.0);
                 break;
             default:
                 //no additional transformations necessary

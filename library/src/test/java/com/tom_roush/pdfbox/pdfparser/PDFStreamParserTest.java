@@ -24,6 +24,7 @@ import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 import junit.framework.TestCase;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertThrows;
 
 /**
  * Tests for PDFStreamParser.
@@ -113,6 +114,26 @@ public class PDFStreamParserTest extends TestCase
         assertEquals(OperatorName.BEGIN_INLINE_IMAGE_DATA, ((Operator) tokens.get(0)).getName());
         assertEquals(imageDataString.length(), ((Operator) tokens.get(0)).getImageData().length);
         assertArrayEquals(imageDataString.getBytes(), ((Operator) tokens.get(0)).getImageData());
+    }
+
+    public void testNestedArrayLimit() throws IOException
+    {
+        StringBuilder stream = new StringBuilder();
+        for (int i = 0; i < 300; i++)
+        {
+            stream.append('[');
+        }
+        PDFStreamParser parser = new PDFStreamParser(stream.toString().getBytes("US-ASCII"));
+        IOException error = assertThrows(IOException.class, parser::parseCOSArray);
+        assertTrue(error.getMessage().contains("recursion depth"));
+        assertTrue(parseTokenString(stream.toString()).isEmpty());
+
+        stream.setLength(0);
+        for (int i = 0; i < 300; i++)
+        {
+            stream.append("[1] ");
+        }
+        assertEquals(300, parseTokenString(stream.toString()).size());
     }
 
     // parse string and return list of tokens

@@ -105,6 +105,12 @@ public class TestCOSString extends TestCOSBase
         Assert.assertEquals(expected, outStream.toString());
     }
 
+    public void testPaddedHex() throws IOException
+    {
+        Assert.assertArrayEquals(new byte[] { 0x41, 0x20 }, COSString.parseHex(" 412 ").getBytes());
+        Assert.assertEquals("AB", COSString.parseHex("  4142\n").getString());
+    }
+
     /**
      * Test parseHex() - tests that the proper String is created from a hex string input.
      */

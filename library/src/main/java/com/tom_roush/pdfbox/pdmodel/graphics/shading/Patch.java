@@ -230,4 +230,33 @@ abstract class Patch
     {
         return Math.abs(p0.x - p1.x) < 0.001 && Math.abs(p0.y - p1.y) < 0.001;
     }
+
+    protected float[] interpolateColor(double u, double v)
+    {
+        float[] color = new float[cornerColor[0].length];
+        for (int i = 0; i < color.length; i++)
+        {
+            color[i] = (float) ((1 - v) * ((1 - u) * cornerColor[0][i] + u * cornerColor[3][i])
+                + v * ((1 - u) * cornerColor[1][i] + u * cornerColor[2][i]));
+        }
+        return color;
+    }
+
+    // Bernstein polynomials which are defined in page 119 of PDF32000_2008.pdf
+    protected static double[][] getBernsteinPolynomials(int lvl)
+    {
+        int sz = (1 << lvl) + 1;
+        double[][] poly = new double[4][sz];
+        double step = 1.0 / (sz - 1);
+        double t = -step;
+        for (int i = 0; i < sz; i++)
+        {
+            t += step;
+            poly[0][i] = (1 - t) * (1 - t) * (1 - t);
+            poly[1][i] = 3 * t * (1 - t) * (1 - t);
+            poly[2][i] = 3 * t * t * (1 - t);
+            poly[3][i] = t * t * t;
+        }
+        return poly;
+    }
 }

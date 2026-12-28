@@ -222,7 +222,10 @@ final class Type1Parser
                     lexer.peekToken().getText().equals("readonly") ||
                     lexer.peekToken().getText().equals("def"))))
             {
-                lexer.nextToken();
+                if ( lexer.nextToken() == null )
+                {
+                    throw new IOException( "Incomplete data while reading encoding of type 1 font" );
+                }
             }
 
             Map<Integer, String> codeToName = new HashMap<Integer, String>();
@@ -246,7 +249,7 @@ final class Type1Parser
      */
     private List<Number> arrayToNumbers(List<Token> value) throws IOException
     {
-        List<Number> numbers = new ArrayList<Number>();
+        List<Number> numbers = new ArrayList<Number>(value.size());
         for (int i = 1, size = value.size() - 1; i < size; i++)
         {
             Token token = value.get(i);
@@ -327,6 +330,13 @@ final class Type1Parser
         int length = read(Token.INTEGER).intValue();
         read(Token.NAME, "dict");
         readMaybe(Token.NAME, "dup");
+
+        if (readMaybe(Token.NAME, "def") != null)
+        {
+            // PDFBOX-5942 empty dict
+            return dict;
+        }
+
         read(Token.NAME, "begin");
 
         for (int i = 0; i < length; i++)
@@ -644,7 +654,10 @@ final class Type1Parser
         while (!(lexer.peekKind(Token.LITERAL)
             && lexer.peekToken().getText().equals("CharStrings")))
         {
-            lexer.nextToken();
+            if ( lexer.nextToken() == null )
+            {
+                throw new IOException( "Missing 'CharStrings' dictionary in type 1 font" );
+            }
         }
 
         // CharStrings dict
@@ -891,8 +904,6 @@ final class Type1Parser
     /**
      * Reads the next token and throws an exception if it is not of the given kind
      * and does not have the given value.
-     *
-     * @return token, never null
      */
     private void read(Token.Kind kind, String name) throws IOException
     {

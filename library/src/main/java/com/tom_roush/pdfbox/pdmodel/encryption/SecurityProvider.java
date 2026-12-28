@@ -17,11 +17,10 @@
 package com.tom_roush.pdfbox.pdmodel.encryption;
 
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.security.Provider;
-import java.security.Security;
 
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+
 
 /**
  * Singleton which provides a security provider.
@@ -42,40 +41,11 @@ public class SecurityProvider
      *
      * @throws IOException if the default provider can't be instantiated
      */
-    public static Provider getProvider() throws IOException
+    public static synchronized Provider getProvider() throws IOException
     {
-        // TODO synchronize access
         if (provider == null)
         {
-            try
-            {
-                // Remove Android-provided BouncyCastle implementation
-                Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME);
-                Security.addProvider(new BouncyCastleProvider());
-                Class<Provider> providerClass = (Class<Provider>) Class
-                    .forName("org.bouncycastle.jce.provider.BouncyCastleProvider");
-                provider = providerClass.getDeclaredConstructor().newInstance();
-            }
-            catch (ClassNotFoundException ex)
-            {
-                throw new IOException(ex);
-            }
-            catch (InstantiationException ex)
-            {
-                throw new IOException(ex);
-            }
-            catch (IllegalAccessException ex)
-            {
-                throw new IOException(ex);
-            }
-            catch (NoSuchMethodException ex)
-            {
-                throw new IOException(ex);
-            }
-            catch (InvocationTargetException ex)
-            {
-                throw new IOException(ex);
-            }
+            provider = new BouncyCastleProvider();
         }
         return provider;
     }
@@ -85,7 +55,7 @@ public class SecurityProvider
      *
      * @param provider the security provider
      */
-    public static void setProvider(Provider provider)
+    public static synchronized void setProvider(Provider provider)
     {
         SecurityProvider.provider = provider;
     }

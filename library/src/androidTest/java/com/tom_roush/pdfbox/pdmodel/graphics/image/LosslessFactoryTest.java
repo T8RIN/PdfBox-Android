@@ -94,12 +94,21 @@ public class LosslessFactoryTest
         Canvas canvas = new Canvas();
         canvas.setBitmap(grayImage);
         Paint paint = new Paint();
-        paint.setColor(Color.TRANSPARENT);
+        paint.setAlpha(128);
         canvas.drawBitmap(image, 0, 0, paint);
         PDImageXObject ximage2 = LosslessFactory.createFromImage(document, grayImage);
         validate(ximage2, 8, grayImage.getWidth(), grayImage.getHeight(), "png",
             PDDeviceGray.INSTANCE.getName());
-        checkIdent(grayImage, ximage2.getImage());
+        // ALPHA_8 stores the gray samples in alpha. The PDF renders as opaque gray.
+        Bitmap decodedGray = ximage2.getImage();
+        for (int y = 0; y < grayImage.getHeight(); y++)
+        {
+            for (int x = 0; x < grayImage.getWidth(); x++)
+            {
+                int gray = Color.alpha(grayImage.getPixel(x, y));
+                assertEquals(Color.rgb(gray, gray, gray), decodedGray.getPixel(x, y));
+            }
+        }
 
         // Create a bitonal image
 //        BufferedImage bitonalImage = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_BYTE_BINARY); TODO: PdfBox-Android

@@ -16,6 +16,11 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.color;
 
+import android.graphics.Bitmap;
+import android.graphics.Color;
+
+import java.io.IOException;
+
 import com.tom_roush.pdfbox.cos.COSBase;
 
 /**
@@ -29,5 +34,48 @@ public abstract class PDSpecialColorSpace extends PDColorSpace
    public COSBase getCOSObject()
    {
       return array;
+   }
+
+   @Override
+   public Bitmap toRGBImage(Bitmap raster) throws IOException
+   {
+      int components = getNumberOfComponents();
+      if (components < 1 || components > 4)
+      {
+         throw new IOException("Cannot represent " + components + " components in a bitmap");
+      }
+      int width = raster.getWidth();
+      int height = raster.getHeight();
+      Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+      int[] row = new int[width];
+      float[] values = new float[components];
+      float scale = this instanceof PDIndexed ? 1f : 1f / 255;
+      for (int y = 0; y < height; y++)
+      {
+         raster.getPixels(row, 0, width, 0, y, width, 1);
+         for (int x = 0; x < width; x++)
+         {
+            int color = row[x];
+            values[0] = (raster.getConfig() == Bitmap.Config.ALPHA_8 ?
+                Color.alpha(color) : Color.red(color)) * scale;
+            if (components > 1)
+            {
+               values[1] = Color.green(color) * scale;
+            }
+            if (components > 2)
+            {
+               values[2] = Color.blue(color) * scale;
+            }
+            if (components > 3)
+            {
+               values[3] = Color.alpha(color) * scale;
+            }
+            float[] rgb = toRGB(values);
+            row[x] = Color.rgb(Math.round(rgb[0] * 255), Math.round(rgb[1] * 255),
+                Math.round(rgb[2] * 255));
+         }
+         image.setPixels(row, 0, width, 0, y, width, 1);
+      }
+      return image;
    }
 }

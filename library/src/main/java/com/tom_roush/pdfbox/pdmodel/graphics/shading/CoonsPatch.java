@@ -124,8 +124,48 @@ class CoonsPatch extends Patch
     private List<ShadedTriangle> getTriangles()
     {
         // 4 edges are 4 cubic Bezier curves
-        CoordinateColorPair[][] patchCC = new CoordinateColorPair[][]{}; // TODO: PdfBox-Android
-        return getShadedTriangles(patchCC);
+        PointF[] c1 = curve(controlPoints[0], level[0]);
+        PointF[] c2 = curve(controlPoints[1], level[0]);
+        PointF[] d1 = curve(controlPoints[2], level[1]);
+        PointF[] d2 = curve(controlPoints[3], level[1]);
+        CoordinateColorPair[][] patch = new CoordinateColorPair[d1.length][c1.length];
+        for (int i = 0; i < d1.length; i++)
+        {
+            double v = (double) i / (d1.length - 1);
+            for (int j = 0; j < c1.length; j++)
+            {
+                double u = (double) j / (c1.length - 1);
+                // Blend the four boundary curves, subtracting the corner
+                // contribution counted in both directions (ISO 32000-1, 8.7.4.5.7).
+                double x = (1 - v) * c1[j].x + v * c2[j].x + (1 - u) * d1[i].x + u * d2[i].x
+                    - (1 - v) * ((1 - u) * c1[0].x + u * c1[c1.length - 1].x)
+                    - v * ((1 - u) * c2[0].x + u * c2[c2.length - 1].x);
+                double y = (1 - v) * c1[j].y + v * c2[j].y + (1 - u) * d1[i].y + u * d2[i].y
+                    - (1 - v) * ((1 - u) * c1[0].y + u * c1[c1.length - 1].y)
+                    - v * ((1 - u) * c2[0].y + u * c2[c2.length - 1].y);
+                patch[i][j] = new CoordinateColorPair(new PointF((float) x, (float) y),
+                    interpolateColor(u, v));
+            }
+        }
+        return getShadedTriangles(patch);
+    }
+
+    private static PointF[] curve(PointF[] controls, int level)
+    {
+        double[][] weights = getBernsteinPolynomials(level);
+        PointF[] points = new PointF[weights[0].length];
+        for (int i = 0; i < points.length; i++)
+        {
+            double x = 0;
+            double y = 0;
+            for (int j = 0; j < 4; j++)
+            {
+                x += weights[j][i] * controls[j].x;
+                y += weights[j][i] * controls[j].y;
+            }
+            points[i] = new PointF((float) x, (float) y);
+        }
+        return points;
     }
 
     @Override
@@ -155,11 +195,4 @@ class CoonsPatch extends Patch
         implicitEdge[3] = controlPoints[0][0];
         return implicitEdge;
     }
-
-    /*
-     dividing a patch into a grid, return a matrix of the coordinate and color at the crossing points of the grid,
-     the rule to calculate the coordinate is defined in page 195 of PDF32000_2008.pdf, the rule to calculate the
-     corresponding color is bilinear interpolation
-     */
-//   private CoordinateColorPair[][] getPatchCoordinatesColor(CubicBezierCurve c1, CubicBezierCurve c2, CubicBezierCurve d1, CubicBezierCurve d2)
 }

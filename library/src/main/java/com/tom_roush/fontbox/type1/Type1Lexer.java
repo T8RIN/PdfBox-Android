@@ -361,7 +361,7 @@ class Type1Lexer
             }
             catch (NumberFormatException ex)
             {
-                throw new IOException("Invalid number '" + sb.toString() + "'", ex);
+                throw new IOException("Invalid number '" + sb + "'", ex);
             }
             return new Token(Integer.toString(val), Token.INTEGER);
         }
@@ -497,6 +497,10 @@ class Type1Lexer
      */
     private Token readCharString(int length) throws IOException
     {
+        if (length > buffer.array().length)
+        {
+            throw new IOException("String length " + length + " is larger than input");
+        }
         try
         {
             buffer.get(); // space

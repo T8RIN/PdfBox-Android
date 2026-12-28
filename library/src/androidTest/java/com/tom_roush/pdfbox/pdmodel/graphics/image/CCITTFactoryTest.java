@@ -38,8 +38,11 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 
 import org.junit.Assert;
+import org.junit.Before;
+import org.junit.Test;
 
-import junit.framework.TestCase;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import static com.tom_roush.pdfbox.pdmodel.graphics.image.ValidateXImage.validate;
 
@@ -48,15 +51,14 @@ import static com.tom_roush.pdfbox.pdmodel.graphics.image.ValidateXImage.validat
  *
  * @author Tilman Hausherr
  */
-public class CCITTFactoryTest extends TestCase
+public class CCITTFactoryTest
 {
     private File testResultsDir;
     private Context testContext;
 
-    @Override
-    protected void setUp() throws Exception
+    @Before
+    public void setUp()
     {
-        super.setUp();
         testContext = InstrumentationRegistry.getInstrumentation().getContext();
         PDFBoxResourceLoader.init(testContext);
         testResultsDir = new File(testContext.getCacheDir(), "pdfbox-test-output/graphics/");
@@ -67,6 +69,7 @@ public class CCITTFactoryTest extends TestCase
      * Tests CCITTFactory#createFromRandomAccess(PDDocument document,
      * RandomAccess reader) with a single page TIFF
      */
+    @Test
     public void testCreateFromRandomAccessSingle() throws IOException
     {
         String tiffG3Path = "pdfbox/com/tom_roush/pdfbox/pdmodel/graphics/image/ccittg3.tif";
@@ -108,6 +111,7 @@ public class CCITTFactoryTest extends TestCase
      * Tests CCITTFactory#createFromRandomAccess(PDDocument document,
      * RandomAccess reader) with a multi page TIFF
      */
+    @Test
     public void testCreateFromRandomAccessMulti() throws IOException
     {
         String tiffPath = "pdfbox/com/tom_roush/pdfbox/pdmodel/graphics/image/ccittg4multi.tif";
@@ -155,6 +159,7 @@ public class CCITTFactoryTest extends TestCase
 //        imageReader.dispose();
     }
 
+    @Test
     public void testCreateFromBitmap() throws IOException
     {
         String tiffG4Path = "pdfbox/com/tom_roush/pdfbox/pdmodel/graphics/image/ccittg4.tif";
@@ -180,6 +185,7 @@ public class CCITTFactoryTest extends TestCase
         document.close();
     }
 
+    @Test
     public void testCreateFromBufferedChessImage() throws IOException
     {
         PDDocument document = new PDDocument();
@@ -218,6 +224,7 @@ public class CCITTFactoryTest extends TestCase
      * Tests that CCITTFactory#createFromFile(PDDocument document, File file) doesn't lock the
      * source file
      */
+    @Test
     public void testCreateFromFileLock() throws IOException
     {
         // copy the source file to a temp directory, as we will be deleting it
@@ -234,6 +241,7 @@ public class CCITTFactoryTest extends TestCase
      * Tests that CCITTFactory#createFromFile(PDDocument document, File file, int number) doesn't
      * lock the source file
      */
+    @Test
     public void testCreateFromFileNumberLock() throws IOException
     {
         // copy the source file to a temp directory, as we will be deleting it
@@ -267,6 +275,7 @@ public class CCITTFactoryTest extends TestCase
      * Tests that byte/short tag values are read correctly (ignoring possible garbage in remaining
      * bytes).
      */
+    @Test
     public void testByteShortPaddedWithGarbage() throws IOException
     {
         PDDocument document = new PDDocument();

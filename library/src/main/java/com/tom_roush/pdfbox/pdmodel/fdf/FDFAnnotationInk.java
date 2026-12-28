@@ -95,12 +95,8 @@ public class FDFAnnotationInk extends FDFAnnotation
                 if (node instanceof Element)
                 {
                     String gesture = node.getFirstChild().getNodeValue();
-                    String[] gestureValues = gesture.split(",|;");
-                    float[] values = new float[gestureValues.length];
-                    for (int j = 0; j < gestureValues.length; j++)
-                    {
-                        values[j] = Float.parseFloat(gestureValues[j]);
-                    }
+                    String[] gestureValues = gesture.split("[,;]");
+                    float[] values = parseFloats(gestureValues);
                     inklist.add(values);
                 }
             }
@@ -143,7 +139,7 @@ public class FDFAnnotationInk extends FDFAnnotation
         COSArray array = (COSArray) annot.getDictionaryObject(COSName.INKLIST);
         if (array != null)
         {
-            List<float[]> retval = new ArrayList<float[]>();
+            List<float[]> retval = new ArrayList<float[]>(array.size());
             for (COSBase entry : array)
             {
                 retval.add(((COSArray) entry).toFloatArray());

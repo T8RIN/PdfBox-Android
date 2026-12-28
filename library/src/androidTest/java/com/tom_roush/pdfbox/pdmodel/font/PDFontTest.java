@@ -33,7 +33,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -265,15 +264,16 @@ public class PDFontTest
     @Test
     public void testPDFox5048() throws IOException
     {
-        InputStream is = new URL("https://issues.apache.org/jira/secure/attachment/13017227/stringwidth.pdf").openStream();
-        PDDocument doc = PDDocument.load(is);
+        File file = TestResourceGenerator.downloadTestResource(IN_DIR, "stringwidth.pdf",
+            "https://issues.apache.org/jira/secure/attachment/13017227/stringwidth.pdf");
+        assumeTrue(file.exists());
+        PDDocument doc = PDDocument.load(file);
         PDPage page = doc.getPage(0);
         PDFont font = page.getResources().getFont(COSName.getPDFName("F70"));
         Assert.assertTrue(font.isDamaged());
         Assert.assertEquals(0f, font.getHeight(0), 0);
         Assert.assertEquals(0f, font.getStringWidth("Pa"), 0);
         doc.close();
-        is.close();
     }
 
     private void testPDFBox3826checkFonts(byte[] byteArray, File fontFile) throws IOException

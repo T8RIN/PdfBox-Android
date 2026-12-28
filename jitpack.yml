@@ -1,0 +1,5 @@
+jdk:
+  - openjdk21
+
+install:
+  - ./gradlew -Pversion=$VERSION :library:publishToMavenLocal --no-daemon --console=plain

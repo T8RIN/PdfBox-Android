@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -42,7 +44,7 @@ public class CmapSubtable implements CmapLookup
     private long subTableOffset;
     private int[] glyphIdToCharacterCode;
     private final Map<Integer, List<Integer>> glyphIdToCharacterCodeMultiple = new HashMap<Integer, List<Integer>>();
-    private Map<Integer, Integer> characterCodeToGlyphId= new HashMap<Integer, Integer>();
+    private Map<Integer, Integer> characterCodeToGlyphId = Collections.emptyMap();
 
     /**
      * This will read the required data from the stream.
@@ -411,11 +413,11 @@ public class CmapSubtable implements CmapLookup
         {
             int start = startCount[i];
             int end = endCount[i];
-            int delta = idDelta[i];
-            int rangeOffset = idRangeOffset[i];
-            long segmentRangeOffset = idRangeOffsetPosition + (i * 2L) + rangeOffset;
             if (start != 65535 && end != 65535)
             {
+                int delta = idDelta[i];
+                int rangeOffset = idRangeOffset[i];
+                long segmentRangeOffset = idRangeOffsetPosition + (i * 2L) + rangeOffset;
                 for (int j = start; j <= end; j++)
                 {
                     if (rangeOffset == 0)
@@ -468,7 +470,7 @@ public class CmapSubtable implements CmapLookup
                 List<Integer> mappedValues = glyphIdToCharacterCodeMultiple.get(entry.getValue());
                 if (mappedValues == null)
                 {
-                    mappedValues = new ArrayList<Integer>();
+                    mappedValues = new ArrayList<Integer>(2);
                     glyphIdToCharacterCodeMultiple.put(entry.getValue(), mappedValues);
                     mappedValues.add(glyphIdToCharacterCode[entry.getValue()]);
                     // mark value as multiple mapping
@@ -515,6 +517,8 @@ public class CmapSubtable implements CmapLookup
             Log.w("PdfBox-Android", "subtable has no glyphs");
             return;
         }
+        Set<Integer> logged = new HashSet<Integer>();
+        boolean maxLoggingReached = false;
         for (int i = 0; i <= maxSubHeaderIndex; ++i)
         {
             SubHeader sh = subHeaders[i];
@@ -546,7 +550,16 @@ public class CmapSubtable implements CmapLookup
 
                 if (p >= numGlyphs)
                 {
-                    Log.w("PdfBox-Android", "glyphId " + p + " for charcode " + charCode + " ignored, numGlyphs is " + numGlyphs);
+                    if (!maxLoggingReached && !logged.contains(p))
+                    {
+                        Log.w("PdfBox-Android", "glyphId " + p + " for charcode " + charCode + " ignored, numGlyphs is " + numGlyphs);
+                        logged.add(p);
+                        if (logged.size() > 10)
+                        {
+                            Log.w("PdfBox-Android", "too many bad glyphIds, more won't be reported for this table");
+                            maxLoggingReached = true;
+                        }
+                    }
                     continue;
                 }
 

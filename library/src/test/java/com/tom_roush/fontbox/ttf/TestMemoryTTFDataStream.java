@@ -23,8 +23,16 @@ import org.junit.Test;
 
 import junit.framework.TestCase;
 
+import static org.junit.Assert.assertThrows;
+
 public class TestMemoryTTFDataStream extends TestCase
 {
+    @Test
+    public void testMissingFontStream()
+    {
+        assertThrows(IOException.class, () -> new TTFParser().parse((java.io.InputStream) null));
+    }
+
     @Test
     public void testEOF() throws IOException
     {

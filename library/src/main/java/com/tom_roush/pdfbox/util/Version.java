@@ -17,21 +17,11 @@
 
 package com.tom_roush.pdfbox.util;
 
-import java.io.BufferedInputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.Properties;
-
-import com.tom_roush.pdfbox.io.IOUtils;
-
 /**
  * Exposes PDFBox version.
  */
 public final class Version
 {
-    private static final String PDFBOX_VERSION_PROPERTIES =
-        "/com/tom_roush/pdfbox/resources/version.properties";
-
     private Version()
     {
         // static helper
@@ -42,21 +32,6 @@ public final class Version
      */
     public static String getVersion()
     {
-        InputStream is = null;
-        try
-        {
-            is = new BufferedInputStream(Version.class.getResourceAsStream(PDFBOX_VERSION_PROPERTIES));
-            Properties properties = new Properties();
-            properties.load(is);
-            return properties.getProperty("pdfbox.version", null);
-        }
-        catch (IOException io)
-        {
-            return null;
-        }
-        finally
-        {
-            IOUtils.closeQuietly(is);
-        }
+        return "2.0.37";
     }
 }

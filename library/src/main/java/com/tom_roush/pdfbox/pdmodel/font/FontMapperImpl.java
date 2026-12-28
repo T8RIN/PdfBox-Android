@@ -103,8 +103,7 @@ final class FontMapperImpl implements FontMapper
             new ArrayList<String>(Arrays.asList("Symbol", "SymbolMT", "StandardSymL")));
         addSubstitutes("ZapfDingbats", new ArrayList<String>(
             Arrays.asList("ZapfDingbatsITCbyBT-Regular", "ZapfDingbatsITC", "Dingbats",
-                "MS-Gothic")));
-        // TODO: PdfBox-Android load extra fonts? (DroidSerif for times and a symbol font)
+                        "MS-Gothic", "DejaVuSans")));
 
         // Acrobat also uses alternative names for Standard 14 fonts, which we map to those above
         // these include names such as "Arial" and "TimesNewRoman"
@@ -268,7 +267,7 @@ final class FontMapperImpl implements FontMapper
             String name = fontDescriptor.getFontName();
             if (name != null)
             {
-                String lower = fontDescriptor.getFontName().toLowerCase();
+                String lower = fontDescriptor.getFontName().toLowerCase(Locale.ROOT);
                 isBold = lower.contains("bold") ||
                     lower.contains("black") ||
                     lower.contains("heavy");
@@ -435,10 +434,7 @@ final class FontMapperImpl implements FontMapper
         }
 
         // make sure the font provider is initialized
-        if (fontProvider == null)
-        {
-            getProvider();
-        }
+        getProvider();
 
         // first try to match the PostScript name
         FontInfo info = getFont(format, postScriptName);
@@ -471,6 +467,18 @@ final class FontMapperImpl implements FontMapper
             return info.getFont();
         }
 
+        if (postScriptName.contains(","))
+        {
+            postScriptName = postScriptName.substring(0, postScriptName.indexOf(","));
+            // PDFBOX-5806: try cutting font style and getting the basefont
+            // eg. for "Wingdings,Bolt" to "Wingding-Regular" (including the following step)
+            info = getFont(format, postScriptName);
+            if (info != null)
+            {
+                return info.getFont();
+            }
+        }
+
         // try appending "-Regular", works for Wingdings on windows
         info = getFont(format, postScriptName + "-Regular");
         if (info != null)
@@ -486,10 +494,11 @@ final class FontMapperImpl implements FontMapper
      */
     private FontInfo getFont(FontFormat format, String postScriptName)
     {
+        int index = postScriptName.indexOf('+');
         // strip subset tag (happens when we substitute a corrupt embedded font, see PDFBOX-2642)
-        if (postScriptName.contains("+"))
+        if (index > -1)
         {
-            postScriptName = postScriptName.substring(postScriptName.indexOf('+') + 1);
+            postScriptName = postScriptName.substring(index + 1);
         }
 
         // look up the PostScript name
@@ -530,7 +539,7 @@ final class FontMapperImpl implements FontMapper
             return new CIDFontMapping(null, ttf, false);
         }
 
-        if (cidSystemInfo != null)
+        if (cidSystemInfo != null && fontDescriptor != null)
         {
             // "In Acrobat 3.0.1 and later, Type 0 fonts that use a CMap whose CIDSystemInfo
             // dictionary defines the Adobe-GB1, Adobe-CNS1 Adobe-Japan1, or Adobe-Korea1 character
@@ -577,6 +586,9 @@ final class FontMapperImpl implements FontMapper
     private PriorityQueue<FontMatch> getFontMatches(PDFontDescriptor fontDescriptor,
         PDCIDSystemInfo cidSystemInfo)
     {
+        // make sure the font provider is initialized
+        getProvider();
+
         PriorityQueue<FontMatch> queue = new PriorityQueue<FontMatch>(20);
 
         for (FontInfo info : fontInfoByName.values())
@@ -596,7 +608,7 @@ final class FontMapperImpl implements FontMapper
                 if (panose.getFamilyKind() == info.getPanose().getFamilyKind())
                 {
                     if (panose.getFamilyKind() == 0 &&
-                        (info.getPostScriptName().toLowerCase().contains("barcode") ||
+                        (info.getPostScriptName().toLowerCase(Locale.ROOT).contains("barcode") ||
                             info.getPostScriptName().startsWith("Code")) &&
                         !probablyBarcodeFont(fontDescriptor))
                     {
@@ -679,8 +691,8 @@ final class FontMapperImpl implements FontMapper
         {
             fn = "";
         }
-        return ff.startsWith("Code") || ff.toLowerCase().contains("barcode") ||
-            fn.startsWith("Code") || fn.toLowerCase().contains("barcode");
+        return ff.startsWith("Code") || ff.toLowerCase(Locale.ROOT).contains("barcode") ||
+            fn.startsWith("Code") || fn.toLowerCase(Locale.ROOT).contains("barcode");
     }
 
     /**
@@ -689,10 +701,15 @@ final class FontMapperImpl implements FontMapper
      */
     private boolean isCharSetMatch(PDCIDSystemInfo cidSystemInfo, FontInfo info)
     {
+        String ordering = cidSystemInfo.getOrdering();
+        if (ordering == null)
+        {
+            return false;
+        }
         if (info.getCIDSystemInfo() != null)
         {
             return info.getCIDSystemInfo().getRegistry().equals(cidSystemInfo.getRegistry()) &&
-                info.getCIDSystemInfo().getOrdering().equals(cidSystemInfo.getOrdering());
+                   info.getCIDSystemInfo().getOrdering().equals(ordering);
         }
         else
         {
@@ -709,24 +726,24 @@ final class FontMapperImpl implements FontMapper
                 // PDFBOX-4793 and PDF.js 10699: This font has only Korean, but has bits 17-21 set.
                 codePageRange &= ~(JIS_JAPAN | CHINESE_SIMPLIFIED | CHINESE_TRADITIONAL);
             }
-            if (cidSystemInfo.getOrdering().equals("GB1") &&
+            if (ordering.equals("GB1") &&
                 (codePageRange & CHINESE_SIMPLIFIED) == CHINESE_SIMPLIFIED)
             {
                 return true;
             }
-            else if (cidSystemInfo.getOrdering().equals("CNS1") &&
+            else if (ordering.equals("CNS1") &&
                 (codePageRange & CHINESE_TRADITIONAL) == CHINESE_TRADITIONAL)
             {
                 return true;
             }
-            else if (cidSystemInfo.getOrdering().equals("Japan1") &&
+            else if (ordering.equals("Japan1") &&
                 (codePageRange & JIS_JAPAN) == JIS_JAPAN)
             {
                 return true;
             }
             else
             {
-                return cidSystemInfo.getOrdering().equals("Korea1") &&
+                return ordering.equals("Korea1") &&
                     ((codePageRange & KOREAN_WANSUNG) == KOREAN_WANSUNG ||
                         (codePageRange & KOREAN_JOHAB) == KOREAN_JOHAB);
             }

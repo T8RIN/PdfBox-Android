@@ -87,6 +87,11 @@ public class PDFXrefStreamParser extends BaseParser
         {
             throw new IOException("Incorrect /W array in XRef: " + Arrays.toString(w));
         }
+        if (w[0] + w[1] + w[2] > 20)
+        {
+            // PDFBOX-6037
+            throw new IOException("Incorrect /W array in XRef: " + Arrays.toString(w));
+        }
 
         COSArray indexArray = stream.getCOSArray(COSName.INDEX);
         if (indexArray == null)
@@ -171,7 +176,6 @@ public class PDFXrefStreamParser extends BaseParser
         private int currentRange = 0;
         private long currentEnd = 0;
         private long currentNumber = 0;
-        private long maxValue = 0;
 
         private ObjectNumbers(COSArray indexArray) throws IOException
         {
@@ -198,29 +202,33 @@ public class PDFXrefStreamParser extends BaseParser
                 }
                 long sizeValue = ((COSInteger) base).longValue();
                 start[counter] = startValue;
-                end[counter++] = startValue + sizeValue;
+                end[counter] = startValue + sizeValue;
+                counter++;
             }
             currentNumber = start[0];
             currentEnd = end[0];
-            maxValue = end[counter - 1];
         }
 
         @Override
         public boolean hasNext()
         {
-            return currentNumber < maxValue;
+            if (start.length == 1)
+            {
+                return currentNumber < currentEnd;
+            }
+            return currentRange < start.length - 1 || currentNumber < currentEnd;
         }
 
         @Override
         public Long next()
         {
-            if (currentNumber >= maxValue)
-            {
-                throw new NoSuchElementException();
-            }
             if (currentNumber < currentEnd)
             {
                 return currentNumber++;
+            }
+            if (currentRange >= start.length - 1)
+            {
+                throw new NoSuchElementException();
             }
             currentNumber = start[++currentRange];
             currentEnd = end[currentRange];

@@ -17,20 +17,12 @@
 package com.tom_roush.pdfbox.pdmodel.graphics.shading;
 
 import android.graphics.PointF;
-import android.graphics.RectF;
-import android.util.Log;
 
-import java.io.EOFException;
 import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 import com.tom_roush.harmony.awt.geom.AffineTransform;
 import com.tom_roush.harmony.javax.imageio.stream.ImageInputStream;
-import com.tom_roush.harmony.javax.imageio.stream.MemoryCacheImageInputStream;
 import com.tom_roush.pdfbox.cos.COSDictionary;
-import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.pdmodel.common.PDRange;
 import com.tom_roush.pdfbox.util.Matrix;
 
@@ -45,111 +37,44 @@ abstract class PDMeshBasedShadingType extends PDShadingType4
         super(shadingDictionary);
     }
 
-    /**
-     * Create a patch list from a data stream, the returned list contains all the patches contained in the data stream.
-     *
-     * @param shadingType the shading type
-     * @param xform transformation for user to device space
-     * @param matrix the pattern matrix concatenated with that of the parent content stream
-     * @param controlPoints number of control points, 12 for type 6 shading and 16 for type 7 shading
-     * @return the obtained patch list
-     * @throws IOException when something went wrong
-     */
-    @SuppressWarnings({ "squid:S2583", "squid:S1166" })
-    final List<Patch> collectPatches(AffineTransform xform, Matrix matrix, int controlPoints)
-            throws IOException
+    @Override
+    final void readTriangles(MeshInput input, TriangleConsumer target) throws IOException
     {
-        COSDictionary dict = getCOSObject();
-        if (!(dict instanceof COSStream))
+        int controlPoints = getShadingType() == SHADING_TYPE6 ? 12 : 16;
+        Patch previous = null;
+        while (input.hasNext())
         {
-            return Collections.emptyList();
-        }
-        PDRange rangeX = getDecodeForParameter(0);
-        PDRange rangeY = getDecodeForParameter(1);
-        if (Float.compare(rangeX.getMin(), rangeX.getMax()) == 0
-                || Float.compare(rangeY.getMin(), rangeY.getMax()) == 0)
-        {
-            return Collections.emptyList();
-        }
-        int bitsPerFlag = getBitsPerFlag();
-        PDRange[] colRange = new PDRange[getNumberOfColorComponents()];
-        for (int i = 0; i < colRange.length; ++i)
-        {
-            colRange[i] = getDecodeForParameter(2 + i);
-            if (colRange[i] == null)
+            int flag = input.flag();
+            if (previous == null && flag != 0)
             {
-                throw new IOException("Range missing in shading /Decode entry");
+                throw new IOException("Invalid initial patch flag: " + flag);
+            }
+            PointF[] edge = null;
+            float[][] colors = null;
+            switch (flag)
+            {
+                case 1:
+                    edge = previous.getFlag1Edge();
+                    colors = previous.getFlag1Color();
+                    break;
+                case 2:
+                    edge = previous.getFlag2Edge();
+                    colors = previous.getFlag2Color();
+                    break;
+                case 3:
+                    edge = previous.getFlag3Edge();
+                    colors = previous.getFlag3Color();
+                    break;
+                default:
+                    break;
+            }
+            previous = readPatch(input, flag == 0, edge, colors, input.maxCoord, input.maxColor,
+                input.rangeX, input.rangeY, input.colors, input.matrix, input.xform, controlPoints);
+            for (ShadedTriangle triangle : previous.listOfTriangles)
+            {
+                target.accept(triangle);
             }
         }
-        List<Patch> list = new ArrayList<Patch>();
-        long maxSrcCoord = (long) Math.pow(2, getBitsPerCoordinate()) - 1;
-        long maxSrcColor = (long) Math.pow(2, getBitsPerComponent()) - 1;
-        COSStream cosStream = (COSStream) dict;
-
-        ImageInputStream mciis = new MemoryCacheImageInputStream(cosStream.createInputStream());
-        try
-        {
-            PointF[] implicitEdge = new PointF[4];
-            float[][] implicitCornerColor = new float[2][colRange.length];
-            byte flag = 0;
-
-            try
-            {
-                flag = (byte) (mciis.readBits(bitsPerFlag) & 3);
-            }
-            catch (EOFException ex)
-            {
-                Log.e("PdfBox-Android", ex.getMessage(), ex);
-                return list;
-            }
-
-            boolean eof = false;
-            while (!eof)
-            {
-                try
-                {
-                    boolean isFree = (flag == 0);
-                    Patch current = readPatch(mciis, isFree, implicitEdge, implicitCornerColor,
-                            maxSrcCoord, maxSrcColor, rangeX, rangeY, colRange, matrix, xform,
-                            controlPoints);
-                    if (current == null)
-                    {
-                        break;
-                    }
-                    list.add(current);
-                    flag = (byte) (mciis.readBits(bitsPerFlag) & 3);
-                    switch (flag)
-                    {
-                    case 0:
-                        break;
-                    case 1:
-                        implicitEdge = current.getFlag1Edge();
-                        implicitCornerColor = current.getFlag1Color();
-                        break;
-                    case 2:
-                        implicitEdge = current.getFlag2Edge();
-                        implicitCornerColor = current.getFlag2Color();
-                        break;
-                    case 3:
-                        implicitEdge = current.getFlag3Edge();
-                        implicitCornerColor = current.getFlag3Color();
-                        break;
-                    default:
-                        Log.w("PdfBox-Android", "bad flag: " + flag);
-                        break;
-                    }
-                }
-                catch (EOFException ex)
-                {
-                    eof = true;
-                }
-            }
-        }
-        finally
-        {
-            mciis.close();
-        }
-        return list;
     }
 
     /**
@@ -199,32 +124,26 @@ abstract class PDMeshBasedShadingType extends PDShadingType4
             }
         }
 
-        try
+        int bitsPerCoordinate = getBitsPerCoordinate();
+        for (int i = pStart; i < controlPoints; i++)
         {
-            for (int i = pStart; i < controlPoints; i++)
-            {
-                long x = input.readBits(getBitsPerCoordinate());
-                long y = input.readBits(getBitsPerCoordinate());
-                float px = interpolate(x, maxSrcCoord, rangeX.getMin(), rangeX.getMax());
-                float py = interpolate(y, maxSrcCoord, rangeY.getMin(), rangeY.getMax());
-                PointF p = matrix.transformPoint(px, py);
-                xform.transform(p, p);
-                points[i] = p;
-            }
-            for (int i = cStart; i < 4; i++)
-            {
-                for (int j = 0; j < numberOfColorComponents; j++)
-                {
-                    long c = input.readBits(getBitsPerComponent());
-                    color[i][j] = interpolate(c, maxSrcColor, colRange[j].getMin(),
-                            colRange[j].getMax());
-                }
-            }
+            long x = input.readBits(bitsPerCoordinate);
+            long y = input.readBits(bitsPerCoordinate);
+            float px = interpolate(x, maxSrcCoord, rangeX.getMin(), rangeX.getMax());
+            float py = interpolate(y, maxSrcCoord, rangeY.getMin(), rangeY.getMax());
+            PointF p = matrix.transformPoint(px, py);
+            xform.transform(p, p);
+            points[i] = p;
         }
-        catch (EOFException ex)
+        int bitsPerComponent = getBitsPerComponent();
+        for (int i = cStart; i < 4; i++)
         {
-            Log.d("PdfBox-Android", "EOF", ex);
-            return null;
+            for (int j = 0; j < numberOfColorComponents; j++)
+            {
+                long c = input.readBits(bitsPerComponent);
+                color[i][j] = interpolate(c, maxSrcColor, colRange[j].getMin(),
+                        colRange[j].getMax());
+            }
         }
         return generatePatch(points, color);
     }
@@ -238,28 +157,4 @@ abstract class PDMeshBasedShadingType extends PDShadingType4
      * @return a patch instance
      */
     abstract Patch generatePatch(PointF[] points, float[][] color);
-
-    @Override
-    public abstract RectF getBounds(AffineTransform xform, Matrix matrix) throws IOException;
-
-    RectF getBounds(AffineTransform xform, Matrix matrix, int controlPoints)
-            throws IOException
-    {
-        RectF bounds = null;
-        for (Patch patch : collectPatches(xform, matrix, controlPoints))
-        {
-            for (ShadedTriangle shadedTriangle : patch.listOfTriangles)
-            {
-                if (bounds == null)
-                {
-                    bounds = new RectF(shadedTriangle.corner[0].x,
-                            shadedTriangle.corner[0].y, 0, 0);
-                }
-                bounds.union(shadedTriangle.corner[0].x, shadedTriangle.corner[0].y);
-                bounds.union(shadedTriangle.corner[1].x, shadedTriangle.corner[1].y);
-                bounds.union(shadedTriangle.corner[2].x, shadedTriangle.corner[2].y);
-            }
-        }
-        return bounds;
-    }
 }

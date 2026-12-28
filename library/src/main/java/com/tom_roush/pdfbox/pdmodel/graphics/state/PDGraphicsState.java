@@ -19,11 +19,10 @@ package com.tom_roush.pdfbox.pdmodel.graphics.state;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Region;
+import android.os.Build;
 
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
@@ -44,7 +43,7 @@ public class PDGraphicsState implements Cloneable
 {
     private boolean isClippingPathDirty;
     private List<Path> clippingPaths = new ArrayList<Path>(1);
-    private Map<Path, Region> clippingCache = new IdentityHashMap<Path, Region>();
+    private Region clippingPathCache = null;
     private Matrix currentTransformationMatrix = new Matrix();
     private PDColor strokingColor = PDDeviceGray.INSTANCE.getInitialColor();
     private PDColor nonStrokingColor = PDDeviceGray.INSTANCE.getInitialColor();
@@ -63,6 +62,8 @@ public class PDGraphicsState implements Cloneable
     private double alphaConstant = 1.0;
     private double nonStrokingAlphaConstant = 1.0;
     private boolean alphaSource = false;
+    private Matrix textMatrix = null;
+    private Matrix textLineMatrix = null;
 
     // DEVICE-DEPENDENT parameters
     private boolean overprint = false;
@@ -503,8 +504,10 @@ public class PDGraphicsState implements Cloneable
             clone.nonStrokingColor = nonStrokingColor; // immutable
             clone.lineDashPattern = lineDashPattern; // immutable
             clone.clippingPaths = clippingPaths; // not cloned, see intersectClippingPath
-            clone.clippingCache = clippingCache;
+            clone.clippingPathCache = clippingPathCache;
             clone.isClippingPathDirty = false;
+            clone.textLineMatrix = textLineMatrix == null ? null : textLineMatrix.clone();
+            clone.textMatrix = textMatrix == null ? null : textMatrix.clone();
             return clone;
         }
         catch (CloneNotSupportedException e)
@@ -613,9 +616,9 @@ public class PDGraphicsState implements Cloneable
 
             isClippingPathDirty = true;
         }
-
         // add path to current clipping paths, combined later (see getCurrentClippingPath)
         clippingPaths.add(clonePath ? new Path(path) : path);
+        clippingPathCache = null;
     }
 
     /**
@@ -635,30 +638,39 @@ public class PDGraphicsState implements Cloneable
      */
     public Region getCurrentClippingPath()
     {
+        // If there is just a single clipping path, no intersections are needed.
         if (clippingPaths.size() == 1)
         {
-            // If there is just a single clipping path, no intersections are needed.
-            Path path = clippingPaths.get(0);
-            Region area = clippingCache.get(path);
-            if (area == null)
+            if (clippingPathCache == null)
             {
-                area = GraphicsUtil.getPathRegion(path);
-                clippingCache.put(path, area);
+                clippingPathCache = GraphicsUtil.getPathRegion(clippingPaths.get(0));
             }
-            return area;
+            return clippingPathCache;
         }
         // If there are multiple clipping paths, combine them to a single area.
-        Path clippingPath = new Path(clippingPaths.get(0));
-        for (int i = 1; i < clippingPaths.size(); i++)
+        Path clippingPath;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT)
         {
-            clippingPath.op(clippingPaths.get(i), Path.Op.INTERSECT);
+            clippingPath = new Path(clippingPaths.get(0));
+            for (int i = 1; i < clippingPaths.size(); i++)
+            {
+                clippingPath.op(clippingPaths.get(i), Path.Op.INTERSECT);
+            }
+            clippingPathCache = GraphicsUtil.getPathRegion(clippingPath);
         }
-        Region clippingRegion = GraphicsUtil.getPathRegion(clippingPath);
+        else
+        {
+            clippingPathCache = GraphicsUtil.getPathRegion(clippingPaths.get(0));
+            for (int i = 1; i < clippingPaths.size(); i++)
+            {
+                clippingPathCache.op(GraphicsUtil.getPathRegion(clippingPaths.get(i)), Region.Op.INTERSECT);
+            }
+            clippingPath = clippingPathCache.getBoundaryPath();
+        }
         // Replace the list of individual clipping paths with the intersection, and add it to the cache.
         clippingPaths = new ArrayList<Path>(1);
         clippingPaths.add(clippingPath);
-        clippingCache.put(clippingPath, clippingRegion);
-        return clippingRegion;
+        return clippingPathCache;
     }
 
     /**
@@ -702,5 +714,37 @@ public class PDGraphicsState implements Cloneable
     public void setTransfer(COSBase transfer)
     {
         this.transfer = transfer;
+    }
+
+    /**
+     * @return Returns the textLineMatrix.
+     */
+    public Matrix getTextLineMatrix()
+    {
+        return textLineMatrix;
+    }
+
+    /**
+     * @param value The textLineMatrix to set.
+     */
+    public void setTextLineMatrix(Matrix value)
+    {
+        textLineMatrix = value;
+    }
+
+    /**
+     * @return Returns the textMatrix.
+     */
+    public Matrix getTextMatrix()
+    {
+        return textMatrix;
+    }
+
+    /**
+     * @param value The textMatrix to set.
+     */
+    public void setTextMatrix(Matrix value)
+    {
+        textMatrix = value;
     }
 }

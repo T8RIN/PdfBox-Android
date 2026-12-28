@@ -212,7 +212,6 @@ class TensorPatch extends Patch
      */
     private CoordinateColorPair[][] getPatchCoordinatesColor()
     {
-        int numberOfColorComponents = cornerColor[0].length;
         double[][] bernsteinPolyU = getBernsteinPolynomials(level[0]);
         int szU = bernsteinPolyU[0].length;
         double[][] bernsteinPolyV = getBernsteinPolynomials(level[1]);
@@ -243,33 +242,9 @@ class TensorPatch extends Patch
                 PointF tmpC = new PointF((float)tmpx, (float)tmpy);
 
                 u += stepU;
-                float[] paramSC = new float[numberOfColorComponents];
-                for (int ci = 0; ci < numberOfColorComponents; ci++)
-                {
-                    paramSC[ci] = (float) ((1 - v) * ((1 - u) * cornerColor[0][ci] + u * cornerColor[3][ci])
-                        + v * ((1 - u) * cornerColor[1][ci] + u * cornerColor[2][ci])); // bilinear interpolation
-                }
-                patchCC[k][l] = new CoordinateColorPair(tmpC, paramSC);
+                patchCC[k][l] = new CoordinateColorPair(tmpC, interpolateColor(u, v));
             }
         }
         return patchCC;
-    }
-
-    // Bernstein polynomials which are defined in page 119 of PDF32000_2008.pdf
-    private double[][] getBernsteinPolynomials(int lvl)
-    {
-        int sz = (1 << lvl) + 1;
-        double[][] poly = new double[4][sz];
-        double step = 1.0 / (sz - 1);
-        double t = -step;
-        for (int i = 0; i < sz; i++)
-        {
-            t += step;
-            poly[0][i] = (1 - t) * (1 - t) * (1 - t);
-            poly[1][i] = 3 * t * (1 - t) * (1 - t);
-            poly[2][i] = 3 * t * t * (1 - t);
-            poly[3][i] = t * t * t;
-        }
-        return poly;
     }
 }

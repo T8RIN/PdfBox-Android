@@ -56,6 +56,7 @@ import com.tom_roush.pdfbox.pdmodel.encryption.PDEncryption;
 import com.tom_roush.pdfbox.pdmodel.encryption.PublicKeyDecryptionMaterial;
 import com.tom_roush.pdfbox.pdmodel.encryption.SecurityHandler;
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardDecryptionMaterial;
+import com.tom_roush.pdfbox.util.StringUtil;
 
 import static com.tom_roush.pdfbox.util.Charsets.ISO_8859_1;
 
@@ -1158,8 +1159,8 @@ public class COSParser extends BaseParser
             finally
             {
                 out.close();
-                // restore original (possibly incorrect) length
-                if (streamLengthObj != null)
+                // restore original (possibly incorrect) positive length value
+                if (streamLengthObj != null && streamLengthObj.longValue() > 0)
                 {
                     stream.setItem(COSName.LENGTH, streamLengthObj);
                 }
@@ -1318,30 +1319,39 @@ public class COSParser extends BaseParser
 
     private boolean validateStreamLength(long streamLength) throws IOException
     {
-        boolean streamLengthIsValid = true;
         long originOffset = source.getPosition();
+        if (streamLength == 0)
+        {
+            // This may be valid (PDFBOX-5954), or not (PDFBOX-5880)
+            Log.d("PdfBox-Android", "Suspicious stream length 0, stream position: " + originOffset);
+            return false;
+        }
+        else if (streamLength < 0)
+        {
+            Log.w("PdfBox-Android", "Invalid stream length: " + streamLength + ", start position: " + originOffset);
+            return false;
+        }
         long expectedEndOfStream = originOffset + streamLength;
         if (expectedEndOfStream > fileLen)
         {
-            streamLengthIsValid = false;
             Log.w("PdfBox-Android", "The end of the stream is out of range, using workaround to read the stream, "
                 + "stream start position: " + originOffset + ", length: " + streamLength
                 + ", expected end position: " + expectedEndOfStream);
+            return false;
         }
-        else
+        source.seek(expectedEndOfStream);
+        skipSpaces();
+        boolean endStreamFound = isString(ENDSTREAM);
+        source.seek(originOffset);
+        if (!endStreamFound)
         {
-            source.seek(expectedEndOfStream);
-            skipSpaces();
-            if (!isString(ENDSTREAM))
-            {
-                streamLengthIsValid = false;
-                Log.w("PdfBox-Android", "The end of the stream doesn't point to the correct offset, using workaround to read the stream, "
+            Log.w("PdfBox-Android",
+                    "The end of the stream doesn't point to the correct offset, using workaround to read the stream, "
                     + "stream start position: " + originOffset + ", length: " + streamLength
                     + ", expected end position: " + expectedEndOfStream);
-            }
-            source.seek(originOffset);
+            return false;
         }
-        return streamLengthIsValid;
+        return true;
     }
 
     /**
@@ -1854,27 +1864,21 @@ public class COSParser extends BaseParser
                     {
                         trailer.setItem(COSName.ROOT, rootObj);
                         trailer.setItem(COSName.INFO, infoObj);
-                        if (trailerDict.containsKey(COSName.ENCRYPT))
+                        COSObject encObj = trailerDict.getCOSObject(COSName.ENCRYPT);
+                        if (encObj != null)
                         {
-                            COSObject encObj = trailerDict.getCOSObject(COSName.ENCRYPT);
-                            if (encObj != null)
+                            // check if the dictionary can be dereferenced
+                            // TODO check if the dictionary is an encryption dictionary?
+                            COSDictionary encDict = retrieveCOSDictionary(encObj);
+                            if (encDict != null)
                             {
-                                // check if the dictionary can be dereferenced
-                                // TODO check if the dictionary is an encryption dictionary?
-                                COSDictionary encDict = retrieveCOSDictionary(encObj);
-                                if (encDict != null)
-                                {
-                                    trailer.setItem(COSName.ENCRYPT, encObj);
-                                }
+                                trailer.setItem(COSName.ENCRYPT, encObj);
                             }
                         }
-                        if (trailerDict.containsKey(COSName.ID))
+                        COSBase idObj = trailerDict.getItem(COSName.ID);
+                        if (idObj instanceof COSArray)
                         {
-                            COSBase idObj = trailerDict.getItem(COSName.ID);
-                            if (idObj instanceof COSArray)
-                            {
-                                trailer.setItem(COSName.ID, idObj);
-                            }
+                            trailer.setItem(COSName.ID, idObj);
                         }
                         return true;
                     }
@@ -2050,7 +2054,11 @@ public class COSParser extends BaseParser
                         securityHandler.decryptStream(stream, stmObjNumber, stmGenNumber);
                     }
                     PDFObjectStreamParser strmParser = new PDFObjectStreamParser(stream, document);
-                    objectNumbers = new ArrayList<Long>(nrOfObjects);
+                    // don't use "nrOfObjects" to initialize the list as a malformed pdf might
+                    // contain an invalid value which may lead to an out of memory exception
+                    // if the number is to big the following code will most likely fail hitting
+                    // the end of the stream prematurely
+                    objectNumbers = new ArrayList<Long>();
                     for (int i = 0; i < nrOfObjects; i++)
                     {
                         objectNumbers.add(strmParser.readObjectNumber());
@@ -2757,7 +2765,7 @@ public class COSParser extends BaseParser
         while(true)
         {
             String currentLine = readLine();
-            String[] splitString = currentLine.split("\\s");
+            String[] splitString = StringUtil.splitOnSpace(currentLine);
             if (splitString.length != 2)
             {
                 Log.w("PdfBox-Android", "Unexpected XRefTable Entry: " + currentLine);
@@ -2800,7 +2808,7 @@ public class COSParser extends BaseParser
                 }
                 //Ignore table contents
                 currentLine = readLine();
-                splitString = currentLine.split("\\s");
+                splitString = StringUtil.splitOnSpace(currentLine);
                 if (splitString.length < 3)
                 {
                     Log.w("PdfBox-Android", "invalid xref line: " + currentLine);

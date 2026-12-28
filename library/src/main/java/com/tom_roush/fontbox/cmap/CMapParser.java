@@ -589,7 +589,8 @@ public class CMapParser
                     Map<String, Object> result = new HashMap<String, Object>();
                     // we are reading a dictionary
                     Object key = parseNextToken(is);
-                    while (key instanceof LiteralName && !MARK_END_OF_DICTIONARY.equals(key))
+                    while (key instanceof LiteralName &&
+                        !MARK_END_OF_DICTIONARY.equals(((LiteralName) key).name))
                     {
                         Object value = parseNextToken(is);
                         result.put(((LiteralName) key).name, value);
@@ -780,6 +781,10 @@ public class CMapParser
 
     private boolean increment(byte[] data, int position, boolean useStrictMode)
     {
+        if (position < 0)
+        {
+            return false;
+        }
         if (position > 0 && (data[position] & 0xFF) == 255)
         {
             // PDFBOX-4661: avoid overflow of the last byte, all following values are undefined
@@ -811,7 +816,11 @@ public class CMapParser
 
     private String createStringFromBytes(byte[] bytes)
     {
-        return new String(bytes, bytes.length == 1 ? Charsets.ISO_8859_1 : Charsets.UTF_16BE);
+        if (bytes.length <= 2)
+        {
+            return CMapStrings.getMapping(bytes);
+        }
+        return new String(bytes, Charsets.UTF_16BE);
     }
 
     /**

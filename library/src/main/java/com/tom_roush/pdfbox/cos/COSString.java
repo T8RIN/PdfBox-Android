@@ -106,36 +106,42 @@ public final class COSString extends COSBase
      */
     public static COSString parseHex(String hex) throws IOException
     {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        StringBuilder hexBuffer = new StringBuilder(hex.trim());
-
-        // if odd number then the last hex digit is assumed to be 0
-        if (hexBuffer.length() % 2 != 0)
+        // skip leading and trailing whitespace
+        int end = hex.length();
+        while (end > 0 && Character.isWhitespace(hex.charAt(end - 1)))
         {
-            hexBuffer.append('0');
+            end--;
+        }
+        int start = 0;
+        while (start < end && Character.isWhitespace(hex.charAt(start)))
+        {
+            start++;
         }
 
-        int length = hexBuffer.length();
-        for (int i = 0; i < length; i += 2)
+        int length = end - start;
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream((length + 1) / 2);
+
+        for (int i = start; i < end; i += 2)
         {
-            try
+            int value = 16 * Hex.getHexValue(hex.charAt(i));
+            if (i + 1 < end)
             {
-                bytes.write(Integer.parseInt(hexBuffer.substring(i, i + 2), 16));
+                value += Hex.getHexValue(hex.charAt(i + 1));
             }
-            catch (NumberFormatException e)
+            if (value >= 0)
             {
-                if (FORCE_PARSING)
-                {
-                    Log.w("PdfBox-Android", "Encountered a malformed hex string");
-                    bytes.write('?'); // todo: what does Acrobat do? Any example PDFs?
-                }
-                else
-                {
-                    throw new IOException("Invalid hex string: " + hex, e);
-                }
+                bytes.write(value);
+            }
+            else if (FORCE_PARSING)
+            {
+                Log.w("PdfBox-Android", "Encountered a malformed hex string");
+                bytes.write('?'); // todo: what does Acrobat do? Any example PDFs?
+            }
+            else
+            {
+                throw new IOException("Invalid hex string: " + hex);
             }
         }
-
         return new COSString(bytes.toByteArray());
     }
 

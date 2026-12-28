@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+
 /**
  * This class represents a CMap file.
  *
@@ -184,24 +185,6 @@ public class CMap
     }
 
     /**
-     * Convert the given part of a byte array to an integer.
-     * @param data the byte array
-     * @param offset The offset into the byte array.
-     * @param length The length of the data we are getting.
-     * @return the resulting integer
-     */
-    private int getCodeFromArray( byte[] data, int offset, int length )
-    {
-        int code = 0;
-        for( int i=0; i<length; i++ )
-        {
-            code <<= 8;
-            code |= (data[offset+i]+256)%256;
-        }
-        return code;
-    }
-
-    /**
      * This will add a character code to Unicode character sequence mapping.
      *
      * @param codes The character codes to map from.
@@ -209,14 +192,24 @@ public class CMap
      */
     void addCharMapping(byte[] codes, String unicode)
     {
-        unicodeToByteCodes.put(unicode, codes.clone()); // clone needed, bytes is modified later
-        int code = getCodeFromArray(codes, 0, codes.length);
-        charToUnicode.put(code, unicode);
-
+        if (codes.length == 0)
+        {
+            return;
+        }
+        if (codes.length <= 2)
+        {
+            unicodeToByteCodes.put(unicode, CMapStrings.getByteValue(codes));
+            charToUnicode.put(CMapStrings.getIndexValue(codes), unicode);
+        }
+        else
+        {
+            unicodeToByteCodes.put(unicode, codes.clone());
+            charToUnicode.put(toInt(codes, codes.length), unicode);
+        }
         // fixme: ugly little hack
         if (SPACE.equals(unicode))
         {
-            spaceMapping = code;
+            spaceMapping = toInt(codes, codes.length);
         }
     }
 

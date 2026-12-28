@@ -152,7 +152,6 @@ final class TTFGlyph2D implements Glyph2D
             {
                 // empty glyph (e.g. space, newline)
                 glyphPath = new Path();
-//                glyphs.put(gid, glyphPath); TODO: PdfBox-Android
             }
             else
             {
@@ -160,13 +159,14 @@ final class TTFGlyph2D implements Glyph2D
                 if (hasScaling)
                 {
                     AffineTransform atScale = AffineTransform.getScaleInstance(scale, scale);
-                    glyphPath.transform(atScale.toMatrix());
+                    // PDFBOX-5567: never scale the font's cached path in place.
+                    glyphPath = new Path();
+                    glyph.transform(atScale.toMatrix(), glyphPath);
                 }
-//                glyphs.put(gid, glyphPath); TODO: PdfBox-Android
             }
+            glyphs.put(gid, glyphPath);
         }
-        // todo: expensive
-        return new Path(glyphPath);
+        return glyphPath;
     }
 
     @Override

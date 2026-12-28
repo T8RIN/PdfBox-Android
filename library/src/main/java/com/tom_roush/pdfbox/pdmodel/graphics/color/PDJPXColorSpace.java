@@ -54,7 +54,7 @@ public final class PDJPXColorSpace extends PDColorSpace
     @Override
     public int getNumberOfComponents()
     {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.O)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
         {
             return colorSpace.getComponentCount();
         }
@@ -64,7 +64,7 @@ public final class PDJPXColorSpace extends PDColorSpace
     @Override
     public float[] getDefaultDecode(int bitsPerComponent)
     {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.O)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
         {
             int n = getNumberOfComponents();
             float[] decode = new float[n * 2];
@@ -87,13 +87,14 @@ public final class PDJPXColorSpace extends PDColorSpace
     @Override
     public float[] toRGB(float[] value)
     {
-        throw new UnsupportedOperationException("JPX color spaces don't support drawing");
+        // JPXFilter obtains sRGB samples via Bitmap.getPixels().
+        return value;
     }
 
     @Override
     public Bitmap toRGBImage(Bitmap raster) throws IOException
     {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.O)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
         {
             Bitmap dest = Bitmap.createBitmap(raster.getWidth(), raster.getHeight(), Bitmap.Config.RGB_565, false, colorSpace);
             Canvas canvas = new Canvas(dest);

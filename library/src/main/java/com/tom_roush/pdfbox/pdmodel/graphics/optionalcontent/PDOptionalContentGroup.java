@@ -16,6 +16,7 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent;
 
+import java.util.Locale;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.documentinterchange.markedcontent.PDPropertyList;
@@ -43,7 +44,7 @@ public class PDOptionalContentGroup extends PDPropertyList
     public PDOptionalContentGroup(COSDictionary dict)
     {
         super(dict);
-        if (!dict.getItem(COSName.TYPE).equals(COSName.OCG))
+        if (!dict.getDictionaryObject(COSName.TYPE).equals(COSName.OCG))
         {
             throw new IllegalArgumentException(
                 "Provided dictionary is not of type '" + COSName.OCG + "'");
@@ -81,7 +82,7 @@ public class PDOptionalContentGroup extends PDPropertyList
                 return null;
             }
 
-            return RenderState.valueOf(state.getName().toUpperCase());
+            return RenderState.valueOf(state.getName().toUpperCase(Locale.ROOT));
         }
 
         /**

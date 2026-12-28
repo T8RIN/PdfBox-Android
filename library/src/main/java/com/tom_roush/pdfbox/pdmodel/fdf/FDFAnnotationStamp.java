@@ -33,6 +33,7 @@ import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNumber;
 import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.io.IOUtils;
+import com.tom_roush.pdfbox.util.Charsets;
 import com.tom_roush.pdfbox.util.Hex;
 
 import org.w3c.dom.Document;
@@ -113,7 +114,7 @@ public class FDFAnnotationStamp extends FDFAnnotation
         }
         if (base64EncodedAppearance != null && !base64EncodedAppearance.isEmpty())
         {
-            Log.d("PdfBox-Android", "Decoded XML: " + new String(decodedAppearanceXML));
+            Log.d("PdfBox-Android", "Decoded XML: " + new String(decodedAppearanceXML, Charsets.UTF_8));
 
             Document stampAppearance = com.tom_roush.pdfbox.util.XMLUtil
                 .parse(new ByteArrayInputStream(decodedAppearanceXML));
@@ -260,8 +261,16 @@ public class FDFAnnotationStamp extends FDFAnnotation
                         try
                         {
                             os = stream.createOutputStream();
-                            // not sure about charset
-                            os.write(child.getTextContent().getBytes());
+                            String encoding = child.getOwnerDocument().getXmlEncoding();
+                            if (encoding == null)
+                            {
+                                encoding = child.getOwnerDocument().getInputEncoding();
+                            }
+                            if (encoding == null)
+                            {
+                                encoding = "UTF-8";
+                            }
+                            os.write(child.getTextContent().getBytes(encoding));
                             Log.d("PdfBox-Android", parentAttrKey + " => Data was streamed");
                         }
                         finally

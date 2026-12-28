@@ -1,33 +1,23 @@
-// Top-level build file where you can add configuration options common to all sub-projects/modules.
-defaultTasks 'clean','build','connectedCheck'
-
 buildscript {
     repositories {
-        mavenCentral()
         google()
-        jcenter() // jp2-android
+        mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:7.4.2'
+        classpath 'com.android.tools.build:gradle:9.5.3'
     }
 }
 
 allprojects {
-    version = VERSION_NAME
+    group = 'com.github.T8RIN'
+    version = providers.gradleProperty('version').getOrElse(VERSION_NAME)
 
     repositories {
-//        Enable downloading snapshot versions
-//        maven { url "https://s01.oss.sonatype.org/content/repositories/snapshots/" }
-        mavenCentral()
         google()
-        jcenter()
+        mavenCentral()
+        maven {
+            url = uri('https://jitpack.io')
+            content { includeGroup 'com.github.T8RIN.ImageToolboxLibs' }
+        }
     }
-
-//    Show more warnings if desired
-//    gradle.projectsEvaluated {
-//        tasks.withType(JavaCompile) {
-//            options.encoding = 'UTF-8'
-//            options.compilerArgs << "-Xlint:unchecked" << "-Xlint:deprecation"
-//        }
-//    }
 }

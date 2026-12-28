@@ -25,11 +25,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FilenameFilter;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.URL;
 
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+import com.tom_roush.pdfbox.android.TestResourceGenerator;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.rendering.PDFRenderer;
 import com.tom_roush.pdfbox.rendering.TestRendering;
@@ -37,7 +35,9 @@ import com.tom_roush.pdfbox.rendering.TestRendering;
 import org.junit.Before;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 /**
  * Test flatten different forms and compare with rendering.
@@ -326,8 +326,13 @@ public class PDAcroFormFlattenTest
       PDDocument testPdf = PDDocument.load(inputFile);
       testPdf.getDocumentCatalog().getAcroForm().flatten();
       testPdf.setAllSecurityToBeRemoved(true);
-      assertTrue(testPdf.getDocumentCatalog().getAcroForm().getFields().isEmpty());
       testPdf.save(outputFile);
+      // Inspect the saved fields without rebuilding orphan widgets (PDFBOX-5254).
+      assertTrue(testPdf.getDocumentCatalog().getAcroForm(null).getFields().isEmpty());
+      if ("PDFBOX-4889.pdf".equals(targetFileName))
+      {
+         assertEquals(72, testPdf.getPage(0).getAnnotations().size());
+      }
       testPdf.close();
 
       // compare rendering
@@ -345,9 +350,8 @@ public class PDAcroFormFlattenTest
     */
    private static void generateSamples(String sourceUrl, String targetFile) throws IOException
    {
-      getFromUrl(sourceUrl, targetFile);
-
-      File file = new File(IN_DIR,targetFile);
+      File file = TestResourceGenerator.downloadTestResource(IN_DIR, targetFile, sourceUrl);
+      assumeTrue(file.exists());
 
       PDDocument document = PDDocument.load(file, (String) null);
       String outputPrefix = file.getName() + "-";
@@ -365,27 +369,6 @@ public class PDAcroFormFlattenTest
          fileOut.close();
       }
       document.close();
-   }
-
-   /*
-    * Get a PDF from URL and copy to file for processing.
-    */
-   private static void getFromUrl(String sourceUrl, String targetFile) throws IOException
-   {
-      URL url = new URL(sourceUrl);
-
-      InputStream is = url.openStream();
-      OutputStream os = new FileOutputStream(new File(IN_DIR, targetFile));
-
-      byte[] b = new byte[2048];
-      int length;
-
-      while ((length = is.read(b)) != -1)
-      {
-         os.write(b, 0, length);
-      }
-      is.close();
-      os.close();
    }
 
    /*

@@ -27,11 +27,11 @@ import java.io.StringWriter;
 import java.io.Writer;
 import java.text.Bidi;
 import java.text.Normalizer;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
@@ -42,6 +42,11 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+import com.tom_roush.pdfbox.contentstream.operator.markedcontent.BeginMarkedContentSequence;
+import com.tom_roush.pdfbox.contentstream.operator.markedcontent.BeginMarkedContentSequenceWithProperties;
+import com.tom_roush.pdfbox.contentstream.operator.markedcontent.EndMarkedContentSequence;
+import com.tom_roush.pdfbox.cos.COSDictionary;
+import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDPageTree;
@@ -49,6 +54,7 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
 import com.tom_roush.pdfbox.pdmodel.interactive.pagenavigation.PDThreadBead;
 import com.tom_roush.pdfbox.util.IterativeMergeSort;
+import com.tom_roush.pdfbox.util.Matrix;
 
 /**
  * This class will take a pdf document and strip out all of the text and ignore the formatting and such. Please note; it
@@ -74,7 +80,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         String strDrop = null, strIndent = null;
         try
         {
-            String className = PDFTextStripper.class.getSimpleName().toLowerCase();
+            String className = PDFTextStripper.class.getSimpleName().toLowerCase(Locale.ROOT);
             String prop = className + ".indent";
             strIndent = System.getProperty(prop);
             prop = className + ".drop";
@@ -123,7 +129,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     private String articleStart = "";
     private String articleEnd = "";
 
-    private int currentPageNo = 0;
+    private int currentPageNo = 1;
     private int startPage = 1;
     private int endPage = Integer.MAX_VALUE;
     private PDOutlineItem startBookmark = null;
@@ -137,6 +143,12 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     private boolean shouldSeparateByBeads = true;
     private boolean sortByPosition = false;
     private boolean addMoreFormatting = false;
+    private boolean ignoreContentStreamSpaceGlyphs = false;
+    private boolean handleRotatedText;
+
+    private static final float ROTATED_SIN = 0.035f; // approximately two degrees
+    private static final float ROTATED_BASELINE_TOLERANCE = 2f;
+    private static final float ROTATED_WORD_GAP = 0.25f;
 
     private float indentThreshold = defaultIndentThreshold;
     private float dropThreshold = defaultDropThreshold;
@@ -147,18 +159,22 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
     private List<PDRectangle> beadRectangles = null;
 
+    // An outer ActualText replaces all glyphs up to the matching EMC, including nested spans.
+    private int actualTextDepth;
+    private String actualText;
+
     /**
      * The charactersByArticle is used to extract text by article divisions. For example a PDF that has two columns like
      * a newspaper, we want to extract the first column and then the second column. In this example the PDF would have 2
      * beads(or articles), one for each column. The size of the charactersByArticle would be 5, because not all text on
-     * the screen will fall into one of the articles. The five divisions are shown below
-     *
-     * Text before first article
-     * first article text
-     * text between first article and second article
-     * second article text
-     * text after second article
-     *
+     * the screen will fall into one of the articles. The five divisions are shown below:
+     * <ol>
+     * <li>Text before first article</li>
+     * <li>first article text</li>
+     * <li>text between first article and second article</li>
+     * <li>second article text</li>
+     * <li>text after second article</li>
+     * </ol>
      * Most PDFs won't have any beads, so charactersByArticle will contain a single entry.
      */
     protected ArrayList<List<TextPosition>> charactersByArticle = new ArrayList<List<TextPosition>>();
@@ -180,6 +196,9 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      */
     public PDFTextStripper() throws IOException
     {
+        addOperator(new BeginMarkedContentSequenceWithProperties());
+        addOperator(new BeginMarkedContentSequence());
+        addOperator(new EndMarkedContentSequence());
     }
 
     /**
@@ -189,7 +208,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      * <p>IMPORTANT: By default, text extraction is done in the same sequence as the text in the PDF page content stream.
      * PDF is a graphic format, not a text format, and unlike HTML, it has no requirements that text one on page
      * be rendered in a certain order. The order is the one that was determined by the software that created the
-     * PDF. To get text sorted from left to right and top to botton, use {@link #setSortByPosition(boolean)}.
+     * PDF. To get text sorted from left to right and top to bottom, use {@link #setSortByPosition(boolean)}.
      *
      * @param doc The document to get the text from.
      * @return The text of the PDF document.
@@ -204,7 +223,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
     private void resetEngine()
     {
-        currentPageNo = 0;
+        currentPageNo = 1;
         document = null;
         if (charactersByArticle != null)
         {
@@ -284,11 +303,11 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
         for (PDPage page : pages)
         {
-            currentPageNo++;
             if (page.hasContents())
             {
                 processPage(page);
             }
+            currentPageNo++;
         }
     }
 
@@ -329,6 +348,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
             && (startBookmarkPageNumber == -1 || currentPageNo >= startBookmarkPageNumber)
             && (endBookmarkPageNumber == -1 || currentPageNo <= endBookmarkPageNumber))
         {
+            actualTextDepth = 0;
+            actualText = null;
             startPage(page);
 
             int numberOfArticleSections = 1;
@@ -367,8 +388,9 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
     private void fillBeadRectangles(PDPage page)
     {
-        beadRectangles = new ArrayList<PDRectangle>();
-        for (PDThreadBead bead : page.getThreadBeads())
+        List<PDThreadBead> threadBeads = page.getThreadBeads();
+        beadRectangles = new ArrayList<PDRectangle>(threadBeads.size());
+        for (PDThreadBead bead : threadBeads)
         {
             if (bead == null || bead.getRectangle() == null)
             {
@@ -484,6 +506,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         PositionWrapper lastPosition = null;
         PositionWrapper lastLineStartPosition = null;
 
+        List<RotatedTextRun> rotatedTextRuns = handleRotatedText ? new ArrayList<RotatedTextRun>() : null;
+
         boolean startOfPage = true; // flag to indicate start of page
         boolean startOfArticle;
         if (charactersByArticle.size() > 0)
@@ -493,6 +517,19 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
         for (List<TextPosition> textList : charactersByArticle)
         {
+            if (rotatedTextRuns != null)
+            {
+                // Group in content order, before sorting the horizontal text by position.
+                List<TextPosition> horizontal = new ArrayList<TextPosition>(textList.size());
+                for (TextPosition text : textList)
+                {
+                    if (!collectRotatedText(text, rotatedTextRuns))
+                    {
+                        horizontal.add(text);
+                    }
+                }
+                textList = horizontal;
+            }
             if (getSortByPosition())
             {
                 TextPositionComparator comparator = new TextPositionComparator();
@@ -508,6 +545,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 {
                     IterativeMergeSort.sort(textList, comparator);
                 }
+                // PDFBOX-5487: Remove all space characters if contained within the adjacent letters
+                removeContainedSpaces(textList);
             }
 
             startArticle();
@@ -535,15 +574,19 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 PositionWrapper current = new PositionWrapper(position);
                 String characterValue = position.getUnicode();
 
+                // PDFBOX-3774: conditionally ignore spaces from the content stream
+                if (" ".equals(characterValue) && getIgnoreContentStreamSpaceGlyphs())
+                {
+                    continue;
+                }
+
                 // Resets the average character width when we see a change in font
                 // or a change in the font size
-                if (lastPosition != null && (position.getFont() != lastPosition.getTextPosition()
-                    .getFont()
-                    || position.getFontSize() != lastPosition.getTextPosition().getFontSize()))
+                if (lastPosition != null
+                        && hasFontOrSizeChanged(position, lastPosition.getTextPosition()))
                 {
                     previousAveCharWidth = -1;
                 }
-
                 float positionX;
                 float positionY;
                 float positionWidth;
@@ -700,13 +743,149 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
             }
             endArticle();
         }
+        if (rotatedTextRuns != null)
+        {
+            for (RotatedTextRun run : rotatedTextRuns)
+            {
+                if (!startOfPage)
+                {
+                    writeLineSeparator();
+                }
+                writeString(run.text.toString());
+                startOfPage = false;
+            }
+        }
         writePageEnd();
+    }
+
+    private boolean hasFontOrSizeChanged(TextPosition current, TextPosition last)
+    {
+        if (last == null)
+        {
+            return false;
+        }
+        // compare font sizes
+        if (Float.compare(current.getFontSize(), last.getFontSize()) != 0)
+        {
+            return true;
+        }
+        // compare font instances, may not work if the resource cache is disabled
+        if (current.getFont() == last.getFont())
+        {
+            return false;
+        }
+        String currentFontName = current.getFont().getName();
+        String lastFontName = last.getFont().getName();
+        if (currentFontName != null)
+        {
+            // compare font names
+            return !currentFontName.equals(lastFontName);
+        }
+        if (lastFontName != null)
+        {
+            // currentFontName is null but lastFontName isn't -> font changes
+            return true;
+        }
+        // both fonts don't have a name -> compare hashes
+        return current.getFont().hashCode() != last.getFont().hashCode();
     }
 
     private boolean overlap(float y1, float height1, float y2, float height2)
     {
         return within(y1, y2, .1f) || y2 <= y1 && y2 >= y1 - height1
             || y1 <= y2 && y1 >= y2 - height2;
+    }
+
+    /**
+     * Remove all space characters if contained within the adjacent letters
+     */
+    private void removeContainedSpaces(List<TextPosition> textList)
+    {
+        Iterator<TextPosition> iterator = textList.iterator();
+
+        if (!iterator.hasNext())
+        {
+            return;
+        }
+        TextPosition previousPosition = iterator.next();
+
+        while (iterator.hasNext())
+        {
+            TextPosition position = iterator.next();
+            if (" ".equals(position.getUnicode()) && previousPosition.completelyContains(position))
+            {
+                iterator.remove();
+            }
+            else
+            {
+                previousPosition = position;
+            }
+        }
+    }
+
+    private boolean collectRotatedText(TextPosition text, List<RotatedTextRun> rotatedTextRuns)
+    {
+        Matrix matrix = text.getTextMatrix();
+        float dx = matrix.getScaleX();
+        float dy = matrix.getShearY();
+        float length = (float) Math.sqrt(dx * dx + dy * dy);
+        if (length == 0 || Math.abs(dy) / length < ROTATED_SIN)
+        {
+            return false;
+        }
+
+        // TextPosition coordinates have the Y axis pointing down, hence the flipped sign
+        float directionX = dx / length;
+        float directionY = -dy / length;
+        // position of the glyph along its baseline and distance of the baseline from the origin
+        float along = text.getX() * directionX + text.getY() * directionY;
+        float baseline = -text.getX() * directionY + text.getY() * directionX;
+        // getWidth() is the projection of the advance on the X axis, the step along the baseline is w / cos
+        float advance = Math.abs(directionX) > 0.08f ? Math.abs(text.getWidth() / directionX)
+            : text.getWidthDirAdj();
+        advance = Math.max(advance, 1f);
+
+        RotatedTextRun run = rotatedTextRuns.isEmpty() ? null
+            : rotatedTextRuns.get(rotatedTextRuns.size() - 1);
+        boolean sameRun = run != null && run.directionX * directionX + run.directionY * directionY >= 0.995f
+            && Math.abs(baseline - run.lastBaseline) <= ROTATED_BASELINE_TOLERANCE;
+        if (sameRun)
+        {
+            // an unusually large gap, or moving backwards, starts a new run even on the same baseline
+            float gap = along - run.lastAlongEnd;
+            sameRun = gap <= run.lastAdvance * 3f && gap >= -run.lastAdvance * 0.5f;
+            if (sameRun && gap > run.lastAdvance * ROTATED_WORD_GAP
+                && run.text.length() > 0 && run.text.charAt(run.text.length() - 1) != ' ')
+            {
+                // glyphs of one word are placed tightly, a wider gap between them is a word boundary
+                run.text.append(getWordSeparator());
+            }
+        }
+        if (!sameRun)
+        {
+            run = new RotatedTextRun();
+            rotatedTextRuns.add(run);
+        }
+        run.text.append(text.getUnicode());
+        run.directionX = directionX;
+        run.directionY = directionY;
+        run.lastBaseline = baseline;
+        run.lastAlongEnd = along + advance;
+        run.lastAdvance = advance;
+        return true;
+    }
+
+    /**
+     * Glyphs that share a baseline and direction, e.g. the letters of one rotated string.
+     */
+    private static final class RotatedTextRun
+    {
+        final StringBuilder text = new StringBuilder();
+        float directionX;
+        float directionY;
+        float lastBaseline;
+        float lastAlongEnd;
+        float lastAdvance = 1f;
     }
 
     /**
@@ -776,6 +955,35 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         return second < first + variance && second > first - variance;
     }
 
+    @Override
+    public void beginMarkedContentSequence(COSName tag, COSDictionary properties)
+    {
+        if (actualTextDepth > 0)
+        {
+            actualTextDepth++;
+        }
+        else if (properties != null)
+        {
+            actualText = properties.getString(COSName.ACTUAL_TEXT);
+            if (actualText != null)
+            {
+                actualText = actualText.replace("\u00ad", "");
+                actualTextDepth = 1;
+            }
+        }
+        super.beginMarkedContentSequence(tag, properties);
+    }
+
+    @Override
+    public void endMarkedContentSequence()
+    {
+        if (actualTextDepth > 0 && --actualTextDepth == 0)
+        {
+            actualText = null;
+        }
+        super.endMarkedContentSequence();
+    }
+
     /**
      * This will process a TextPosition object and add the text to the list of characters on a page. It takes care of
      * overlapping text.
@@ -785,8 +993,13 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     @Override
     protected void processTextPosition(TextPosition text)
     {
+        if (actualText != null)
+        {
+            text.setUnicode(actualText);
+            actualText = "";
+        }
         boolean showCharacter = true;
-        if (suppressDuplicateOverlappingText)
+        if (suppressDuplicateOverlappingText && actualText == null)
         {
             showCharacter = false;
             String textCharacter = text.getUnicode();
@@ -960,6 +1173,10 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      */
     public void setStartPage(int startPageValue)
     {
+        if (startPageValue <= 0)
+        {
+            Log.w("PdfBox-Android", "Parameter must be 1-based, but is " + startPageValue);
+        }
         startPage = startPageValue;
     }
 
@@ -982,6 +1199,10 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      */
     public void setEndPage(int endPageValue)
     {
+        if (endPageValue <= 0)
+        {
+            Log.w("PdfBox-Android", "Parameter must be 1-based, but is " + endPageValue);
+        }
         endPage = endPageValue;
     }
 
@@ -1069,7 +1290,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     }
 
     /**
-     * By default the text stripper will attempt to remove text that overlapps each other. Word paints the same
+     * By default the text stripper will attempt to remove text that overlaps each other. Word paints the same
      * character several times in order to make it look bold. By setting this to false all text will be extracted, which
      * means that certain sections will be duplicated, but better performance will be noticed.
      *
@@ -1184,6 +1405,61 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     public void setSortByPosition(boolean newSortByPosition)
     {
         sortByPosition = newSortByPosition;
+    }
+
+    /**
+     * Tells whether text with a non-horizontal baseline is kept together, see
+     * {@link #setHandleRotatedText(boolean)}.
+     *
+     * @return true if rotated text is grouped into lines.
+     */
+    public boolean getHandleRotatedText()
+    {
+        return handleRotatedText;
+    }
+
+    /**
+     * Text with a non-horizontal baseline (watermarks, rotated table headers, vertical labels) does not fit the line
+     * detection of this class, which only knows horizontal baselines. By default such text is cut into arbitrary
+     * pieces, at 90 degrees down to one glyph per line, depending on the angle and on the glyph advances.<br>
+     * <br>
+     * When this option is enabled, glyphs are grouped by baseline and direction instead. Each group is written as one
+     * line, with word separators added where the gaps between glyphs are wider than within a word. The lines follow
+     * the regular text of the page, because the reading order of rotated text in relation to the rest of the page is
+     * not known.<br>
+     * The default is <b>false</b>, which keeps the previous behaviour.
+     *
+     * @param newHandleRotatedText true to group rotated text into lines.
+     */
+    public void setHandleRotatedText(boolean newHandleRotatedText)
+    {
+        handleRotatedText = newHandleRotatedText;
+    }
+
+    /**
+     * Determines whether spaces in the content stream text rendering instructions will be ignored
+     * during text extraction.
+     *
+     * @return true is space glyphs in the content stream text rendering instructions will be
+     * ignored - default is false
+     */
+    public boolean getIgnoreContentStreamSpaceGlyphs()
+    {
+        return ignoreContentStreamSpaceGlyphs;
+    }
+
+    /**
+     * Instruct the algorithm to ignore any spaces in the text rendering instructions in the content
+     * stream, and instead rely purely on the algorithm to determine where word breaks are.
+     *
+     * This can improve text extraction results where the content stream is sorted by position and
+     * has text overlapping spaces, but could cause some word breaks to not be added to the output
+     *
+     * @param newIgnoreContentStreamSpaceGlyphs whether PDF Box should ignore context stream spaces
+     */
+    public void setIgnoreContentStreamSpaceGlyphs(boolean newIgnoreContentStreamSpaceGlyphs)
+    {
+        ignoreContentStreamSpaceGlyphs = newIgnoreContentStreamSpaceGlyphs;
     }
 
     /**
@@ -1662,7 +1938,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     {
         if (listOfPatterns == null)
         {
-            listOfPatterns = new ArrayList<Pattern>();
+            listOfPatterns = new ArrayList<Pattern>(LIST_ITEM_EXPRESSIONS.length);
             for (String expression : LIST_ITEM_EXPRESSIONS)
             {
                 Pattern p = Pattern.compile(expression);
@@ -1725,7 +2001,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      */
     private List<WordWithTextPositions> normalize(List<LineItem> line)
     {
-        List<WordWithTextPositions> normalized = new LinkedList<WordWithTextPositions>();
+        List<WordWithTextPositions> normalized = new ArrayList<WordWithTextPositions>();
         StringBuilder lineBuilder = new StringBuilder();
         List<TextPosition> wordPositions = new ArrayList<TextPosition>();
 
@@ -1747,7 +2023,9 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      * characters, the order of the characters in a word or words in a line may wrong, due to RTL and LTR marks and
      * characters!
      *
-     * Based on http://www.nesterovsky-bros.com/weblog/2013/07/28/VisualToLogicalConversionInJava.aspx
+     Based on
+     * <a href="http://www.nesterovsky-bros.com/weblog/2013/07/28/VisualToLogicalConversionInJava.aspx">an
+     * article "Visual to logical conversion in Java"</a>.
      *
      * @param word The word that shall be processed
      * @return new word with the correct direction of the containing characters
@@ -1863,7 +2141,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      */
     private static void parseBidiFile(InputStream inputStream) throws IOException
     {
-        LineNumberReader rd = new LineNumberReader(new InputStreamReader(inputStream));
+        LineNumberReader rd = new LineNumberReader(new InputStreamReader(inputStream, "US-ASCII"));
 
         do
         {
@@ -1948,8 +2226,18 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 else
                 {
                     // Trim because some decompositions have an extra space, such as U+FC5E
-                    builder.append(Normalizer
-                        .normalize(word.substring(q, q + 1), Normalizer.Form.NFKC).trim());
+                    String normalized = Normalizer.normalize(
+                            word.substring(q, q + 1), Normalizer.Form.NFKC).trim();
+
+                    // Hebrew in Alphabetic Presentation Forms from FB1D to FB4F and
+                    // Arabic Presentation Forms-A from FB50 to FDFF and
+                    // Arabic Presentation Forms-B from FE70 to FEFF
+                    if (0xFB1D <= c && normalized.length() > 1)
+                    {
+                        // Reverse the order of decomposed Hebrew and Arabic letters
+                        normalized = new StringBuilder(normalized).reverse().toString();
+                    }
+                    builder.append(normalized);
                 }
                 p = q + 1;
             }
@@ -1983,7 +2271,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         else
         {
             TextPosition text = item.getTextPosition();
-            lineBuilder.append(text.getUnicode());
+            lineBuilder.append(text.getVisuallyOrderedUnicode());
             wordPositions.add(text);
         }
         return lineBuilder;

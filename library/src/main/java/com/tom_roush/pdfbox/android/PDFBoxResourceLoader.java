@@ -18,7 +18,6 @@ package com.tom_roush.pdfbox.android;
 
 import android.content.Context;
 import android.content.res.AssetManager;
-import android.util.Log;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,7 +28,7 @@ public class PDFBoxResourceLoader
     /**
      * The AssetManager used to load the resources
      */
-    private static AssetManager ASSET_MANAGER = null;
+    private static volatile AssetManager ASSET_MANAGER;
 
     /**
      * Initializes the loader
@@ -63,8 +62,7 @@ public class PDFBoxResourceLoader
     {
         if (ASSET_MANAGER == null)
         {
-            Log.e("PdfBox-Android",
-                "PDFBoxResourceLoader is not initialized, call PDFBoxResourceLoader.init() before use");
+            throw new IOException("Call PDFBoxResourceLoader.init(context) before loading " + path);
         }
         return ASSET_MANAGER.open(path);
     }

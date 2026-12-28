@@ -117,12 +117,14 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      *
      * @param objectList The list of objects to add.
      */
-    public void addAll( COSArray objectList )
+    public void addAll(COSArray objectList)
     {
-        if( objectList != null )
+        if (objectList == null)
         {
-            objects.addAll( objectList.objects );
+            return;
         }
+
+        objects.addAll(objectList.objects);
     }
 
     /**
@@ -472,10 +474,17 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
                     return i;
                 }
             }
-            else if (item.equals(object)
-                || item instanceof COSObject && ((COSObject) item).getObject().equals(object))
+            else if (item.equals(object))
             {
                 return i;
+            }
+            else if (item instanceof COSObject)
+            {
+                COSBase cosBase = ((COSObject) item).getObject();
+                if (cosBase != null && cosBase.equals(object))
+                {
+                    return i;
+                }
             }
         }
         return -1;
