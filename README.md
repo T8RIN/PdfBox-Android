@@ -4,22 +4,30 @@
 
 # PdfBox-Android
 
-Create, edit and render PDFs on Android with [Apache PDFBox](https://pdfbox.apache.org/).
+Android port of [Apache PDFBox](https://pdfbox.apache.org/), used in [Image Toolbox](https://github.com/T8RIN/ImageToolbox)
 
-<a href="https://jitpack.io/#T8RIN/PdfBox-Android"><img alt="JitPack" src="https://img.shields.io/jitpack/version/com.github.T8RIN/PdfBox-Android?style=for-the-badge&label=JitPack&color=a1168e&logo=github"/></a>
-<a href="https://pdfbox.apache.org/2.0/"><img alt="Apache PDFBox 2.0.37" src="https://img.shields.io/badge/PDFBox-2.0.37-ff566f?style=for-the-badge&logo=apache&logoColor=white"/></a>
+<a href="https://jitpack.io/#T8RIN/PdfBox-Android/2.0.37"><img alt="JitPack 2.0.37" src="https://img.shields.io/badge/JitPack-2.0.37-a1168e?style=for-the-badge&logo=github"/></a>
+<a href="https://pdfbox.apache.org/2.0/"><img alt="Apache PDFBox 2.0.x" src="https://img.shields.io/badge/PDFBox-2.0.x-ff566f?style=for-the-badge&logo=apache&logoColor=white"/></a>
 <img alt="Android API 14+" src="https://img.shields.io/badge/Api%2014+-50f270?logo=android&logoColor=black&style=for-the-badge"/>
 
-[Installation](#-installation) • [Usage](#-usage) • [JPEG 2000](#-jpeg-2000) • [Sample app](sample)
+[Sample app](sample/src/main) • [Migrating from 2.x](https://github.com/T8RIN/PdfBox-Android/blob/3.0.x/MIGRATION.md)
 
 </div>
 
-An independent continuation of [Tom Roush's Android port](https://github.com/TomRoush/PdfBox-Android),
-maintained for [Image Toolbox](https://github.com/T8RIN/ImageToolbox) and other Android apps.
+| Version | Android | Open a PDF | Branch |
+| :--- | :--- | :--- | :--- |
+| [3.0.8](https://github.com/T8RIN/PdfBox-Android/releases/tag/3.0.8) | 7.0+ | `Loader.loadPDF(file)` | [3.0.x](https://github.com/T8RIN/PdfBox-Android/tree/3.0.x) |
+| [2.0.37](https://github.com/T8RIN/PdfBox-Android/releases/tag/2.0.37) | 4.0+ | `PDDocument.load(file)` | [master](https://github.com/T8RIN/PdfBox-Android/tree/master) |
+
+This is the **2.x** branch. If you use [Tom Roush's library](https://github.com/TomRoush/PdfBox-Android),
+replace `com.tom-roush:pdfbox-android` with the dependency below. Keep your `com.tom_roush` imports.
+
+For new projects on Android 7.0+ see [3.0.x](https://github.com/T8RIN/PdfBox-Android/tree/3.0.x).
+It uses the new Apache API and saves compressed PDFs by default.
 
 ## 📦 Installation
 
-Add JitPack to your `settings.gradle.kts` repositories.
+`settings.gradle.kts`
 
 ```kotlin
 dependencyResolutionManagement {
@@ -31,17 +39,13 @@ dependencyResolutionManagement {
 }
 ```
 
-Then add PdfBox-Android to your module's `build.gradle.kts`.
+`build.gradle.kts`
 
 ```kotlin
 dependencies {
     implementation("com.github.T8RIN:PdfBox-Android:2.0.37")
 }
 ```
-
-> [!TIP]
-> Already using `com.tom-roush:pdfbox-android`? Replace that dependency and keep your
-> `com.tom_roush` imports. Both libraries contain the same classes, so only include one.
 
 The library supports Android 4.0+ (API 14). Some features require Android 4.4+ (API 19).
 
