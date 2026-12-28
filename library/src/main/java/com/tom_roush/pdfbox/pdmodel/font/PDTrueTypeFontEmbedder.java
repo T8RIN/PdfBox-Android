@@ -17,6 +17,14 @@
 
 package com.tom_roush.pdfbox.pdmodel.font;
 
+import com.tom_roush.fontbox.ttf.HorizontalMetricsTable;
+import com.tom_roush.fontbox.ttf.TrueTypeFont;
+import com.tom_roush.pdfbox.cos.COSArray;
+import com.tom_roush.pdfbox.cos.COSDictionary;
+import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.font.encoding.Encoding;
+import com.tom_roush.pdfbox.pdmodel.font.encoding.GlyphList;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -24,15 +32,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import com.tom_roush.fontbox.ttf.HorizontalMetricsTable;
-import com.tom_roush.fontbox.ttf.TrueTypeFont;
-import com.tom_roush.pdfbox.cos.COSDictionary;
-import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
-import com.tom_roush.pdfbox.pdmodel.font.encoding.Encoding;
-import com.tom_roush.pdfbox.pdmodel.font.encoding.GlyphList;
-
 
 /**
  * Embedded PDTrueTypeFont builder. Helper class to populate a PDTrueTypeFont from a TTF.
@@ -54,7 +53,7 @@ final class PDTrueTypeFontEmbedder extends TrueTypeEmbedder
      * @throws IOException if the TTF could not be read
      */
     PDTrueTypeFontEmbedder(PDDocument document, COSDictionary dict, TrueTypeFont ttf,
-        Encoding encoding) throws IOException
+                           Encoding encoding) throws IOException
     {
         super(document, dict, ttf, false);
         dict.setItem(COSName.SUBTYPE, COSName.TRUE_TYPE);
@@ -85,7 +84,7 @@ final class PDTrueTypeFontEmbedder extends TrueTypeEmbedder
         int firstChar = Collections.min(codes);
         int lastChar = Collections.max(codes);
 
-        List<Integer> widths = new ArrayList<Integer>(lastChar - firstChar + 1);
+        List<Integer> widths = new ArrayList<>(lastChar - firstChar + 1);
         for (int i = 0; i < lastChar - firstChar + 1; i++)
         {
             widths.add(0);
@@ -108,13 +107,13 @@ final class PDTrueTypeFontEmbedder extends TrueTypeEmbedder
                     gid = cmapLookup.getGlyphId(charCode);
                 }
                 widths.set(entry.getKey() - firstChar,
-                    Math.round(hmtx.getAdvanceWidth(gid) * scaling));
+                           Math.round(hmtx.getAdvanceWidth(gid) * scaling));
             }
         }
 
         font.setInt(COSName.FIRST_CHAR, firstChar);
         font.setInt(COSName.LAST_CHAR, lastChar);
-        font.setItem(COSName.WIDTHS, COSArrayList.converterToCOSArray(widths));
+        font.setItem(COSName.WIDTHS, COSArray.ofCOSIntegers(widths));
     }
 
     /**
@@ -127,7 +126,7 @@ final class PDTrueTypeFontEmbedder extends TrueTypeEmbedder
 
     @Override
     protected void buildSubset(InputStream ttfSubset, String tag,
-        Map<Integer, Integer> gidToCid) throws IOException
+                            Map<Integer, Integer> gidToCid) throws IOException
     {
         // use PDType0Font instead
         throw new UnsupportedOperationException();

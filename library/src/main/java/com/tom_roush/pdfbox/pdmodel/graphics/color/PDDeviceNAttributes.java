@@ -24,6 +24,8 @@ import com.tom_roush.pdfbox.pdmodel.common.COSDictionaryMap;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
 
 /**
@@ -35,6 +37,11 @@ import com.tom_roush.pdfbox.pdmodel.PDResources;
  */
 public final class PDDeviceNAttributes
 {
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDDeviceNAttributes.class);
+
     private final COSDictionary dictionary;
 
     /**
@@ -71,7 +78,7 @@ public final class PDDeviceNAttributes
      */
     public Map<String, PDSeparation> getColorants(PDResources resources) throws IOException
     {
-        Map<String,PDSeparation> actuals = new HashMap<String, PDSeparation>();
+        Map<String,PDSeparation> actuals = new HashMap<>();
         COSDictionary colorants = dictionary.getCOSDictionary(COSName.COLORANTS);
         if(colorants == null)
         {
@@ -83,14 +90,10 @@ public final class PDDeviceNAttributes
             for (COSName name : colorants.keySet())
             {
                 COSBase value = colorants.getDictionaryObject(name);
-                PDColorSpace colorSpace = PDColorSpace.create(value, resources);
-                if (colorSpace instanceof PDSeparation)
-                {
-                    actuals.put(name.getName(), (PDSeparation) colorSpace);
-                }
+                actuals.put(name.getName(), (PDSeparation) PDColorSpace.create(value, resources));
             }
         }
-        return new COSDictionaryMap<String, PDSeparation>(actuals, colorants);
+        return new COSDictionaryMap<>(actuals, colorants);
     }
 
     /**
@@ -171,6 +174,7 @@ public final class PDDeviceNAttributes
         }
         catch (IOException e)
         {
+            LOG.debug("Couldn't get the colorants information - returning 'ERROR' instead'", e);
             sb.append("ERROR");
         }
         sb.append('}');

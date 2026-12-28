@@ -16,7 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent;
 
-import java.util.Locale;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.documentinterchange.markedcontent.PDPropertyList;
@@ -47,7 +46,7 @@ public class PDOptionalContentGroup extends PDPropertyList
         if (!dict.getDictionaryObject(COSName.TYPE).equals(COSName.OCG))
         {
             throw new IllegalArgumentException(
-                "Provided dictionary is not of type '" + COSName.OCG + "'");
+                    "Provided dictionary is not of type '" + COSName.OCG + "'");
         }
     }
 
@@ -81,8 +80,7 @@ public class PDOptionalContentGroup extends PDPropertyList
             {
                 return null;
             }
-
-            return RenderState.valueOf(state.getName().toUpperCase(Locale.ROOT));
+            return RenderState.valueOf(state.getName().toUpperCase());
         }
 
         /**
@@ -109,7 +107,7 @@ public class PDOptionalContentGroup extends PDPropertyList
      * Sets the name of the optional content group.
      * @param name the name
      */
-    public void setName(String name)
+    public final void setName(String name)
     {
         dict.setString(COSName.NAME, name);
     }
@@ -122,24 +120,24 @@ public class PDOptionalContentGroup extends PDPropertyList
     public RenderState getRenderState(RenderDestination destination)
     {
         COSName state = null;
-        COSDictionary usage = (COSDictionary) dict.getDictionaryObject("Usage");
+        COSDictionary usage = dict.getCOSDictionary(COSName.USAGE);
         if (usage != null)
         {
-            if (RenderDestination.PRINT.equals(destination))
+            if (RenderDestination.PRINT == destination)
             {
-                COSDictionary print = (COSDictionary) usage.getDictionaryObject("Print");
-                state = print == null ? null : (COSName) print.getDictionaryObject("PrintState");
+                COSDictionary print = usage.getCOSDictionary(COSName.PRINT);
+                state = print == null ? null : print.getCOSName(COSName.PRINT_STATE);
             }
-            else if (RenderDestination.VIEW.equals(destination))
+            else if (RenderDestination.VIEW == destination)
             {
-                COSDictionary view = (COSDictionary) usage.getDictionaryObject("View");
-                state = view == null ? null : (COSName) view.getDictionaryObject("ViewState");
+                COSDictionary view = usage.getCOSDictionary(COSName.VIEW);
+                state = view == null ? null : view.getCOSName(COSName.VIEW_STATE);
             }
             // Fallback to export
             if (state == null)
             {
-                COSDictionary export = (COSDictionary) usage.getDictionaryObject("Export");
-                state = export == null ? null : (COSName) export.getDictionaryObject("ExportState");
+                COSDictionary export = usage.getCOSDictionary(COSName.EXPORT);
+                state = export == null ? null : export.getCOSName(COSName.EXPORT_STATE);
             }
         }
         return state == null ? null : RenderState.valueOf(state);

@@ -211,12 +211,11 @@ public class COSDictionaryMap<K,V> implements Map<K,V>
     public static COSDictionary convert(Map<String, ?> someMap)
     {
         COSDictionary dic = new COSDictionary();
-        for (Entry<String, ?> entry : someMap.entrySet())
+        someMap.forEach((name, objectable) ->
         {
-            String name = entry.getKey();
-            COSObjectable object = (COSObjectable) entry.getValue();
-            dic.setItem( COSName.getPDFName( name ), object.getCOSObject() );
-        }
+            COSObjectable object = (COSObjectable) objectable;
+            dic.setItem(COSName.getPDFName(name), object.getCOSObject());
+        });
         return dic;
     }
 
@@ -233,7 +232,7 @@ public class COSDictionaryMap<K,V> implements Map<K,V>
         COSDictionaryMap<String, Object> retval = null;
         if( map != null )
         {
-            Map<String, Object> actualMap = new HashMap<String, Object>();
+            Map<String, Object> actualMap = new HashMap<>();
             for( COSName key : map.keySet() )
             {
                 COSBase cosObj = map.getDictionaryObject( key );
@@ -264,7 +263,7 @@ public class COSDictionaryMap<K,V> implements Map<K,V>
                 }
                 actualMap.put( key.getName(), actualObject );
             }
-            retval = new COSDictionaryMap<String, Object>( actualMap, map );
+            retval = new COSDictionaryMap<>( actualMap, map );
         }
 
         return retval;

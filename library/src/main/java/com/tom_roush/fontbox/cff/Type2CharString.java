@@ -16,12 +16,13 @@
  */
 package com.tom_roush.fontbox.cff;
 
+import com.tom_roush.fontbox.cff.CharStringCommand.Type1KeyWord;
+import com.tom_roush.fontbox.cff.CharStringCommand.Type2KeyWord;
+import com.tom_roush.fontbox.type1.Type1CharStringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-
-import com.tom_roush.fontbox.type1.Type1CharStringReader;
 
 /**
  * Represents a Type 2 CharString by converting it into an equivalent Type 1 CharString.
@@ -34,7 +35,6 @@ public class Type2CharString extends Type1CharString
     private float defWidthX = 0;
     private float nominalWidthX = 0;
     private int pathCount = 0;
-    private final List<Object> type2sequence;
     private final int gid;
 
     /**
@@ -48,11 +48,10 @@ public class Type2CharString extends Type1CharString
      * @param nomWidthX nominal width
      */
     public Type2CharString(Type1CharStringReader font, String fontName, String glyphName, int gid, List<Object> sequence,
-        int defaultWidthX, int nomWidthX)
+                           int defaultWidthX, int nomWidthX)
     {
         super(font, fontName, glyphName);
         this.gid = gid;
-        type2sequence = sequence;
         defWidthX = defaultWidthX;
         nominalWidthX = nomWidthX;
         convertType1ToType2(sequence);
@@ -60,18 +59,12 @@ public class Type2CharString extends Type1CharString
 
     /**
      * Return the GID (glyph id) of this charstring.
+     *
+     * @return the GID of this charstring
      */
     public int getGID()
     {
         return gid;
-    }
-
-    /**
-     * Returns the Type 2 charstring sequence.
-     */
-    public List<Object> getType2Sequence()
-    {
-        return type2sequence;
     }
 
     /**
@@ -80,7 +73,6 @@ public class Type2CharString extends Type1CharString
      */
     private void convertType1ToType2(List<Object> sequence)
     {
-        type1Sequence = new ArrayList<Object>();
         pathCount = 0;
 
         // PDFBOX-5987: the sequence contains several "num denom DIV" sequences whose results are used
@@ -91,13 +83,10 @@ public class Type2CharString extends Type1CharString
         // The solution below just replaces all "num denom DIV" sequences with its result.
         // If more files with even more complex sequences appear we will have to get rid of the
         // converter and implement a complete renderer like with type1 charstrings.
-        List<Object> newSequence = new ArrayList<Object>(sequence.size());
+        List<Object> newSequence = new ArrayList<>(sequence.size());
         for (int i = 0; i < sequence.size(); ++i)
         {
-            Object obj = sequence.get(i);
-            if (obj instanceof CharStringCommand &&
-                "div".equals(CharStringCommand.TYPE2_VOCABULARY.get(((CharStringCommand) obj).getKey())) &&
-                 i >= 2)
+            if (CharStringCommand.COMMAND_DIV.equals(sequence.get(i)) && i >= 2)
             {
                 Object num = sequence.get(i - 2);
                 Object den = sequence.get(i - 1);
@@ -119,123 +108,112 @@ public class Type2CharString extends Type1CharString
             }
         }
 
-        CharStringHandler handler = new CharStringHandler() {
-            @Override
-            public List<Number> handleCommand(List<Number> numbers, CharStringCommand command)
+        List<Number> numbers = new ArrayList<>();
+        newSequence.forEach(obj -> {
+            if (obj instanceof CharStringCommand)
             {
-                return Type2CharString.this.handleCommand(numbers, command);
+                List<Number> results = convertType2Command(numbers, (CharStringCommand) obj);
+                numbers.clear();
+                numbers.addAll(results);
             }
-        };
-        handler.handleSequence(newSequence);
+            else
+            {
+                numbers.add((Number) obj);
+            }
+        });
     }
 
-    @SuppressWarnings(value = { "unchecked" })
-    private List<Number> handleCommand(List<Number> numbers, CharStringCommand command)
+    private List<Number> convertType2Command(List<Number> numbers, CharStringCommand command)
     {
-        commandCount++;
-        String name = CharStringCommand.TYPE2_VOCABULARY.get(command.getKey());
-
-        if ("hstem".equals(name))
+        Type2KeyWord type2KeyWord = command.getType2KeyWord();
+        if (type2KeyWord == null)
         {
-            numbers = clearStack(numbers, numbers.size() % 2 != 0);
-            expandStemHints(numbers, true);
+            addCommand(numbers, command);
+            return Collections.emptyList();
         }
-        else if ("vstem".equals(name))
+        switch (type2KeyWord)
         {
+        case HSTEM:
+        case HSTEMHM:
+        case VSTEM:
+        case VSTEMHM:
+        case HINTMASK:
+        case CNTRMASK:
             numbers = clearStack(numbers, numbers.size() % 2 != 0);
-            expandStemHints(numbers, false);
-        }
-        else if ("vmoveto".equals(name))
-        {
+            expandStemHints(numbers,
+                    type2KeyWord == Type2KeyWord.HSTEM || type2KeyWord == Type2KeyWord.HSTEMHM);
+            break;
+        case HMOVETO:
+        case VMOVETO:
             numbers = clearStack(numbers, numbers.size() > 1);
             markPath();
             addCommand(numbers, command);
-        }
-        else if ("rlineto".equals(name))
-        {
+            break;
+        case RLINETO:
             addCommandList(split(numbers, 2), command);
-        }
-        else if ("hlineto".equals(name))
-        {
-            drawAlternatingLine(numbers, true);
-        }
-        else if ("vlineto".equals(name))
-        {
-            drawAlternatingLine(numbers, false);
-        }
-        else if ("rrcurveto".equals(name))
-        {
+            break;
+        case HLINETO:
+        case VLINETO:
+            addAlternatingLine(numbers, type2KeyWord == Type2KeyWord.HLINETO);
+            break;
+        case RRCURVETO:
             addCommandList(split(numbers, 6), command);
-        }
-        else if ("endchar".equals(name))
-        {
+            break;
+        case ENDCHAR:
             numbers = clearStack(numbers, numbers.size() == 5 || numbers.size() == 1);
             closeCharString2Path();
             if (numbers.size() == 4)
             {
                 // deprecated "seac" operator
                 numbers.add(0, 0);
-                addCommand(numbers, new CharStringCommand(12, 6));
+                addCommand(numbers, CharStringCommand.getInstance(12, 6));
             }
             else
             {
                 addCommand(numbers, command);
             }
-        }
-        else if ("rmoveto".equals(name))
-        {
+            break;
+        case RMOVETO:
             numbers = clearStack(numbers, numbers.size() > 2);
             markPath();
             addCommand(numbers, command);
-        }
-        else if ("hmoveto".equals(name))
-        {
-            numbers = clearStack(numbers, numbers.size() > 1);
-            markPath();
-            addCommand(numbers, command);
-        }
-        else if ("vhcurveto".equals(name))
-        {
-            drawAlternatingCurve(numbers, false);
-        }
-        else if ("hvcurveto".equals(name))
-        {
-            drawAlternatingCurve(numbers, true);
-        }
-        else if ("hflex".equals(name))
-        {
+            break;
+        case HVCURVETO:
+        case VHCURVETO:
+            addAlternatingCurve(numbers, type2KeyWord == Type2KeyWord.HVCURVETO);
+            break;
+        case HFLEX:
             if (numbers.size() >= 7)
             {
-                List<Number> first = Arrays.asList(numbers.get(0), 0,
-                    numbers.get(1), numbers.get(2), numbers.get(3), 0);
-                List<Number> second = Arrays.asList(numbers.get(4), 0,
-                    numbers.get(5), -(numbers.get(2).floatValue()),
-                    numbers.get(6), 0);
-                addCommandList(Arrays.asList(first, second), new CharStringCommand(8));
+                List<Number> first = Arrays.asList(numbers.get(0), 0, numbers.get(1), numbers.get(2),
+                        numbers.get(3), 0);
+                List<Number> second = Arrays.asList(numbers.get(4), 0, numbers.get(5),
+                        -(numbers.get(2).floatValue()), numbers.get(6), 0);
+                addCommandList(Arrays.asList(first, second), CharStringCommand.COMMAND_RRCURVETO);
             }
-        }
-        else if ("flex".equals(name))
+            break;
+        case FLEX:
         {
             List<Number> first = numbers.subList(0, 6);
             List<Number> second = numbers.subList(6, 12);
-            addCommandList(Arrays.asList(first, second), new CharStringCommand(8));
+            addCommandList(Arrays.asList(first, second), CharStringCommand.COMMAND_RRCURVETO);
+            break;
         }
-        else if ("hflex1".equals(name))
-        {
+        case HFLEX1:
             if (numbers.size() >= 9)
             {
-                List<Number> first = Arrays.asList(numbers.get(0), numbers.get(1),
-                    numbers.get(2), numbers.get(3), numbers.get(4), 0);
-                List<Number> second = Arrays.asList(numbers.get(5), 0,
-                    numbers.get(6), numbers.get(7), numbers.get(8), 0);
-                addCommandList(Arrays.asList(first, second), new CharStringCommand(8));
+                List<Number> first = Arrays.asList(numbers.get(0), numbers.get(1), numbers.get(2),
+                        numbers.get(3), numbers.get(4), 0);
+                List<Number> second = Arrays.asList(numbers.get(5), 0, numbers.get(6), numbers.get(7),
+                        numbers.get(8), 0);
+                addCommandList(Arrays.asList(first, second), CharStringCommand.COMMAND_RRCURVETO);
             }
-        }
-        else if ("flex1".equals(name))
+            break;
+        case FLEX1:
         {
             int dx = 0;
             int dy = 0;
-            for(int i = 0; i < 5; i++)
+            for (int i = 0; i < 5; i++)
             {
                 dx += numbers.get(i * 2).intValue();
                 dy += numbers.get(i * 2 + 1).intValue();
@@ -249,75 +227,52 @@ public class Type2CharString extends Type1CharString
                     numbers.get(9),
                     (dxIsBigger ? numbers.get(10) : -dx),
                     (dxIsBigger ? -dy : numbers.get(10)));
-            addCommandList(Arrays.asList(first, second), new CharStringCommand(8));
+            addCommandList(Arrays.asList(first, second),
+                    CharStringCommand.COMMAND_RRCURVETO);
+            break;
         }
-        else if ("hstemhm".equals(name))
-        {
-            numbers = clearStack(numbers, numbers.size() % 2 != 0);
-            expandStemHints(numbers, true);
-        }
-        else if ("hintmask".equals(name) || "cntrmask".equals(name))
-        {
-            numbers = clearStack(numbers, numbers.size() % 2 != 0);
-            if (!numbers.isEmpty())
-            {
-                expandStemHints(numbers, false);
-            }
-        }
-        else if ("vstemhm".equals(name))
-        {
-            numbers = clearStack(numbers, numbers.size() % 2 != 0);
-            expandStemHints(numbers, false);
-        }
-        else if ("rcurveline".equals(name))
-        {
+        case RCURVELINE:
             if (numbers.size() >= 2)
             {
                 addCommandList(split(numbers.subList(0, numbers.size() - 2), 6),
-                    new CharStringCommand(8));
+                        CharStringCommand.COMMAND_RRCURVETO);
                 addCommand(numbers.subList(numbers.size() - 2, numbers.size()),
-                    new CharStringCommand(5));
+                        CharStringCommand.COMMAND_RLINETO);
             }
-        }
-        else if ("rlinecurve".equals(name))
-        {
+            break;
+        case RLINECURVE:
             if (numbers.size() >= 6)
             {
                 addCommandList(split(numbers.subList(0, numbers.size() - 6), 2),
-                    new CharStringCommand(5));
+                        CharStringCommand.COMMAND_RLINETO);
                 addCommand(numbers.subList(numbers.size() - 6, numbers.size()),
-                    new CharStringCommand(8));
+                        CharStringCommand.COMMAND_RRCURVETO);
             }
-        }
-        else if ("vvcurveto".equals(name))
-        {
-            drawCurve(numbers, false);
-        }
-        else if ("hhcurveto".equals(name))
-        {
-            drawCurve(numbers, true);
-        }
-        else
-        {
+            break;
+        case HHCURVETO:
+        case VVCURVETO:
+            addCurve(numbers, type2KeyWord == Type2KeyWord.HHCURVETO);
+            break;
+        default:
             addCommand(numbers, command);
+            break;
         }
-        return null;
+        return Collections.emptyList();
     }
 
     private List<Number> clearStack(List<Number> numbers, boolean flag)
     {
-        if (type1Sequence.isEmpty())
+        if (isSequenceEmpty())
         {
             if (flag)
             {
-                addCommand(Arrays.asList((Number) 0f, numbers.get(0).floatValue() + nominalWidthX),
-                    new CharStringCommand(13));
+                addCommand(Arrays.asList(0, numbers.get(0).floatValue() + nominalWidthX),
+                        CharStringCommand.COMMAND_HSBW);
                 numbers = numbers.subList(1, numbers.size());
             }
             else
             {
-                addCommand(Arrays.asList((Number) 0f, defWidthX),
-                    new CharStringCommand(13));
+                addCommand(Arrays.asList(0, defWidthX), CharStringCommand.COMMAND_HSBW);
             }
         }
         return numbers;
@@ -343,29 +298,26 @@ public class Type2CharString extends Type1CharString
 
     private void closeCharString2Path()
     {
-        CharStringCommand command = pathCount > 0 ? (CharStringCommand) type1Sequence
-            .get(type1Sequence.size() - 1)
-            : null;
-
-        CharStringCommand closepathCommand = new CharStringCommand(9);
-        if (command != null && !closepathCommand.equals(command))
+        CharStringCommand command = pathCount > 0 ? (CharStringCommand) getLastSequenceEntry()
+                : null;
+        if (command != null && command.getType1KeyWord() != Type1KeyWord.CLOSEPATH)
         {
-            addCommand(Collections.<Number> emptyList(), closepathCommand);
+            addCommand(Collections.emptyList(), CharStringCommand.COMMAND_CLOSEPATH);
         }
     }
 
-    private void drawAlternatingLine(List<Number> numbers, boolean horizontal)
+    private void addAlternatingLine(List<Number> numbers, boolean horizontal)
     {
         while (!numbers.isEmpty())
         {
-            addCommand(numbers.subList(0, 1), new CharStringCommand(
-                horizontal ? 6 : 7));
+            addCommand(numbers.subList(0, 1), horizontal ? CharStringCommand.COMMAND_HLINETO
+                    : CharStringCommand.COMMAND_VLINETO);
             numbers = numbers.subList(1, numbers.size());
             horizontal = !horizontal;
         }
     }
 
-    private void drawAlternatingCurve(List<Number> numbers, boolean horizontal)
+    private void addAlternatingCurve(List<Number> numbers, boolean horizontal)
     {
         while (numbers.size() >= 4)
         {
@@ -374,22 +326,22 @@ public class Type2CharString extends Type1CharString
             {
                 addCommand(Arrays.asList(numbers.get(0), 0,
                         numbers.get(1), numbers.get(2), last ? numbers.get(4)
-                            : 0, numbers.get(3)),
-                    new CharStringCommand(8));
+                                : 0, numbers.get(3)),
+                        CharStringCommand.COMMAND_RRCURVETO);
             }
             else
             {
                 addCommand(Arrays.asList(0, numbers.get(0),
                         numbers.get(1), numbers.get(2), numbers.get(3),
                         last ? numbers.get(4) : 0),
-                    new CharStringCommand(8));
+                        CharStringCommand.COMMAND_RRCURVETO);
             }
             numbers = numbers.subList(last ? 5 : 4, numbers.size());
             horizontal = !horizontal;
         }
     }
 
-    private void drawCurve(List<Number> numbers, boolean horizontal)
+    private void addCurve(List<Number> numbers, boolean horizontal)
     {
         while (numbers.size() >= 4)
         {
@@ -398,17 +350,17 @@ public class Type2CharString extends Type1CharString
             if (horizontal)
             {
                 addCommand(Arrays.asList(numbers.get(first ? 1 : 0),
-                    first ? numbers.get(0) : 0, numbers
-                        .get(first ? 2 : 1),
-                    numbers.get(first ? 3 : 2), numbers.get(first ? 4 : 3),
-                    0), new CharStringCommand(8));
+                        first ? numbers.get(0) : 0, numbers
+                                .get(first ? 2 : 1),
+                        numbers.get(first ? 3 : 2), numbers.get(first ? 4 : 3),
+                        0), CharStringCommand.COMMAND_RRCURVETO);
             }
             else
             {
                 addCommand(Arrays.asList(first ? numbers.get(0) : 0, numbers.get(first ? 1 : 0), numbers
-                            .get(first ? 2 : 1), numbers.get(first ? 3 : 2),
+                        .get(first ? 2 : 1), numbers.get(first ? 3 : 2),
                         0, numbers.get(first ? 4 : 3)),
-                    new CharStringCommand(8));
+                        CharStringCommand.COMMAND_RRCURVETO);
             }
             numbers = numbers.subList(first ? 5 : 4, numbers.size());
         }
@@ -416,22 +368,13 @@ public class Type2CharString extends Type1CharString
 
     private void addCommandList(List<List<Number>> numbers, CharStringCommand command)
     {
-        for (List<Number> ns : numbers)
-        {
-            addCommand(ns, command);
-        }
-    }
-
-    private void addCommand(List<Number> numbers, CharStringCommand command)
-    {
-        type1Sequence.addAll(numbers);
-        type1Sequence.add(command);
+        numbers.forEach(ns -> addCommand(ns, command));
     }
 
     private static <E> List<List<E>> split(List<E> list, int size)
     {
         int listSize = list.size() / size;
-        List<List<E>> result = new ArrayList<List<E>>(listSize);
+        List<List<E>> result = new ArrayList<>(listSize);
         for (int i = 0; i < listSize; i++)
         {
             result.add(list.subList(i * size, (i + 1) * size));

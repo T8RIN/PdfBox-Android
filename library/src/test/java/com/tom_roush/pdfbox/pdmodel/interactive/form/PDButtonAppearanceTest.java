@@ -16,9 +16,11 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
+import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdfparser.PDFStreamParser;
@@ -27,7 +29,6 @@ import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceDictionary;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceEntry;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream;
-import com.tom_roush.pdfbox.util.Charsets;
 
 import org.junit.Test;
 
@@ -41,7 +42,7 @@ public class PDButtonAppearanceTest
     public void preservesOriginalAppearanceNameAfterSave() throws IOException
     {
         // PDFBOX-4076, PDFBOX-6178: same text, different PDF names.
-        PDFStreamParser parser = new PDFStreamParser("/Caf#E9 /Caf#C3#A9".getBytes(Charsets.US_ASCII));
+        PDFStreamParser parser = new PDFStreamParser("/Caf#E9 /Caf#C3#A9".getBytes(StandardCharsets.US_ASCII));
         COSName latin1 = (COSName) parser.parseNextToken();
         COSName utf8 = (COSName) parser.parseNextToken();
         assertEquals(utf8.getName(), latin1.getName());
@@ -54,7 +55,7 @@ public class PDButtonAppearanceTest
             field.setValue("Café");
             document.save(output);
         }
-        try (PDDocument document = PDDocument.load(output.toByteArray()))
+        try (PDDocument document = Loader.loadPDF(output.toByteArray()))
         {
             PDAcroForm form = document.getDocumentCatalog().getAcroForm(null);
             PDCheckBox field = (PDCheckBox) form.getField("choice");

@@ -16,12 +16,11 @@
  */
 package com.tom_roush.pdfbox.pdmodel.font.encoding;
 
+import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-
-import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 
 /**
  * A PostScript encoding vector, maps character codes to glyph names.
@@ -66,12 +65,12 @@ public abstract class Encoding implements COSObjectable
     /**
      * code-to-name map. Derived classes should not modify the map after class construction.
      */
-    protected final Map<Integer, String> codeToName = new HashMap<Integer, String>(250);
+    protected final Map<Integer, String> codeToName = new HashMap<>(250);
 
     /**
      * name-to-code map. Derived classes should not modify the map after class construction.
      */
-    protected final Map<String, Integer> inverted = new HashMap<String, Integer>(250);
+    protected final Map<String, Integer> inverted = new HashMap<>(250);
 
     /**
      * Returns an unmodifiable view of the code -&gt; name mapping.
@@ -106,15 +105,12 @@ public abstract class Encoding implements COSObjectable
     protected void add(int code, String name)
     {
         codeToName.put(code, name);
-        if (!inverted.containsKey(name))
-        {
-            inverted.put(name, code);
-        }
+        inverted.putIfAbsent(name, code);
     }
 
     /**
      * This will add a character encoding. An already existing mapping is overwritten when creating
-     * the reverse mapping.
+     * the reverse mapping. Should only be used during construction of the class.
      *
      * @see Encoding#add(int, String)
      *
@@ -141,6 +137,7 @@ public abstract class Encoding implements COSObjectable
      * Determines if the encoding has a mapping for the given name value.
      *
      * @param name PostScript glyph name
+     * @return true if the encoding has a mapping for the given name value
      */
     public boolean contains(String name)
     {
@@ -151,6 +148,8 @@ public abstract class Encoding implements COSObjectable
      * Determines if the encoding has a mapping for the given code value.
      *
      * @param code character code
+     * @return if the encoding has a mapping for the given code value
+     *
      */
     public boolean contains(int code)
     {
@@ -165,16 +164,13 @@ public abstract class Encoding implements COSObjectable
      */
     public String getName(int code)
     {
-        String name = codeToName.get(code);
-        if (name != null)
-        {
-            return name;
-        }
-        return ".notdef";
+        return codeToName.getOrDefault(code, ".notdef");
     }
 
     /**
      * Returns the name of this encoding.
+     *
+     * @return the name of the encoding
      */
     public abstract String getEncodingName();
 }

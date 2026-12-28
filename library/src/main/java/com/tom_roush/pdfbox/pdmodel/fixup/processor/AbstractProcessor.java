@@ -20,10 +20,10 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument;
 
 public abstract class AbstractProcessor implements PDDocumentProcessor
 {
-   protected PDDocument document;
+    protected final PDDocument document;
 
-   protected AbstractProcessor(PDDocument document)
-   {
-      this.document = document;
-   }
+    protected AbstractProcessor(PDDocument document)
+    {
+        this.document = document;
+    }
 }

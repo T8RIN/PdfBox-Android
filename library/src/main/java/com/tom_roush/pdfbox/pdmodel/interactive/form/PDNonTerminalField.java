@@ -16,18 +16,15 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.fdf.FDFField;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
 
@@ -35,7 +32,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
  * A non terminal field in an interactive form.
  *
  * A non terminal field is a node in the fields tree node whose descendants
- * are fields. 
+ * are fields.
  *
  * The attributes such as FT (field type) or V (field value) do not logically
  * belong to the non terminal field but are inheritable attributes
@@ -43,6 +40,8 @@ import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
  */
 public class PDNonTerminalField extends PDField
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDNonTerminalField.class);
+
     /**
      * Constructor.
      *
@@ -105,7 +104,7 @@ public class PDNonTerminalField extends PDField
         fdfField.setValue(getValue());
 
         List<PDField> children = getChildren();
-        List<FDFField> fdfChildren = new ArrayList<FDFField>(children.size());
+        List<FDFField> fdfChildren = new ArrayList<>(children.size());
         for (PDField child : children)
         {
             fdfChildren.add(child.exportFDF());
@@ -124,7 +123,9 @@ public class PDNonTerminalField extends PDField
      */
     public List<PDField> getChildren()
     {
-        List<PDField> children = new ArrayList<PDField>();
+        //TODO: why not return a COSArrayList like in PDPage.getAnnotations() ?
+
+        List<PDField> children = new ArrayList<>();
         COSArray kids = getCOSObject().getCOSArray(COSName.KIDS);
         if (kids == null)
         {
@@ -137,7 +138,7 @@ public class PDNonTerminalField extends PDField
             {
                 if (kid.getCOSObject() == this.getCOSObject())
                 {
-                    Log.w("PdfBox-Android", "Child field is same object as parent");
+                    LOG.warn("Child field is same object as parent");
                     continue;
                 }
                 PDField field = PDField.fromDictionary(getAcroForm(), (COSDictionary) kid, this);
@@ -157,7 +158,7 @@ public class PDNonTerminalField extends PDField
      */
     public void setChildren(List<PDField> children)
     {
-        COSArray kidsArray = COSArrayList.converterToCOSArray(children);
+        COSArray kidsArray = new COSArray(children);
         getCOSObject().setItem(COSName.KIDS, kidsArray);
     }
 
@@ -174,10 +175,13 @@ public class PDNonTerminalField extends PDField
     }
 
     /**
-     * Get the field value.
+     * Returns the COSBase value of the "V" entry.
      *
-     * <p><b>Note:</b> while non-terminal fields <b>do</b> inherit field values, this method returns
-     * the local value, without inheritance.
+     * <p>
+     * <b>Note:</b> while non-terminal fields <b>do</b> inherit field values, this method returns the local value,
+     * without inheritance.
+     *
+     * @return the COSBase value of the "V" entry
      */
     public COSBase getValue()
     {
@@ -198,22 +202,22 @@ public class PDNonTerminalField extends PDField
     }
 
     /**
-     * Sets the value of this field. This may be of any kind which is valid for this field's
-     * children.
+     * Sets the value of this field. This may be of any kind which is valid for this field's children.
      *
-     * <p><b>Note:</b> while non-terminal fields <b>do</b> inherit field values, this method returns
-     * the local value, without inheritance.
-     * @param object
-     * @throws java.io.IOException
+     * <p>
+     * <b>Note:</b> while non-terminal fields <b>do</b> inherit field values, this method returns the local value,
+     * without inheritance.
+     *
+     * @param object the new value
      */
-    public void setValue(COSBase object) throws IOException
+    public void setValue(COSBase object)
     {
         getCOSObject().setItem(COSName.V, object);
         // todo: propagate change event to children?
         // todo: construct appearances of children?
     }
 
-    /**
+   /**
      * Sets the plain text value of this field.
      *
      * @param value Plain text
@@ -228,11 +232,13 @@ public class PDNonTerminalField extends PDField
     }
 
     /**
-     * Returns the default value of this field. This may be of any kind which is valid for this field's
-     * children.
+     * Returns the default value of this field. This may be of any kind which is valid for this field's children.
      *
-     * <p><b>Note:</b> while non-terminal fields <b>do</b> inherit field values, this method returns
-     * the local value, without inheritance.
+     * <p>
+     * <b>Note:</b> while non-terminal fields <b>do</b> inherit field values, this method returns the local value,
+     * without inheritance.
+     *
+     * @return the new default value
      */
     public COSBase getDefaultValue()
     {
@@ -240,12 +246,13 @@ public class PDNonTerminalField extends PDField
     }
 
     /**
-     * Sets the default of this field. This may be of any kind which is valid for this field's
-     * children.
+     * Sets the default of this field. This may be of any kind which is valid for this field's children.
      *
-     * <p><b>Note:</b> while non-terminal fields <b>do</b> inherit field values, this method returns
-     * the local value, without inheritance.
-     * @param value
+     * <p>
+     * <b>Note:</b> while non-terminal fields <b>do</b> inherit field values, this method returns the local value,
+     * without inheritance.
+     *
+     * @param value the default value
      */
     public void setDefaultValue(COSBase value)
     {

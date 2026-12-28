@@ -16,11 +16,11 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.markedcontent;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.List;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
@@ -40,6 +40,13 @@ import com.tom_roush.pdfbox.text.PDFMarkedContentExtractor;
  */
 public class DrawObject extends OperatorProcessor
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(DrawObject.class);
+
+    public DrawObject(PDFStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> arguments) throws IOException
     {
@@ -53,6 +60,7 @@ public class DrawObject extends OperatorProcessor
             return;
         }
         COSName name = (COSName) base0;
+        PDFStreamEngine context = getContext();
         PDXObject xobject = context.getResources().getXObject(name);
         ((PDFMarkedContentExtractor) context).xobject(xobject);
 
@@ -63,7 +71,7 @@ public class DrawObject extends OperatorProcessor
                 context.increaseLevel();
                 if (context.getLevel() > 50)
                 {
-                    Log.e("PdfBox-Android", "recursion is too deep, skipping form XObject");
+                    LOG.error("recursion is too deep, skipping form XObject");
                     return;
                 }
                 if (xobject instanceof PDTransparencyGroup)

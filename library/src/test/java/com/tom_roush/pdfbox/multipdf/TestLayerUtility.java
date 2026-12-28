@@ -21,6 +21,8 @@ import java.io.IOException;
 
 import com.tom_roush.harmony.awt.AWTColor;
 import com.tom_roush.harmony.awt.geom.AffineTransform;
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts.FontName;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentCatalog;
@@ -65,8 +67,8 @@ public class TestLayerUtility extends TestCase
         File overlay1 = createOverlay1();
         File targetFile = new File(testResultsDir, "text-with-form-overlay.pdf");
 
-        PDDocument targetDoc = PDDocument.load(mainPDF);
-        PDDocument overlay1Doc = PDDocument.load(overlay1);
+        PDDocument targetDoc = Loader.loadPDF(mainPDF);
+        PDDocument overlay1Doc = Loader.loadPDF(overlay1);
         try
         {
             LayerUtility layerUtil = new LayerUtility(targetDoc);
@@ -84,13 +86,13 @@ public class TestLayerUtility extends TestCase
             overlay1Doc.close();
         }
 
-        PDDocument doc = PDDocument.load(targetFile);
+        PDDocument doc = Loader.loadPDF(targetFile);
         try
         {
             PDDocumentCatalog catalog = doc.getDocumentCatalog();
 
             //OCGs require PDF 1.5 or later
-            assertEquals(1.5f, doc.getVersion());
+            assertEquals(1.6f, doc.getVersion());
 
             PDPage page = doc.getPage(0);
             PDOptionalContentGroup ocg = (PDOptionalContentGroup)page.getResources()
@@ -138,13 +140,13 @@ public class TestLayerUtility extends TestCase
 
             //Setup page content stream and paint background/title
             PDPageContentStream contentStream = new PDPageContentStream(doc, page, AppendMode.OVERWRITE, false);
-            PDFont font = PDType1Font.HELVETICA_BOLD;
+            PDFont font = new PDType1Font(FontName.HELVETICA_BOLD);
             contentStream.beginText();
             contentStream.newLineAtOffset(50, 720);
             contentStream.setFont(font, 14);
             contentStream.showText("Simple test document with text.");
             contentStream.endText();
-            font = PDType1Font.HELVETICA;
+            font = new PDType1Font(FontName.HELVETICA);
             contentStream.beginText();
             int fontSize = 12;
             contentStream.setFont(font, fontSize);
@@ -184,7 +186,7 @@ public class TestLayerUtility extends TestCase
 
             //Setup page content stream and paint background/title
             PDPageContentStream contentStream = new PDPageContentStream(doc, page, AppendMode.OVERWRITE, false);
-            PDFont font = PDType1Font.HELVETICA_BOLD;
+            PDFont font = new PDType1Font(FontName.HELVETICA_BOLD);
             contentStream.setNonStrokingColor(AWTColor.LIGHT_GRAY);
             contentStream.beginText();
             float fontSize = 96;

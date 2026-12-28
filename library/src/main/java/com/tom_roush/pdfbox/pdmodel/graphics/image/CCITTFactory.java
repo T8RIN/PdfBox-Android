@@ -29,9 +29,9 @@ import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.filter.Filter;
 import com.tom_roush.pdfbox.filter.FilterFactory;
-import com.tom_roush.pdfbox.io.RandomAccess;
-import com.tom_roush.pdfbox.io.RandomAccessBuffer;
-import com.tom_roush.pdfbox.io.RandomAccessFile;
+import com.tom_roush.pdfbox.io.RandomAccessRead;
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.io.RandomAccessReadBufferedFile;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
@@ -132,7 +132,7 @@ public final class CCITTFactory
     public static PDImageXObject createFromByteArray(PDDocument document, byte[] byteArray, int number)
         throws IOException
     {
-        RandomAccess raf = new RandomAccessBuffer(byteArray);
+        RandomAccessRead raf = new RandomAccessReadBuffer(byteArray);
         try
         {
             return createFromRandomAccessImpl(document, raf, number);
@@ -161,43 +161,6 @@ public final class CCITTFactory
         dict.setInt(COSName.K, -1);
         image.getCOSObject().setItem(COSName.DECODE_PARMS, dict);
         return image;
-    }
-
-    /**
-     * Creates a new CCITT Fax compressed image XObject from the first image of a TIFF file.
-     *
-     * @param document the document to create the image as part of.
-     * @param reader the random access TIFF file which contains a suitable CCITT
-     * compressed image
-     * @return a new image XObject
-     * @throws IOException if there is an error reading the TIFF data.
-     *
-     * @deprecated Use {@link #createFromFile(PDDocument, File)} instead.
-     */
-    @Deprecated
-    public static PDImageXObject createFromRandomAccess(PDDocument document, RandomAccess reader)
-        throws IOException
-    {
-        return createFromRandomAccessImpl(document, reader, 0);
-    }
-
-    /**
-     * Creates a new CCITT Fax compressed image XObject from a specific image of a TIFF file.
-     *
-     * @param document the document to create the image as part of.
-     * @param reader the random access TIFF file which contains a suitable CCITT
-     * compressed image
-     * @param number TIFF image number, starting from 0
-     * @return a new image XObject, or null if no such page
-     * @throws IOException if there is an error reading the TIFF data.
-     *
-     * @deprecated Use {@link #createFromFile(PDDocument, File, int)} instead.
-     */
-    @Deprecated
-    public static PDImageXObject createFromRandomAccess(PDDocument document, RandomAccess reader,
-        int number) throws IOException
-    {
-        return createFromRandomAccessImpl(document, reader, number);
     }
 
     /**
@@ -236,7 +199,7 @@ public final class CCITTFactory
     public static PDImageXObject createFromFile(PDDocument document, File file, int number)
         throws IOException
     {
-        RandomAccessFile raf = new RandomAccessFile(file, "r");
+        RandomAccessReadBufferedFile raf = new RandomAccessReadBufferedFile(file);
         try
         {
             return createFromRandomAccessImpl(document, raf, number);
@@ -258,7 +221,7 @@ public final class CCITTFactory
      * @throws IOException if there is an error reading the TIFF data.
      */
     private static PDImageXObject createFromRandomAccessImpl(PDDocument document,
-        RandomAccess reader,
+        RandomAccessRead reader,
         int number) throws IOException
     {
         COSDictionary decodeParms = new COSDictionary();
@@ -283,7 +246,7 @@ public final class CCITTFactory
     }
 
     // extracts the CCITT stream from the TIFF file
-    private static void extractFromTiff(RandomAccess reader, OutputStream os,
+    private static void extractFromTiff(RandomAccessRead reader, OutputStream os,
         COSDictionary params, int number) throws IOException
     {
         try
@@ -517,7 +480,7 @@ public final class CCITTFactory
         }
     }
 
-    private static int readshort(char endianess, RandomAccess raf) throws IOException
+    private static int readshort(char endianess, RandomAccessRead raf) throws IOException
     {
         if (endianess == 'I')
         {
@@ -526,7 +489,7 @@ public final class CCITTFactory
         return (raf.read() << 8) | raf.read();
     }
 
-    private static int readlong(char endianess, RandomAccess raf) throws IOException
+    private static int readlong(char endianess, RandomAccessRead raf) throws IOException
     {
         if (endianess == 'I')
         {

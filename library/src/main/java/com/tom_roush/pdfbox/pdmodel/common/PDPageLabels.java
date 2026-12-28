@@ -17,15 +17,14 @@
 package com.tom_roush.pdfbox.pdmodel.common;
 
 import java.io.IOException;
-import java.util.Locale;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
-import java.util.NavigableSet;
 import java.util.NoSuchElementException;
 import java.util.TreeMap;
+import java.util.Map.Entry;
+import java.util.NavigableSet;
 import java.util.TreeSet;
 
 import com.tom_roush.pdfbox.cos.COSArray;
@@ -43,9 +42,9 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument;
 public class PDPageLabels implements COSObjectable
 {
 
-    private Map<Integer, PDPageLabelRange> labels;
+    private final Map<Integer, PDPageLabelRange> labels;
 
-    private PDDocument doc;
+    private final PDDocument doc;
 
     /**
      * Creates an empty page label dictionary for the given document.
@@ -62,7 +61,7 @@ public class PDPageLabels implements COSObjectable
      */
     public PDPageLabels(PDDocument document)
     {
-        labels = new TreeMap<Integer, PDPageLabelRange>();
+        labels = new TreeMap<>();
         this.doc = document;
         PDPageLabelRange defaultRange = new PDPageLabelRange();
         defaultRange.setStyle(PDPageLabelRange.STYLE_DECIMAL);
@@ -113,13 +112,13 @@ public class PDPageLabels implements COSObjectable
             Map<Integer,COSObjectable> numbers = node.getNumbers();
             if (numbers != null)
             {
-                for (Entry<Integer, COSObjectable> i : numbers.entrySet())
+                numbers.forEach((key, pageLabelRange) ->
                 {
-                    if (i.getKey() >= 0)
+                    if (key >= 0)
                     {
-                        labels.put(i.getKey(), (PDPageLabelRange) i.getValue());
+                        labels.put(key, (PDPageLabelRange) pageLabelRange);
                     }
-                }
+                });
             }
         }
     }
@@ -181,13 +180,13 @@ public class PDPageLabels implements COSObjectable
     @Override
     public COSBase getCOSObject()
     {
-        COSDictionary dict = new COSDictionary();
         COSArray arr = new COSArray();
-        for (Entry<Integer, PDPageLabelRange> i : labels.entrySet())
+        labels.forEach((key, value) ->
         {
-            arr.add(COSInteger.get(i.getKey()));
-            arr.add(i.getValue());
-        }
+            arr.add(COSInteger.get(key));
+            arr.add(value);
+        });
+        COSDictionary dict = new COSDictionary();
         dict.setItem(COSName.NUMS, arr);
         return dict;
     }
@@ -209,15 +208,8 @@ public class PDPageLabels implements COSObjectable
     public Map<String, Integer> getPageIndicesByLabels()
     {
         int numberOfPages = doc.getNumberOfPages();
-        final Map<String, Integer> labelMap = new HashMap<String, Integer>();
-        computeLabels(new LabelHandler()
-        {
-            @Override
-            public void newLabel(int pageIndex, String label)
-            {
-                labelMap.put(label, pageIndex);
-            }
-        }, numberOfPages);
+        final Map<String, Integer> labelMap = new HashMap<>();
+        computeLabels((pageIndex, label) -> labelMap.put(label, pageIndex), numberOfPages);
         return labelMap;
     }
 
@@ -232,15 +224,11 @@ public class PDPageLabels implements COSObjectable
     {
         final int numberOfPages = doc.getNumberOfPages();
         final String[] map = new String[numberOfPages];
-        computeLabels(new LabelHandler()
+        computeLabels((pageIndex, label) ->
         {
-            @Override
-            public void newLabel(int pageIndex, String label)
+            if (pageIndex < numberOfPages)
             {
-                if (pageIndex < numberOfPages)
-                {
-                    map[pageIndex] = label;
-                }
+                map[pageIndex] = label;
             }
         }, numberOfPages);
         return map;
@@ -253,7 +241,7 @@ public class PDPageLabels implements COSObjectable
      */
     public NavigableSet<Integer> getPageIndices()
     {
-        return new TreeSet<Integer>(labels.keySet());
+        return new TreeSet<>(labels.keySet());
     }
 
     /**
@@ -281,7 +269,7 @@ public class PDPageLabels implements COSObjectable
             Entry<Integer, PDPageLabelRange> entry = iterator.next();
             int numPages = entry.getKey() - lastEntry.getKey();
             LabelGenerator gen = new LabelGenerator(lastEntry.getValue(),
-                numPages);
+                    numPages);
             while (gen.hasNext())
             {
                 handler.newLabel(pageIndex, gen.next());
@@ -290,7 +278,7 @@ public class PDPageLabels implements COSObjectable
             lastEntry = entry;
         }
         LabelGenerator gen = new LabelGenerator(lastEntry.getValue(),
-            numberOfPages - lastEntry.getKey());
+                numberOfPages - lastEntry.getKey());
         while (gen.hasNext())
         {
             handler.newLabel(pageIndex, gen.next());
@@ -354,31 +342,26 @@ public class PDPageLabels implements COSObjectable
 
         private String getNumber(int pageIndex, String style)
         {
-            if (PDPageLabelRange.STYLE_DECIMAL.equals(style))
+            if (style != null)
             {
-                return Integer.toString(pageIndex);
+                switch (style)
+                {
+                    case PDPageLabelRange.STYLE_DECIMAL:
+                        return Integer.toString(pageIndex);
+                    case PDPageLabelRange.STYLE_LETTERS_LOWER:
+                        return makeLetterLabel(pageIndex);
+                    case PDPageLabelRange.STYLE_LETTERS_UPPER:
+                        return makeLetterLabel(pageIndex).toUpperCase();
+                    case PDPageLabelRange.STYLE_ROMAN_LOWER:
+                        return makeRomanLabel(pageIndex);
+                    case PDPageLabelRange.STYLE_ROMAN_UPPER:
+                        return makeRomanLabel(pageIndex).toUpperCase();
+                    default:
+                        break;
+                }
             }
-            else if (PDPageLabelRange.STYLE_LETTERS_LOWER.equals(style))
-            {
-                return makeLetterLabel(pageIndex);
-            }
-            else if (PDPageLabelRange.STYLE_LETTERS_UPPER.equals(style))
-            {
-                return makeLetterLabel(pageIndex).toUpperCase(Locale.ROOT);
-            }
-            else if (PDPageLabelRange.STYLE_ROMAN_LOWER.equals(style))
-            {
-                return makeRomanLabel(pageIndex);
-            }
-            else if (PDPageLabelRange.STYLE_ROMAN_UPPER.equals(style))
-            {
-                return makeRomanLabel(pageIndex).toUpperCase(Locale.ROOT);
-            }
-            else
-            {
-                // Fall back to decimals.
-                return Integer.toString(pageIndex);
-            }
+            // Fall back to decimals.
+            return Integer.toString(pageIndex);
         }
 
         /**

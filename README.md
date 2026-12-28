@@ -4,22 +4,29 @@
 
 # PdfBox-Android
 
-Create, edit and render PDFs on Android with [Apache PDFBox](https://pdfbox.apache.org/).
+Android port of [Apache PDFBox](https://pdfbox.apache.org/), used in [Image Toolbox](https://github.com/T8RIN/ImageToolbox)
 
-<a href="https://jitpack.io/#T8RIN/PdfBox-Android"><img alt="JitPack" src="https://img.shields.io/jitpack/version/com.github.T8RIN/PdfBox-Android?style=for-the-badge&label=JitPack&color=a1168e&logo=github"/></a>
-<a href="https://pdfbox.apache.org/2.0/"><img alt="Apache PDFBox 2.0.37" src="https://img.shields.io/badge/PDFBox-2.0.37-ff566f?style=for-the-badge&logo=apache&logoColor=white"/></a>
-<img alt="Android API 14+" src="https://img.shields.io/badge/Api%2014+-50f270?logo=android&logoColor=black&style=for-the-badge"/>
+<a href="https://jitpack.io/#T8RIN/PdfBox-Android/3.0.8"><img alt="JitPack 3.0.8" src="https://img.shields.io/badge/JitPack-3.0.8-a1168e?style=for-the-badge&logo=github"/></a>
+<a href="https://pdfbox.apache.org/3.0/"><img alt="Apache PDFBox 3.0.x" src="https://img.shields.io/badge/PDFBox-3.0.x-ff566f?style=for-the-badge&logo=apache&logoColor=white"/></a>
+<img alt="Android API 24+" src="https://img.shields.io/badge/Api%2024+-50f270?logo=android&logoColor=black&style=for-the-badge"/>
 
-[Installation](#-installation) • [Usage](#-usage) • [JPEG 2000](#-jpeg-2000) • [Sample app](sample)
+[Sample app](sample/src/main) • [Migrating from 2.x](MIGRATION.md)
 
 </div>
 
-An independent continuation of [Tom Roush's Android port](https://github.com/TomRoush/PdfBox-Android),
-maintained for [Image Toolbox](https://github.com/T8RIN/ImageToolbox) and other Android apps.
+| Version | Android | Open a PDF | Branch |
+| :--- | :--- | :--- | :--- |
+| [3.0.8](https://github.com/T8RIN/PdfBox-Android/releases/tag/3.0.8) | 7.0+ | `Loader.loadPDF(file)` | [3.0.x](https://github.com/T8RIN/PdfBox-Android/tree/3.0.x) |
+| [2.0.37](https://github.com/T8RIN/PdfBox-Android/releases/tag/2.0.37) | 4.0+ | `PDDocument.load(file)` | [master](https://github.com/T8RIN/PdfBox-Android/tree/master) |
+
+Use **3.x** for new projects. If you're updating [Tom Roush's port](https://github.com/TomRoush/PdfBox-Android)
+and want to keep `PDDocument.load()`, use [2.0.37](https://github.com/T8RIN/PdfBox-Android/tree/master).
 
 ## 📦 Installation
 
-Add JitPack to your `settings.gradle.kts` repositories.
+Keep only one PdfBox-Android dependency. Both versions use the same `com.tom_roush` packages.
+
+`settings.gradle.kts`
 
 ```kotlin
 dependencyResolutionManagement {
@@ -31,55 +38,65 @@ dependencyResolutionManagement {
 }
 ```
 
-Then add PdfBox-Android to your module's `build.gradle.kts`.
+`build.gradle.kts`
 
 ```kotlin
 dependencies {
-    implementation("com.github.T8RIN:PdfBox-Android:2.0.37")
+    implementation("com.github.T8RIN:PdfBox-Android:3.0.8")
 }
 ```
 
-> [!TIP]
-> Already using `com.tom-roush:pdfbox-android`? Replace that dependency and keep your
-> `com.tom_roush` imports. Both libraries contain the same classes, so only include one.
-
-The library supports Android 4.0+ (API 14). Some features require Android 4.4+ (API 19).
-
 ## 🛠️ Usage
 
-Initialize the resource loader once in `Application.onCreate()`, before using any PDFBox classes.
+In `Application.onCreate()`
 
 ```kotlin
 PDFBoxResourceLoader.init(applicationContext)
 ```
 
-### Render the first page
+Render the first page from a `Uri` on a worker thread.
 
 ```kotlin
-fun renderPreview(file: File): Bitmap? = PDDocument.load(file).use { document ->
-    if (document.numberOfPages == 0) return null
-    PDFRenderer(document).renderImageWithDPI(0, 144f)
+val preview = Loader.loadPDF(context, uri).use { document ->
+    if (document.numberOfPages == 0) null
+    else PDFRenderer(document).renderImageWithDPI(0, 144f)
 }
 ```
 
-### Extract text
+<details>
+<summary>Extract text</summary>
 
 ```kotlin
-fun extractText(file: File): String = PDDocument.load(file).use { document ->
+fun extractText(file: File): String = Loader.loadPDF(file).use { document ->
     PDFTextStripper().getText(document)
 }
 ```
 
-For drawings and tables with rotated labels, try `setHandleRotatedText(true)` on the
-stripper before calling `getText()`. It's disabled by default to preserve reading order.
+For rotated labels in drawings and tables, call `setHandleRotatedText(true)` before `getText()`.
 
-Run PDF operations off the main thread. For more examples, check out the [sample app](sample/src/main).
+</details>
 
-## 🖼️ JPEG 2000
+[Merge PDFs](MIGRATION.md#merging-content-uris) • [Create a PDF, fill a form or add a password](sample/src/main/java/com/tom_roush/pdfbox/sample/MainActivity.java)
+
+<details>
+<summary>Print a PDF</summary>
+
+Keep the document open until the print job finishes.
+
+```kotlin
+val adapter = PDFPageable(document).createPrintDocumentAdapter(activity, name)
+val manager = activity.getSystemService(PrintManager::class.java)
+manager?.print(name, adapter, null)
+```
+
+</details>
+
+<details>
+<summary>JPEG 2000</summary>
 
 For PDFs with JPEG 2000 images (`JPXDecode`), add
 [jp2decoder](https://github.com/T8RIN/ImageToolboxLibs/tree/master/libs/jp2decoder).
-The native codec is optional. Apps that already use it need no extra dependency.
+Skip this dependency if you already use the codec.
 
 ```kotlin
 android {
@@ -96,20 +113,10 @@ dependencies {
 
 See the [sample build configuration](sample/build.gradle) for the SDK settings used with this codec.
 
-## ✨ What's new
+</details>
 
-- PDFBox and FontBox 2.0.37, with fixes for page splitting, bookmarks and form appearances.
-- Text extraction honors `ActualText` replacements, including ligatures.
-- Repeated page renders keep glyph outlines intact.
-- Indexed, Separation, DeviceN and Pattern colors, stencil masks and tiling patterns.
-- All seven PDF shading types, from function-based, axial and radial gradients to Gouraud, Coons and tensor meshes.
-- Bouncy Castle 1.87 for encryption and signatures, without replacing Android's security provider.
-
-Android rendering has a few limits. ICC profiles use their alternate color space and CMYK
-JPEG output depends on the platform decoder. Curved patches are approximated
-with triangles, so fine details can differ at high zoom.
-
-## 🧪 Tests
+<details>
+<summary>Running the tests</summary>
 
 Build with JDK 21 and Android SDK 37.1. Run the Android tests with an emulator on API 24+.
 
@@ -121,9 +128,16 @@ Build with JDK 21 and Android SDK 37.1. Run the Android tests with an emulator o
 Some tests download sample files from Apache on first use. The sample app also tests
 JPEG 2000 encoding and decoding with the native codec.
 
+</details>
+
+Android uses `Bitmap`, `Canvas` and `Path` in place of Java2D. Font substitution, transparency
+and colors may differ from desktop PDFBox. Unsupported ICC profiles use their alternate color space.
+
 ## ❤️ Credits
 
-Thanks to [Apache PDFBox](https://github.com/apache/pdfbox), [Tom Roush](https://github.com/TomRoush)
+Thanks to [Apache PDFBox](https://github.com/apache/pdfbox),
+[Apache JBIG2 ImageIO](https://github.com/apache/pdfbox-jbig2),
+[Adobe CMap Resources](https://github.com/adobe-type-tools/cmap-resources), [Tom Roush](https://github.com/TomRoush)
 and everyone who contributed to the Android port. This fork builds on work by
 [wiskeone](https://github.com/TomRoush/PdfBox-Android/pull/594),
 [Tlanglord](https://github.com/TomRoush/PdfBox-Android/pull/561),

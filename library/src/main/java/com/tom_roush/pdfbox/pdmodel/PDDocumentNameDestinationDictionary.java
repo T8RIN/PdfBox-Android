@@ -33,7 +33,7 @@ public class PDDocumentNameDestinationDictionary implements COSObjectable
 {
     private final COSDictionary nameDictionary;
 
-    /**
+     /**
      * Constructor.
      *
      * @param dict The dictionary of names and corresponding destinations.
@@ -67,8 +67,8 @@ public class PDDocumentNameDestinationDictionary implements COSObjectable
         COSBase item = nameDictionary.getDictionaryObject(name);
 
         // "The value of this entry shall be a dictionary in which each key is a destination name
-        // and the corresponding value is either an array defining the destination (...) 
-        // or a dictionary with a D entry whose value is such an array."                
+        // and the corresponding value is either an array defining the destination (...)
+        // or a dictionary with a D entry whose value is such an array."
         if (item instanceof COSArray)
         {
             return PDDestination.create(item);

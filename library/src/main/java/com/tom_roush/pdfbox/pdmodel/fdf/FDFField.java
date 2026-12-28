@@ -34,6 +34,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.action.PDAction;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionFactory;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDAdditionalActions;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceDictionary;
+import com.tom_roush.pdfbox.util.XMLUtil;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -45,7 +46,7 @@ import org.w3c.dom.NodeList;
  */
 public class FDFField implements COSObjectable
 {
-    private COSDictionary field;
+    private final COSDictionary field;
 
     /**
      * Default constructor.
@@ -76,24 +77,26 @@ public class FDFField implements COSObjectable
         this();
         this.setPartialFieldName(fieldXML.getAttribute("name"));
         NodeList nodeList = fieldXML.getChildNodes();
-        List<FDFField> kids = new ArrayList<FDFField>();
+        List<FDFField> kids = new ArrayList<>();
         for (int i = 0; i < nodeList.getLength(); i++)
         {
             Node node = nodeList.item(i);
             if (node instanceof Element)
             {
                 Element child = (Element) node;
-                if (child.getTagName().equals("value"))
+                switch (child.getTagName())
                 {
-                    setValue(com.tom_roush.pdfbox.util.XMLUtil.getNodeValue(child));
-                }
-                else if (child.getTagName().equals("value-richtext"))
-                {
-                    setRichText(new COSString(com.tom_roush.pdfbox.util.XMLUtil.getNodeValue(child)));
-                }
-                else if (child.getTagName().equals("field"))
-                {
-                    kids.add(new FDFField(child));
+                    case "value":
+                        setValue(XMLUtil.getNodeValue(child));
+                        break;
+                    case "value-richtext":
+                        setRichText(new COSString(XMLUtil.getNodeValue(child)));
+                        break;
+                    case "field":
+                        kids.add(new FDFField(child));
+                        break;
+                    default:
+                        break;
                 }
             }
         }
@@ -166,25 +169,24 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the list of kids. This will return a list of FDFField objects. This will return null if the
-     * underlying list is null.
+     * This will get the list of kids. This will return a list of FDFField objects.
+     * This will return null if the underlying list is null.
      *
      * @return The list of kids.
      */
     public List<FDFField> getKids()
     {
-        COSArray kids = (COSArray) field.getDictionaryObject(COSName.KIDS);
-        List<FDFField> retval = null;
+        COSArray kids = field.getCOSArray(COSName.KIDS);
         if (kids != null)
         {
-            List<FDFField> actuals = new ArrayList<FDFField>(kids.size());
+            List<FDFField> actuals = new ArrayList<>(kids.size());
             for (int i = 0; i < kids.size(); i++)
             {
                 actuals.add(new FDFField((COSDictionary) kids.getObject(i)));
             }
-            retval = new COSArrayList<FDFField>(actuals, kids);
+            return new COSArrayList<>(actuals, kids);
         }
-        return retval;
+        return null;
     }
 
     /**
@@ -192,14 +194,15 @@ public class FDFField implements COSObjectable
      *
      * @param kids A list of FDFField objects.
      */
-    public void setKids(List<FDFField> kids)
+    public final void setKids(List<FDFField> kids)
     {
-        field.setItem(COSName.KIDS, COSArrayList.converterToCOSArray(kids));
+        field.setItem(COSName.KIDS, new COSArray(kids));
     }
 
     /**
-     * This will get the "T" entry in the field dictionary. A partial field name. Where the fully qualified field name
-     * is a concatenation of the parent's fully qualified field name and "." as a separator. For example<br>
+     * This will get the "T" entry in the field dictionary. A partial field name.
+     * Where the fully qualified field name is a concatenation of the parent's fully qualified
+     * field name and "." as a separator. For example<br>
      * Address.State<br>
      * Address.City<br>
      *
@@ -221,10 +224,10 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the value for the field. This will return type will either be <br>
-     * String : Checkboxes, Radio Button, Textfields <br>
-     * java.util.List of strings: Choice Field
-     *
+     * This will get the value for the field. The return type will either be: <ul>
+     * <li>String: for Checkboxes, Radio Button, Textfields</li>
+     * <li>List&lt;String&gt;: for a Choice Field</li>
+     * </ul>
      * @return The value of the field.
      * @throws IOException If there is an error getting the value.
      */
@@ -237,7 +240,7 @@ public class FDFField implements COSObjectable
         }
         else if (value instanceof COSArray)
         {
-            return COSArrayList.convertCOSStringCOSArrayToList((COSArray) value);
+            return ((COSArray) value).toCOSStringStringList();
         }
         else if (value instanceof COSString)
         {
@@ -249,7 +252,7 @@ public class FDFField implements COSObjectable
         }
         else if (value != null)
         {
-            throw new IOException("Error:Unknown type for field import" + value);
+            throw new IOException("Error: Unknown type for field import: " + value);
         }
         else
         {
@@ -260,37 +263,28 @@ public class FDFField implements COSObjectable
     /**
      * Returns the COS value of this field.
      *
-     * @return The COS value of the field.
+     * @return The COS value of the field, maybe <code>null</code>.
      * @throws IOException If there is an error getting the value.
      */
     public COSBase getCOSValue() throws IOException
     {
         COSBase value = field.getDictionaryObject(COSName.V);
-
-        if (value instanceof COSName)
+        if (value instanceof COSName //
+                || value instanceof COSArray //
+                || value instanceof COSString //
+                || value instanceof COSStream)
         {
             return value;
         }
-        else if (value instanceof COSArray)
+        if (value != null)
         {
-            return value;
+            throw new IOException("Error: Unknown type for field import: " + value);
         }
-        else if (value instanceof COSString || value instanceof COSStream)
-        {
-            return value;
-        }
-        else if (value != null)
-        {
-            throw new IOException("Error:Unknown type for field import" + value);
-        }
-        else
-        {
-            return null;
-        }
+        return null;
     }
 
     /**
-     * You should pass in a string, or a java.util.List of strings to set the value.
+     * You should pass a String, or a List&lt;String&gt; to set the value.
      *
      * @param value The value that should populate when imported.
      *
@@ -301,7 +295,7 @@ public class FDFField implements COSObjectable
         COSBase cos = null;
         if (value instanceof List)
         {
-            cos = COSArrayList.convertStringListToCOSStringCOSArray((List<String>) value);
+            cos = COSArray.ofCOSStrings((List<String>) value);
         }
         else if (value instanceof String)
         {
@@ -313,7 +307,7 @@ public class FDFField implements COSObjectable
         }
         else if (value != null)
         {
-            throw new IOException("Error:Unknown type for field import" + value);
+            throw new IOException("Error: Unknown type for field import: " + value);
         }
         field.setItem(COSName.V, cos);
     }
@@ -329,7 +323,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the Ff entry of the cos dictionary. If it it not present then this method will return null.
+     * This will get the 'Ff' entry of the FDF field dictionary.
+     * If it is not present then this method will return null.
      *
      * @return The field flags.
      */
@@ -345,7 +340,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the field flags that are associated with this field. The Ff entry in the FDF field dictionary.
+     * This will set the field flags that are associated with this field.
+     * The 'Ff' entry in the FDF field dictionary.
      *
      * @param ff The new value for the field flags.
      */
@@ -360,7 +356,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the field flags that are associated with this field. The Ff entry in the FDF field dictionary.
+     * This will set the field flags that are associated with this field.
+     * The 'Ff' entry in the FDF field dictionary.
      *
      * @param ff The new value for the field flags.
      */
@@ -370,7 +367,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the SetFf entry of the cos dictionary. If it it not present then this method will return null.
+     * This will get the 'SetFf' entry of the FDF field dictionary.
+     * If it is not present then this method will return null.
      *
      * @return The field flags.
      */
@@ -386,7 +384,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the field flags that are associated with this field. The SetFf entry in the FDF field dictionary.
+     * This will set the field flags that are associated with this field.
+     * The 'SetFf' entry in the FDF field dictionary.
      *
      * @param ff The new value for the "set field flags".
      */
@@ -401,7 +400,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the field flags that are associated with this field. The SetFf entry in the FDF field dictionary.
+     * This will set the field flags that are associated with this field.
+     * The 'SetFf' entry in the FDF field dictionary.
      *
      * @param ff The new value for the "set field flags".
      */
@@ -411,7 +411,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the ClrFf entry of the cos dictionary. If it it not present then this method will return null.
+     * This will get the 'ClrFf' entry of the FDF field dictionary.
+     * If it is not present then this method will return null.
      *
      * @return The field flags.
      */
@@ -427,7 +428,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the field flags that are associated with this field. The ClrFf entry in the FDF field dictionary.
+     * This will set the field flags that are associated with this field.
+     * The 'ClrFf' entry in the FDF field dictionary.
      *
      * @param ff The new value for the "clear field flags".
      */
@@ -442,7 +444,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the field flags that are associated with this field. The ClrFf entry in the FDF field dictionary.
+     * This will set the field flags that are associated with this field.
+     * The 'ClrFf' entry in the FDF field dictionary.
      *
      * @param ff The new value for the "clear field flags".
      */
@@ -452,14 +455,15 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the F entry of the cos dictionary. If it it not present then this method will return null.
+     * This will get the 'F' entry of the FDF field dictionary.
+     * If it is not present then this method will return null.
      *
      * @return The widget field flags.
      */
     public Integer getWidgetFieldFlags()
     {
         Integer retval = null;
-        COSNumber f = (COSNumber) field.getDictionaryObject("F");
+        COSNumber f = (COSNumber) field.getDictionaryObject(COSName.F);
         if (f != null)
         {
             retval = f.intValue();
@@ -468,8 +472,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the widget field flags that are associated with this field. The F entry in the FDF field
-     * dictionary.
+     * This will set the widget field flags that are associated with this field.
+     * The 'F' entry in the FDF field dictionary.
      *
      * @param f The new value for the field flags.
      */
@@ -484,7 +488,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the field flags that are associated with this field. The F entry in the FDF field dictionary.
+     * This will set the field flags that are associated with this field.
+     * The 'F' entry in the FDF field dictionary.
      *
      * @param f The new value for the field flags.
      */
@@ -494,7 +499,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the SetF entry of the cos dictionary. If it it not present then this method will return null.
+     * This will get the 'SetF' entry of the FDF field dictionary.
+     * If it is not present then this method will return null.
      *
      * @return The field flags.
      */
@@ -510,8 +516,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the widget field flags that are associated with this field. The SetF entry in the FDF field
-     * dictionary.
+     * This will set the widget field flags that are associated with this field.
+     * The 'SetF' entry in the FDF field dictionary.
      *
      * @param ff The new value for the "set widget field flags".
      */
@@ -526,8 +532,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the widget field flags that are associated with this field. The SetF entry in the FDF field
-     * dictionary.
+     * This will set the widget field flags that are associated with this field.
+     * The 'SetF' entry in the FDF field dictionary.
      *
      * @param ff The new value for the "set widget field flags".
      */
@@ -537,7 +543,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the ClrF entry of the cos dictionary. If it it not present then this method will return null.
+     * This will get the 'ClrF' entry of the FDF field dictionary.
+     * If it is not present then this method will return null.
      *
      * @return The widget field flags.
      */
@@ -553,7 +560,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the field flags that are associated with this field. The ClrF entry in the FDF field dictionary.
+     * This will set the field flags that are associated with this field.
+     * The 'ClrF' entry in the FDF field dictionary.
      *
      * @param ff The new value for the "clear widget field flags".
      */
@@ -568,7 +576,8 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get the field flags that are associated with this field. The ClrF entry in the FDF field dictionary.
+     * This will set the field flags that are associated with this field.
+     * The 'ClrF' entry in the FDF field dictionary.
      *
      * @param ff The new value for the "clear field flags".
      */
@@ -584,13 +593,8 @@ public class FDFField implements COSObjectable
      */
     public PDAppearanceDictionary getAppearanceDictionary()
     {
-        PDAppearanceDictionary retval = null;
-        COSDictionary dict = (COSDictionary) field.getDictionaryObject(COSName.AP);
-        if (dict != null)
-        {
-            retval = new PDAppearanceDictionary(dict);
-        }
-        return retval;
+        COSDictionary dict = field.getCOSDictionary(COSName.AP);
+        return dict != null ? new PDAppearanceDictionary(dict) : null;
     }
 
     /**
@@ -604,19 +608,14 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will get named page references..
+     * This will get named page references.
      *
-     * @return The named page references.
+     * @return The named page references or <code>null</code>.
      */
     public FDFNamedPageReference getAppearanceStreamReference()
     {
-        FDFNamedPageReference retval = null;
-        COSDictionary ref = (COSDictionary) field.getDictionaryObject(COSName.AP_REF);
-        if (ref != null)
-        {
-            retval = new FDFNamedPageReference(ref);
-        }
-        return retval;
+        COSDictionary ref = field.getCOSDictionary(COSName.AP_REF);
+        return ref != null ? new FDFNamedPageReference(ref) : null;
     }
 
     /**
@@ -632,21 +631,16 @@ public class FDFField implements COSObjectable
     /**
      * This will get the icon fit that is associated with this field.
      *
-     * @return The IF entry.
+     * @return The 'IF' entry.
      */
     public FDFIconFit getIconFit()
     {
-        FDFIconFit retval = null;
-        COSDictionary dic = (COSDictionary) field.getDictionaryObject(COSName.IF);
-        if (dic != null)
-        {
-            retval = new FDFIconFit(dic);
-        }
-        return retval;
+        COSDictionary dic = field.getCOSDictionary(COSName.IF);
+        return dic != null ? new FDFIconFit(dic) : null;
     }
 
     /**
-     * This will set the icon fit entry.
+     * This will set the icon fit 'IF' entry.
      *
      * @param fit The icon fit object.
      */
@@ -656,18 +650,20 @@ public class FDFField implements COSObjectable
     }
 
     /**
-     * This will return a list of options for a choice field. The value in the list will be 1 of 2 types.
-     * java.lang.String or FDFOptionElement.
+     * This will return a list of options for a choice field.
+     * The values in the list will be 1 of 2 types:<ul>
+     *     <li><code>String</code> </li>
+     *     <li>{@link FDFOptionElement}</li>
+     * </ul>
      *
      * @return A list of all options.
      */
     public List<Object> getOptions()
     {
-        List<Object> retval = null;
-        COSArray array = (COSArray) field.getDictionaryObject(COSName.OPT);
+        COSArray array = field.getCOSArray(COSName.OPT);
         if (array != null)
         {
-            List<Object> objects = new ArrayList<Object>(array.size());
+            List<Object> objects = new ArrayList<>(array.size());
             for (int i = 0; i < array.size(); i++)
             {
                 COSBase next = array.getObject(i);
@@ -681,14 +677,14 @@ public class FDFField implements COSObjectable
                     objects.add(new FDFOptionElement(value));
                 }
             }
-            retval = new COSArrayList<Object>(objects, array);
+            return new COSArrayList<>(objects, array);
         }
-        return retval;
+        return null;
     }
 
     /**
-     * This will set the options for the choice field. The objects in the list should either be java.lang.String or
-     * FDFOptionElement.
+     * This will set the options for the choice field.
+     * The objects in the list should either be <code>String</code> or {@link FDFOptionElement}.
      *
      * @param options The options to set.
      */
@@ -701,11 +697,11 @@ public class FDFField implements COSObjectable
     /**
      * This will get the action that is associated with this field.
      *
-     * @return The A entry in the field dictionary.
+     * @return The 'A' entry in the FDF field dictionary.
      */
     public PDAction getAction()
     {
-        return PDActionFactory.createAction((COSDictionary) field.getDictionaryObject(COSName.A));
+        return PDActionFactory.createAction(field.getCOSDictionary(COSName.A));
     }
 
     /**
@@ -721,18 +717,12 @@ public class FDFField implements COSObjectable
     /**
      * This will get a list of additional actions that will get executed based on events.
      *
-     * @return The AA entry in this field dictionary.
+     * @return The 'AA' entry in this FDF field dictionary or null.
      */
     public PDAdditionalActions getAdditionalActions()
     {
-        PDAdditionalActions retval = null;
-        COSDictionary dict = (COSDictionary) field.getDictionaryObject(COSName.AA);
-        if (dict != null)
-        {
-            retval = new PDAdditionalActions(dict);
-        }
-
-        return retval;
+        COSDictionary dict = field.getCOSDictionary(COSName.AA);
+        return dict != null ? new PDAdditionalActions(dict) : null;
     }
 
     /**
@@ -790,7 +780,7 @@ public class FDFField implements COSObjectable
     /**
      * Escape special characters.
      *
-     * @param input the string to be escaped
+     * @param input the string to be escaped.
      *
      * @return the resulting string
      */
@@ -802,30 +792,30 @@ public class FDFField implements COSObjectable
             char c = input.charAt(i);
             switch (c)
             {
-                case '<':
-                    escapedXML.append("&lt;");
-                    break;
-                case '>':
-                    escapedXML.append("&gt;");
-                    break;
-                case '\"':
-                    escapedXML.append("&quot;");
-                    break;
-                case '&':
-                    escapedXML.append("&amp;");
-                    break;
-                case '\'':
-                    escapedXML.append("&apos;");
-                    break;
-                default:
-                    if (c > 0x7e)
-                    {
-                        escapedXML.append("&#").append((int) c).append(';');
-                    }
-                    else
-                    {
-                        escapedXML.append(c);
-                    }
+            case '<':
+                escapedXML.append("&lt;");
+                break;
+            case '>':
+                escapedXML.append("&gt;");
+                break;
+            case '\"':
+                escapedXML.append("&quot;");
+                break;
+            case '&':
+                escapedXML.append("&amp;");
+                break;
+            case '\'':
+                escapedXML.append("&apos;");
+                break;
+            default:
+                if (c > 0x7e)
+                {
+                    escapedXML.append("&#").append((int) c).append(';');
+                }
+                else
+                {
+                    escapedXML.append(c);
+                }
             }
         }
         return escapedXML.toString();

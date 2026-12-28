@@ -18,14 +18,14 @@ package com.tom_roush.pdfbox.pdmodel.common;
 
 import android.graphics.Path;
 import android.graphics.PointF;
-
 import java.util.Arrays;
-
-import com.tom_roush.fontbox.util.BoundingBox;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSFloat;
 import com.tom_roush.pdfbox.cos.COSNumber;
+
+import com.tom_roush.fontbox.util.BoundingBox;
+
 import com.tom_roush.pdfbox.util.Matrix;
 
 /**
@@ -41,35 +41,45 @@ public class PDRectangle implements COSObjectable
     /** user space units per millimeter */
     private static final float POINTS_PER_MM = 1 / (10 * 2.54f) * POINTS_PER_INCH;
 
-    /** A rectangle the size of U.S. Letter, 8.5" x 11". */
-    public static final PDRectangle LETTER = new PDRectangle(8.5f * POINTS_PER_INCH,
-        11f *POINTS_PER_INCH);
-    /**  A rectangle the size of U.S. Tabloid, 11" x 17". */
-    public static final PDRectangle TABLOID = new PDRectangle(11f * POINTS_PER_INCH,
+    /** An immutable rectangle the size of U.S. Letter, 8.5" x 11". */
+    @SuppressWarnings("java:S2390") // see also https://jira.sonarsource.com/browse/SONARJAVA-3580
+    public static final PDRectangle LETTER = new PDImmutableRectangle(8.5f * POINTS_PER_INCH,
+                                                            11f *POINTS_PER_INCH);
+    /**  An immutable rectangle the size of U.S. Tabloid, 11" x 17". */
+    @SuppressWarnings("java:S2390")
+    public static final PDRectangle TABLOID = new PDImmutableRectangle(11f * POINTS_PER_INCH,
                                                             17f * POINTS_PER_INCH);
-    /**  A rectangle the size of U.S. Legal, 8.5" x 14". */
-    public static final PDRectangle LEGAL = new PDRectangle(8.5f * POINTS_PER_INCH,
-        14f * POINTS_PER_INCH);
-    /**  A rectangle the size of A0 Paper. */
-    public static final PDRectangle A0 = new PDRectangle(841 * POINTS_PER_MM, 1189 * POINTS_PER_MM);
+    /**  An immutable rectangle the size of U.S. Legal, 8.5" x 14". */
+    @SuppressWarnings("java:S2390")
+    public static final PDRectangle LEGAL = new PDImmutableRectangle(8.5f * POINTS_PER_INCH,
+                                                            14f * POINTS_PER_INCH);
+    /**  An immutable rectangle the size of A0 Paper. */
+    @SuppressWarnings("java:S2390")
+    public static final PDRectangle A0 = new PDImmutableRectangle(841 * POINTS_PER_MM, 1189 * POINTS_PER_MM);
 
-    /** A rectangle the size of A1 Paper. */
-    public static final PDRectangle A1 = new PDRectangle(594 * POINTS_PER_MM, 841 * POINTS_PER_MM);
+    /** An immutable rectangle the size of A1 Paper. */
+    @SuppressWarnings("java:S2390")
+    public static final PDRectangle A1 = new PDImmutableRectangle(594 * POINTS_PER_MM, 841 * POINTS_PER_MM);
 
-    /**  A rectangle the size of A2 Paper. */
-    public static final PDRectangle A2 = new PDRectangle(420 * POINTS_PER_MM, 594 * POINTS_PER_MM);
+    /**  An immutable rectangle the size of A2 Paper. */
+    @SuppressWarnings("java:S2390")
+    public static final PDRectangle A2 = new PDImmutableRectangle(420 * POINTS_PER_MM, 594 * POINTS_PER_MM);
 
-    /** A rectangle the size of A3 Paper.  */
-    public static final PDRectangle A3 = new PDRectangle(297 * POINTS_PER_MM, 420 * POINTS_PER_MM);
+    /** An immutable rectangle the size of A3 Paper.  */
+    @SuppressWarnings("java:S2390")
+    public static final PDRectangle A3 = new PDImmutableRectangle(297 * POINTS_PER_MM, 420 * POINTS_PER_MM);
 
-    /**  A rectangle the size of A4 Paper. */
-    public static final PDRectangle A4 = new PDRectangle(210 * POINTS_PER_MM, 297 * POINTS_PER_MM);
+    /**  An immutable rectangle the size of A4 Paper. */
+    @SuppressWarnings("java:S2390")
+    public static final PDRectangle A4 = new PDImmutableRectangle(210 * POINTS_PER_MM, 297 * POINTS_PER_MM);
 
-    /** A rectangle the size of A5 Paper. */
-    public static final PDRectangle A5 = new PDRectangle(148 * POINTS_PER_MM, 210 * POINTS_PER_MM);
+    /** An immutable rectangle the size of A5 Paper. */
+    @SuppressWarnings("java:S2390")
+    public static final PDRectangle A5 = new PDImmutableRectangle(148 * POINTS_PER_MM, 210 * POINTS_PER_MM);
 
-    /**  A rectangle the size of A6 Paper. */
-    public static final PDRectangle A6 = new PDRectangle(105 * POINTS_PER_MM, 148 * POINTS_PER_MM);
+    /**  An immutable rectangle the size of A6 Paper. */
+    @SuppressWarnings("java:S2390")
+    public static final PDRectangle A6 = new PDImmutableRectangle(105 * POINTS_PER_MM, 148 * POINTS_PER_MM);
 
     private final COSArray rectArray;
 
@@ -162,7 +172,7 @@ public class PDRectangle implements COSObjectable
         float lly = getLowerLeftY();
         float ury = getUpperRightY();
         return x >= llx && x <= urx &&
-            y >= lly && y <= ury;
+               y >= lly && y <= ury;
     }
 
     /**
@@ -298,9 +308,8 @@ public class PDRectangle implements COSObjectable
      * Returns a path which represents this rectangle having been transformed by the given matrix. Note that the
      * resulting path need not be rectangular.
      *
-     * @param matrix the matrix to be used for the transformation.
-     *
-     * @return the resulting path.
+     * @param matrix the matrix to be used for the transformation
+     * @return the transformed rectangle
      */
     public Path transform(Matrix matrix)
     {
@@ -335,10 +344,10 @@ public class PDRectangle implements COSObjectable
     }
 
     /**
-     * Returns a general path equivalent to this rectangle. This method avoids the problems caused by Rectangle2D not
+     * Returns a general path equivalent to this rectangle. This method avoids the problems caused by RectF not
      * working well with -ve rectangles.
      *
-     * @return the general path.
+     * @return a general path equivalent to this rectangle
      */
     public Path toGeneralPath()
     {
@@ -364,6 +373,6 @@ public class PDRectangle implements COSObjectable
     public String toString()
     {
         return "[" + getLowerLeftX() + "," + getLowerLeftY() + "," +
-            getUpperRightX() + "," + getUpperRightY() +"]";
+                     getUpperRightX() + "," + getUpperRightY() +"]";
     }
 }

@@ -24,6 +24,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collections;
 import java.util.List;
 
 import com.tom_roush.pdfbox.cos.COSArray;
@@ -35,7 +36,6 @@ import com.tom_roush.pdfbox.filter.DecodeResult;
 import com.tom_roush.pdfbox.filter.Filter;
 import com.tom_roush.pdfbox.filter.FilterFactory;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 
@@ -75,7 +75,7 @@ public final class PDInlineImage implements PDImage
 
         DecodeResult decodeResult = null;
         List<String> filters = getFilters();
-        if (filters == null || filters.isEmpty())
+        if (filters.isEmpty())
         {
             this.decodedData = data;
         }
@@ -104,7 +104,7 @@ public final class PDInlineImage implements PDImage
     }
 
     @Override
-    public COSBase getCOSObject()
+    public COSDictionary getCOSObject()
     {
         return parameters;
     }
@@ -244,21 +244,19 @@ public final class PDInlineImage implements PDImage
      *
      * @return a list of filters applied to this stream
      */
-    // TODO return an empty list if there are none?
     public List<String> getFilters()
     {
-        List<String> names = null;
         COSBase filters = parameters.getDictionaryObject(COSName.F, COSName.FILTER);
         if (filters instanceof COSName)
         {
             COSName name = (COSName) filters;
-            names = new COSArrayList<String>(name.getName(), name, parameters, COSName.FILTER);
+            return Collections.singletonList(name.getName());
         }
         else if (filters instanceof COSArray)
         {
-            names = COSArrayList.convertCOSNameCOSArrayToList((COSArray) filters);
+            return ((COSArray) filters).toCOSNameStringList();
         }
-        return names;
+        return Collections.emptyList();
     }
 
     /**
@@ -268,7 +266,7 @@ public final class PDInlineImage implements PDImage
      */
     public void setFilters(List<String> filters)
     {
-        COSBase obj = COSArrayList.convertStringListToCOSNameCOSArray(filters);
+        COSBase obj = COSArray.ofCOSNames(filters);
         parameters.setItem(COSName.F, obj);
     }
 
@@ -320,7 +318,7 @@ public final class PDInlineImage implements PDImage
         List<String> filters = getFilters();
         ByteArrayInputStream in = new ByteArrayInputStream(rawData);
         ByteArrayOutputStream out = new ByteArrayOutputStream(rawData.length);
-        for (int i = 0; filters != null && i < filters.size(); i++)
+        for (int i = 0; i < filters.size(); i++)
         {
             // TODO handling of abbreviated names belongs here, rather than in other classes
             out.reset();
@@ -353,6 +351,18 @@ public final class PDInlineImage implements PDImage
     }
 
     @Override
+    public RawImageRaster getRawRaster() throws IOException
+    {
+        return SampledImageReader.getRawRaster(this);
+    }
+
+    @Override
+    public Bitmap getRawImage() throws IOException
+    {
+        return SampledImageReader.getRawImage(this);
+    }
+
+    @Override
     public Bitmap getImage() throws IOException
     {
         return SampledImageReader.getRGBImage(this, null);
@@ -375,24 +385,6 @@ public final class PDInlineImage implements PDImage
     }
 
     /**
-     * Returns the color key mask array associated with this image, or null if
-     * there is none.
-     *
-     * @return Mask Image XObject
-     * @deprecated inline images don't have a color key mask.
-     */
-    @Deprecated
-    public COSArray getColorKeyMask()
-    {
-        COSBase mask = parameters.getDictionaryObject(COSName.IM, COSName.MASK);
-        if (mask instanceof COSArray)
-        {
-            return (COSArray) mask;
-        }
-        return null;
-    }
-
-    /**
      * Returns the suffix for this image type, e.g. jpg/png.
      *
      * @return The image suffix.
@@ -402,7 +394,7 @@ public final class PDInlineImage implements PDImage
     {
         List<String> filters = getFilters();
 
-        if (filters == null || filters.isEmpty())
+        if (filters.isEmpty())
         {
             return "png";
         }

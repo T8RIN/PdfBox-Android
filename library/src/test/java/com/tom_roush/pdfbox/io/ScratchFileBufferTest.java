@@ -16,8 +16,15 @@
  */
 package com.tom_roush.pdfbox.io;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import java.io.EOFException;
+import java.io.File;
 import java.io.IOException;
-import org.junit.Assert;
 
 import org.junit.Test;
 
@@ -29,33 +36,163 @@ import org.junit.Test;
 public class ScratchFileBufferTest
 {
 
-   private static final int PAGE_SIZE = 4096;
-   private static final int NUM_ITERATIONS = 3;
+    private static final int PAGE_SIZE = 4096;
+    private static final int NUM_ITERATIONS = 3;
 
-   /**
-    * PDFBOX-4756: test positions are correct when seeking and that no EOFException is thrown in
-    * ScratchFileBuffer.seek() beyond last page.
-    *
-    * @throws IOException
-    */
-   @Test
-   public void testEOFBugInSeek() throws IOException
-   {
-      ScratchFile scratchFile = new ScratchFile(MemoryUsageSetting.setupTempFileOnly());
-      ScratchFileBuffer scratchFileBuffer = new ScratchFileBuffer(scratchFile);
-      byte[] bytes = new byte[PAGE_SIZE];
-      for (int i = 0; i < NUM_ITERATIONS; i++)
-      {
-         long p0 = scratchFileBuffer.getPosition();
-         scratchFileBuffer.write(bytes);
-         long p1 = scratchFileBuffer.getPosition();
-         Assert.assertEquals(PAGE_SIZE, p1 - p0);
-         scratchFileBuffer.write(bytes);
-         long p2 = scratchFileBuffer.getPosition();
-         Assert.assertEquals(PAGE_SIZE, p2 - p1);
-         scratchFileBuffer.seek(0);
-         scratchFileBuffer.seek(i * 2 * PAGE_SIZE);
-      }
-      scratchFile.close();
-   }
+    @Test
+    public void streamCacheFactoryCreatesIndependentCaches() throws IOException
+    {
+        File directory = new File(System.getProperty("java.io.tmpdir"));
+        MemoryUsageSetting settings = MemoryUsageSetting.setupMixed(PAGE_SIZE, 2 * PAGE_SIZE)
+                .setTempDir(directory);
+        try (RandomAccessStreamCache first = settings.streamCache.create();
+             RandomAccessStreamCache second = settings.streamCache.create())
+        {
+            assertNotSame(first, second);
+            first.createBuffer().write(new byte[2 * PAGE_SIZE]);
+            RandomAccess limited = second.createBuffer();
+            limited.write(new byte[2 * PAGE_SIZE]);
+            assertThrows(IOException.class, () -> limited.write(0));
+        }
+    }
+
+    @Test
+    public void clearReleasesEveryPageAfterTheFirst() throws IOException
+    {
+        try (ScratchFile cache = new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly(2 * PAGE_SIZE)))
+        {
+            RandomAccess buffer = cache.createBuffer();
+            buffer.write(new byte[2 * PAGE_SIZE]);
+            buffer.clear();
+            buffer.write(new byte[2 * PAGE_SIZE]);
+            assertEquals(2 * PAGE_SIZE, buffer.length());
+        }
+    }
+
+    /**
+     * PDFBOX-4756: test positions are correct when seeking and that no EOFException is thrown in
+     * ScratchFileBuffer.seek() beyond last page.
+     *
+     * @throws IOException
+     */
+    @Test
+    public void testEOFBugInSeek() throws IOException
+    {
+        try (ScratchFile scratchFile = new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly()))
+        {
+            RandomAccess scratchFileBuffer = scratchFile.createBuffer();
+            byte[] bytes = new byte[PAGE_SIZE];
+            for (int i = 0; i < NUM_ITERATIONS; i++)
+            {
+                long p0 = scratchFileBuffer.getPosition();
+                scratchFileBuffer.write(bytes);
+                long p1 = scratchFileBuffer.getPosition();
+                assertEquals(PAGE_SIZE, p1 - p0);
+                scratchFileBuffer.write(bytes);
+                long p2 = scratchFileBuffer.getPosition();
+                assertEquals(PAGE_SIZE, p2 - p1);
+                scratchFileBuffer.seek(0);
+                scratchFileBuffer.seek(i * 2 * PAGE_SIZE);
+            }
+        }
+    }
+
+    @Test
+    public void testBufferLength() throws IOException
+    {
+        try (ScratchFile scratchFile = new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly()))
+        {
+            byte[] bytes = new byte[PAGE_SIZE];
+            RandomAccess scratchFileBuffer1 = scratchFile.createBuffer();
+            scratchFileBuffer1.write(bytes);
+            assertEquals(PAGE_SIZE, scratchFileBuffer1.length());
+        }
+    }
+
+    @Test
+    public void testBufferSeek() throws IOException
+    {
+        try (ScratchFile scratchFile = new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly()))
+        {
+            byte[] bytes = new byte[PAGE_SIZE];
+            RandomAccess scratchFileBuffer1 = scratchFile.createBuffer();
+            scratchFileBuffer1.write(bytes);
+            assertThrows(IOException.class, () -> scratchFileBuffer1.seek(-1));
+            assertThrows(EOFException.class, () -> scratchFileBuffer1.seek(PAGE_SIZE + 1));
+        }
+    }
+
+    @Test
+    public void testBufferEOF() throws IOException
+    {
+        try (ScratchFile scratchFile = new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly()))
+        {
+            byte[] bytes = new byte[PAGE_SIZE];
+            RandomAccess scratchFileBuffer1 = scratchFile.createBuffer();
+            scratchFileBuffer1.write(bytes);
+            scratchFileBuffer1.seek(0);
+            assertFalse(scratchFileBuffer1.isEOF());
+            scratchFileBuffer1.seek(PAGE_SIZE);
+            assertTrue(scratchFileBuffer1.isEOF());
+        }
+    }
+
+    @Test
+    public void testAlreadyClose() throws IOException
+    {
+        try (ScratchFile scratchFile = new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly()))
+        {
+            byte[] bytes = new byte[PAGE_SIZE];
+            RandomAccess scratchFileBuffer = scratchFile.createBuffer();
+            scratchFileBuffer.write(bytes);
+            scratchFileBuffer.close();
+            assertThrows(IOException.class, () -> scratchFileBuffer.seek(0));
+        }
+    }
+
+    @Test
+    public void testBuffersClosed() throws IOException
+    {
+        try (ScratchFile scratchFile = new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly()))
+        {
+            byte[] bytes = new byte[PAGE_SIZE];
+            RandomAccess scratchFileBuffer1 = scratchFile.createBuffer();
+            scratchFileBuffer1.write(bytes);
+            RandomAccess scratchFileBuffer2 = scratchFile.createBuffer();
+            scratchFileBuffer2.write(bytes);
+            RandomAccess scratchFileBuffer3 = scratchFile.createBuffer();
+            scratchFileBuffer3.write(bytes);
+            RandomAccess scratchFileBuffer4 = scratchFile.createBuffer();
+            scratchFileBuffer4.write(bytes);
+
+            // close two of the buffers explicitly
+            scratchFileBuffer1.close();
+            scratchFileBuffer3.close();
+
+            // check status
+            assertTrue(scratchFileBuffer1.isClosed());
+            assertFalse(scratchFileBuffer2.isClosed());
+            assertTrue(scratchFileBuffer3.isClosed());
+            assertFalse(scratchFileBuffer4.isClosed());
+
+            // closing ScratchFile shall close all remaining buffers which aren't closed yet
+            scratchFile.close();
+            assertTrue(scratchFileBuffer2.isClosed());
+            assertTrue(scratchFileBuffer4.isClosed());
+        }
+    }
+
+    @Test
+    public void testView() throws IOException
+    {
+        try (ScratchFile scratchFile = new ScratchFile(MemoryUsageSetting.setupMainMemoryOnly()))
+        {
+            RandomAccess scratchFileBuffer = scratchFile.createBuffer();
+            byte[] inputValues = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+            scratchFileBuffer.write(inputValues);
+            assertThrows(UnsupportedOperationException.class,
+                    () -> scratchFileBuffer.createView(0, 10));
+        }
+    }
+
 }

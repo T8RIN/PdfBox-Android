@@ -42,7 +42,7 @@ public abstract class PDAction implements PDDestinationOrAction
     /**
      * The action dictionary.
      */
-    protected COSDictionary action;
+    protected final COSDictionary action;
 
     /**
      * Default constructor.
@@ -80,9 +80,9 @@ public abstract class PDAction implements PDDestinationOrAction
      *
      * @return The Type of PDF object.
      */
-    public String getType()
+    public final String getType()
     {
-        return action.getNameAsString( COSName.TYPE );
+       return action.getNameAsString( COSName.TYPE );
     }
 
     /**
@@ -91,9 +91,9 @@ public abstract class PDAction implements PDDestinationOrAction
      *
      * @param type The new Type for the PDF object.
      */
-    public final void setType( String type )
+    protected final void setType(String type)
     {
-        action.setName(COSName.TYPE, type );
+       action.setName(COSName.TYPE, type );
     }
 
     /**
@@ -101,7 +101,7 @@ public abstract class PDAction implements PDDestinationOrAction
      *
      * @return The S entry of actions dictionary.
      */
-    public String getSubType()
+    public final String getSubType()
     {
         return action.getNameAsString(COSName.S);
     }
@@ -111,7 +111,7 @@ public abstract class PDAction implements PDDestinationOrAction
      *
      * @param s The new type of action.
      */
-    public void setSubType( String s )
+    protected final void setSubType(String s)
     {
         action.setName(COSName.S, s);
     }
@@ -130,17 +130,17 @@ public abstract class PDAction implements PDDestinationOrAction
         if( next instanceof COSDictionary )
         {
             PDAction pdAction = PDActionFactory.createAction( (COSDictionary) next );
-            retval = new COSArrayList<PDAction>(pdAction, next, action, COSName.NEXT);
+            retval = new COSArrayList<>(pdAction, next, action, COSName.NEXT);
         }
         else if( next instanceof COSArray )
         {
             COSArray array = (COSArray)next;
-            List<PDAction> actions = new ArrayList<PDAction>(array.size());
+            List<PDAction> actions = new ArrayList<>(array.size());
             for( int i=0; i<array.size(); i++ )
             {
                 actions.add( PDActionFactory.createAction( (COSDictionary) array.getObject( i )));
             }
-            retval = new COSArrayList<PDAction>( actions, array );
+            retval = new COSArrayList<>( actions, array );
         }
 
         return retval;
@@ -153,8 +153,8 @@ public abstract class PDAction implements PDDestinationOrAction
      *
      * @param next The Next action or sequence of actions.
      */
-    public void setNext( List<?> next )
+    public void setNext(List<PDAction> next)
     {
-        action.setItem(COSName.NEXT, COSArrayList.converterToCOSArray(next));
+        action.setItem(COSName.NEXT, new COSArray(next));
     }
 }

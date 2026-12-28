@@ -16,11 +16,10 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.digitalsignature.visible;
 
+import com.tom_roush.harmony.awt.geom.AffineTransform;
 import android.graphics.Bitmap;
-
 import java.io.IOException;
 
-import com.tom_roush.harmony.awt.geom.AffineTransform;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
@@ -42,46 +41,37 @@ public interface PDFTemplateBuilder
     /**
      * In order to create Affine Transform, using parameters.
      *
-     * @param params parameter values
-     * @deprecated use {@link #createAffineTransform(com.tom_roush.harmony.awt.geom.AffineTransform) }
-     */
-    @Deprecated
-    void createAffineTransform(byte[] params);
-
-    /**
-     * In order to create Affine Transform, using parameters.
-     *
-     * @param affineTransform the transformation
+     * @param affineTransform the affine transformation to be used
      */
     void createAffineTransform(AffineTransform affineTransform);
 
     /**
      * Creates specified size page.
      *
-     * @param properties property value
+     * @param properties page properties
      */
     void createPage(PDVisibleSignDesigner properties);
 
     /**
      * Creates template using page.
      *
-     * @param page the given page
-     * @throws IOException if something went wrong
+     * @param page page to be added
+     * @throws IOException if the template could not be created
      */
     void createTemplate(PDPage page) throws IOException;
 
     /**
      * Creates Acro forms in the template.
      *
-     * @param template the template document
+     * @param template the document the acroform is added to
      */
     void createAcroForm(PDDocument template);
 
     /**
      * Creates signature fields.
      *
-     * @param acroForm the acroform
-     * @throws IOException if something went wrong
+     * @param acroForm the acroform the signature is added to
+     * @throws IOException if the signature could not be created
      */
     void createSignatureField(PDAcroForm acroForm) throws IOException;
 
@@ -89,34 +79,34 @@ public interface PDFTemplateBuilder
      * Creates the signature with the given name and assign it to the signature field parameter and assign the page
      * parameter to the widget.
      *
-     * @param pdSignatureField signature filed
-     * @param page the given page
+     * @param pdSignatureField the signature filed the signatur is added to
+     * @param page the page the widgt ist added to
      * @param signerName the name of the person or authority signing the document. According to the PDF specification,
      * this value should be used only when it is not possible to extract the name from the signature.
-     * @throws IOException if something went wrong
+     * @throws IOException if the signature could not be created
      */
     void createSignature(PDSignatureField pdSignatureField, PDPage page, String signerName)
-        throws IOException;
+            throws IOException;
 
     /**
      * Create AcroForm Dictionary.
      *
-     * @param acroForm the acroform
-     * @param signatureField the signature field
-     * @throws IOException if something went wrong
+     * @param acroForm the acroform the signature field is added to
+     * @param signatureField the signature filed to be added
+     * @throws IOException if the signature field could not be added
      */
     void createAcroFormDictionary(PDAcroForm acroForm, PDSignatureField signatureField)
-        throws IOException;
+            throws IOException;
 
     /**
      * Creates SignatureRectangle.
      *
-     * @param signatureField the signature field
-     * @param properties properties
-     * @throws IOException if something went wrong
+     * @param signatureField the signature field the rectangle is added to
+     * @param properties the properties used to create the rectangle
+     * @throws IOException if the rectangle could not be created
      */
     void createSignatureRectangle(PDSignatureField signatureField,
-        PDVisibleSignDesigner properties) throws IOException;
+            PDVisibleSignDesigner properties) throws IOException;
 
     /**
      * Creates procSetArray of PDF,Text,ImageB,ImageC,ImageI.
@@ -126,9 +116,9 @@ public interface PDFTemplateBuilder
     /**
      * Creates signature image.
      *
-     * @param template template document
-     * @param image signature image
-     * @throws IOException if something went wrong
+     * @param template the document the image is added to
+     * @param image to imager to be added
+     * @throws IOException if the image could not be added
      */
     void createSignatureImage(PDDocument template, Bitmap image) throws IOException;
 
@@ -137,25 +127,14 @@ public interface PDFTemplateBuilder
      * top edges, respectively, of the form XObject’s bounding box. These boundaries shall be used to clip the form
      * XObject and to determine its size for caching.
      *
-     * @param params parameters
-     *
-     * @deprecated use {@link #createFormatterRectangle(int[]) createFormatterRectangle(int[])}
-     */
-    @Deprecated
-    void createFormatterRectangle(byte[] params);
-
-    /**
-     * An array of four numbers in the form coordinate system, giving the coordinates of the left, bottom, right, and
-     * top edges, respectively, of the form XObject’s bounding box. These boundaries shall be used to clip the form
-     * XObject and to determine its size for caching.
-     *
-     * @param params parameters
+     * @param params the parameters of the formatter rectangle
      */
     void createFormatterRectangle(int[] params);
 
     /**
+     * Create a holder for the form stream.
      *
-     * @param template template document
+     * @param template the document to be used to create the new stream
      */
     void createHolderFormStream(PDDocument template);
 
@@ -167,26 +146,27 @@ public interface PDFTemplateBuilder
     /**
      * Creates Form
      *
-     * @param holderFormResources holder form resources
-     * @param holderFormStream holder stream
-     * @param bbox bounding box
+     * @param holderFormResources resources to be used for the form object
+     * @param holderFormStream the stream to be used for the form object
+     * @param bbox the bounding box of the form object
      */
     void createHolderForm(PDResources holderFormResources, PDStream holderFormStream,
-        PDRectangle bbox);
+            PDRectangle bbox);
 
     /**
      * Creates appearance dictionary
      *
-     * @param holderForm holder XObject
-     * @param signatureField the signature field
-     * @throws IOException if something went wrong
+     * @param holderForm form object to be used for the appearance stream
+     * @param signatureField the signature field the appearance stream is added to
+     * @throws IOException if the appearance stream could not be created
      */
     void createAppearanceDictionary(PDFormXObject holderForm, PDSignatureField signatureField)
             throws IOException;
 
     /**
+     * Create a holder for the inner form stream.
      *
-     * @param template template document
+     * @param template the document to be used to create the new stream
      */
     void createInnerFormStream(PDDocument template);
 
@@ -196,24 +176,27 @@ public interface PDFTemplateBuilder
     void createInnerFormResource();
 
     /**
+     * Creates InnerForm.
      *
-     * @param innerFormResources inner form resources
-     * @param innerFormStream inner form stream
-     * @param bbox bounding box
+     * @param innerFormResources resources to be used for the inner form object
+     * @param innerFormStream the stream to be used for the inner form object
+     * @param bbox the bounding box of the inner form object
      */
     void createInnerForm(PDResources innerFormResources, PDStream innerFormStream, PDRectangle bbox);
 
     /**
+     * Insert given from as inner form.
      *
-     * @param innerForm inner form XObject
-     * @param holderFormResources holder form resources
+     * @param innerForm the form object to be inserted
+     * @param holderFormResources resources the form object is added to
      */
     void insertInnerFormToHolderResources(PDFormXObject innerForm,
-        PDResources holderFormResources);
+            PDResources holderFormResources);
 
     /**
+     * Create image form stream.
      *
-     * @param template template document
+     * @param template the document to be used to create the new stream
      */
     void createImageFormStream(PDDocument template);
 
@@ -225,86 +208,88 @@ public interface PDFTemplateBuilder
     /**
      * Creates Image form
      *
-     * @param imageFormResources image form resources
-     * @param innerFormResource inner form resources
-     * @param imageFormStream image from stream
-     * @param bbox bounding box
-     * @param affineTransform transformation
-     * @param img ImageXObject
-     * @throws IOException if something went wrong
+     * @param imageFormResources the resources of the form object
+     * @param innerFormResource the resources the image object is added
+     * @param imageFormStream the stream of the form object
+     * @param bbox the bounding box of the form object
+     * @param affineTransform the matrix of the form object
+     * @param img the image object to be used for the form object
+     * @throws IOException if the form object could not be created
      */
     void createImageForm(PDResources imageFormResources, PDResources innerFormResource,
-        PDStream imageFormStream, PDRectangle bbox, AffineTransform affineTransform,
-        PDImageXObject img) throws IOException;
+            PDStream imageFormStream, PDRectangle bbox, AffineTransform affineTransform,
+            PDImageXObject img) throws IOException;
 
     /**
      * Creates the background layer form (n0).
      *
-     * @param innerFormResource inner acroform resources
-     * @param formatter rectangle of the formatter
-     * @throws IOException if something went wrong
+     * @param innerFormResource resources to be used for the form object
+     * @param bbox the bounding box of the form object
+     * @throws IOException if the form object could not be created
      */
-    void createBackgroundLayerForm(PDResources innerFormResource, PDRectangle formatter)
-        throws IOException;
+    void createBackgroundLayerForm(PDResources innerFormResource, PDRectangle bbox)
+            throws IOException;
 
     /**
      * Inject procSetArray
      *
-     * @param innerForm inner form
-     * @param page the given page
-     * @param innerFormResources inner form resources
-     * @param imageFormResources image form resources
-     * @param holderFormResources holder form resources
-     * @param procSet procset values
+     * @param innerForm form object the given proc set array is added to
+     * @param page page the given proc set array is added to
+     * @param innerFormResources inner form resources the given proc set array is added to
+     * @param imageFormResources inner image resources the given proc set array is added to
+     * @param holderFormResources holder form resources the given proc set array is added to
+     * @param procSet the pro set array to be added
      */
     void injectProcSetArray(PDFormXObject innerForm, PDPage page,
-        PDResources innerFormResources, PDResources imageFormResources,
-        PDResources holderFormResources, COSArray procSet);
+            PDResources innerFormResources, PDResources imageFormResources,
+            PDResources holderFormResources, COSArray procSet);
 
     /**
      * injects appearance streams
      *
-     * @param holderFormStream holder form stream
-     * @param innerFormStream inner form stream
-     * @param imageFormStream image form stream
-     * @param imageFormName image form name
-     * @param imageName image name
-     * @param innerFormName inner form name
-     * @param properties property values
-     * @throws IOException if something went wrong
+     * @param holderFormStream the holder form stream
+     * @param innerFormStream the inner form stream
+     * @param imageFormStream the image form stream
+     * @param imageFormName the name of the form image to be used
+     * @param imageName the name of the image to be used
+     * @param innerFormName the name of the form object to be used
+     * @param properties properties to be used to create the appearance stream
+     * @throws IOException if the appearance stream could not be created
      */
     void injectAppearanceStreams(PDStream holderFormStream, PDStream innerFormStream,
-        PDStream imageFormStream, COSName imageFormName, COSName imageName,
-        COSName innerFormName, PDVisibleSignDesigner properties) throws IOException;
+            PDStream imageFormStream, COSName imageFormName, COSName imageName,
+            COSName innerFormName, PDVisibleSignDesigner properties) throws IOException;
 
     /**
      * just to create visible signature
      *
-     * @param template template document
+     * @param template the document holding the visible signature
      */
     void createVisualSignature(PDDocument template);
 
     /**
      * adds Widget Dictionary
      *
-     * @param signatureField the signature field
-     * @param holderFormResources holder form resources
-     * @throws IOException if something went wrong
+     * @param signatureField the field to be used as widget dictionary
+     * @param holderFormResources the resources to be added to the widget dictionary
+     * @throws IOException if the widget dictionary could not be created
      */
     void createWidgetDictionary(PDSignatureField signatureField,
-        PDResources holderFormResources) throws IOException;
+            PDResources holderFormResources) throws IOException;
 
     /**
+     * Returns the PDF template Structure
      *
-     * @return - PDF template Structure
+     * @return PDF template Structure
      */
     PDFTemplateStructure getStructure();
 
     /**
      * Closes template
      *
-     * @param template template document
-     * @throws IOException if something went wrong
+     * @param template the document to be closed
+     *
+     * @throws IOException if the document could not be closed
      */
     void closeTemplate(PDDocument template) throws IOException;
 }

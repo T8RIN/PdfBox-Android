@@ -16,13 +16,10 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
-import java.io.IOException;
-
 import com.tom_roush.harmony.awt.geom.AffineTransform;
+import java.io.IOException;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDFormContentStream;
@@ -30,10 +27,13 @@ import com.tom_roush.pdfbox.pdmodel.PDPatternContentStream;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDPattern;
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import com.tom_roush.pdfbox.pdmodel.graphics.pattern.PDTilingPattern;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationTextMarkup;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationSquiggly;
 import com.tom_roush.pdfbox.util.Matrix;
 
 /**
@@ -41,6 +41,8 @@ import com.tom_roush.pdfbox.util.Matrix;
  */
 public class PDSquigglyAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDSquigglyAppearanceHandler.class);
+
     public PDSquigglyAppearanceHandler(PDAnnotation annotation)
     {
         super(annotation);
@@ -54,7 +56,7 @@ public class PDSquigglyAppearanceHandler extends PDAbstractAppearanceHandler
     @Override
     public void generateNormalAppearance()
     {
-        PDAnnotationTextMarkup annotation = (PDAnnotationTextMarkup) getAnnotation();
+        PDAnnotationSquiggly annotation = (PDAnnotationSquiggly) getAnnotation();
         PDRectangle rect = annotation.getRectangle();
         if (rect == null)
         {
@@ -100,12 +102,8 @@ public class PDSquigglyAppearanceHandler extends PDAbstractAppearanceHandler
         rect.setUpperRightY(Math.max(maxY + ab.width / 2, rect.getUpperRightY()));
         annotation.setRectangle(rect);
 
-        PDAppearanceContentStream cs = null;
-
-        try
+        try (PDAppearanceContentStream cs = getNormalAppearanceAsContentStream())
         {
-            cs = getNormalAppearanceAsContentStream();
-
             setOpacity(cs, annotation.getConstantOpacity());
 
             cs.setStrokingColor(color);
@@ -132,24 +130,16 @@ public class PDSquigglyAppearanceHandler extends PDAbstractAppearanceHandler
                 form.setResources(new PDResources());
                 form.setMatrix(AffineTransform.getTranslateInstance(0.5f, 0.5f));
                 cs.drawForm(form);
-
-                PDFormContentStream formCS = null;
-
-                try
+                try (PDFormContentStream formCS = new PDFormContentStream(form))
                 {
-                    formCS = new PDFormContentStream(form);
                     PDTilingPattern pattern = new PDTilingPattern();
                     pattern.setBBox(new PDRectangle(0, 0, 10, 12));
                     pattern.setXStep(10);
                     pattern.setYStep(13);
                     pattern.setTilingType(PDTilingPattern.TILING_CONSTANT_SPACING_FASTER_TILING);
                     pattern.setPaintType(PDTilingPattern.PAINT_UNCOLORED);
-
-                    PDPatternContentStream patternCS = null;
-
-                    try
+                    try (PDPatternContentStream patternCS = new PDPatternContentStream(pattern))
                     {
-                        patternCS = new PDPatternContentStream(pattern);
                         // from Adobe
                         patternCS.setLineCapStyle(1);
                         patternCS.setLineJoinStyle(1);
@@ -160,33 +150,20 @@ public class PDSquigglyAppearanceHandler extends PDAbstractAppearanceHandler
                         patternCS.lineTo(10, 1);
                         patternCS.stroke();
                     }
-                    finally
-                    {
-                        IOUtils.closeQuietly(patternCS);
-                    }
-
                     COSName patternName = form.getResources().add(pattern);
-//                    PDColorSpace patternColorSpace = new PDPattern(null, PDDeviceRGB.INSTANCE);
-//                    PDColor patternColor = new PDColor(color.getComponents(), patternName, patternColorSpace);
-//                    formCS.setNonStrokingColor(patternColor); TODO: PdfBox-Android
+                    PDColorSpace patternColorSpace = new PDPattern(null, PDDeviceRGB.INSTANCE);
+                    PDColor patternColor = new PDColor(color.getComponents(), patternName, patternColorSpace);
+                    formCS.setNonStrokingColor(patternColor);
 
                     // With Adobe, the horizontal size is slightly different, don't know why
                     formCS.addRect(0, 0, (pathsArray[i * 8 + 2] - pathsArray[i * 8]) / height * 40f, 12);
                     formCS.fill();
                 }
-                finally
-                {
-                    IOUtils.closeQuietly(formCS);
-                }
             }
         }
         catch (IOException ex)
         {
-            Log.e("PdfBox-Android", ex.getMessage(), ex);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(cs);
+            LOG.error(ex);
         }
     }
 

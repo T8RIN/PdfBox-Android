@@ -1,0 +1,369 @@
+%!PS-Adobe-3.0 Resource-CMap
+%%DocumentNeededResources: ProcSet (CIDInit)
+%%DocumentNeededResources: CMap (UniJIS-UTF16-H)
+%%IncludeResource: ProcSet (CIDInit)
+%%IncludeResource: CMap (UniJIS-UTF16-H)
+%%BeginResource: CMap (UniJIS2004-UTF16-H)
+%%Title: (UniJIS2004-UTF16-H Adobe Japan1 7)
+%%Version: 1.022
+%%Copyright: -----------------------------------------------------------
+%%Copyright: Copyright 1990-2022 Adobe. All rights reserved.
+%%Copyright:
+%%Copyright: Redistribution and use in source and binary forms, with or
+%%Copyright: without modification, are permitted provided that the
+%%Copyright: following conditions are met:
+%%Copyright:
+%%Copyright: Redistributions of source code must retain the above
+%%Copyright: copyright notice, this list of conditions and the following
+%%Copyright: disclaimer.
+%%Copyright:
+%%Copyright: Redistributions in binary form must reproduce the above
+%%Copyright: copyright notice, this list of conditions and the following
+%%Copyright: disclaimer in the documentation and/or other materials
+%%Copyright: provided with the distribution.
+%%Copyright:
+%%Copyright: Neither the name of Adobe nor the names of its contributors
+%%Copyright: may be used to endorse or promote products derived from this
+%%Copyright: software without specific prior written permission.
+%%Copyright:
+%%Copyright: THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+%%Copyright: CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+%%Copyright: INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+%%Copyright: MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+%%Copyright: DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+%%Copyright: CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+%%Copyright: SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+%%Copyright: NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+%%Copyright: LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+%%Copyright: HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+%%Copyright: CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+%%Copyright: OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+%%Copyright: SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+%%Copyright: -----------------------------------------------------------
+%%Comment: Adobe-Japan1-7, expressed as a usecmap plus CID overrides.
+%%EndComments
+
+/CIDInit /ProcSet findresource begin
+
+12 dict begin
+
+begincmap
+
+/UniJIS-UTF16-H usecmap
+
+/CIDSystemInfo 3 dict dup begin
+  /Registry (Adobe) def
+  /Ordering (Japan1) def
+  /Supplement 7 def
+end def
+
+/CMapName /UniJIS2004-UTF16-H def
+/CMapVersion 1.022 def
+/CMapType 1 def
+
+/XUID [1 10 25619] def
+
+/WMode 0 def
+
+100 begincidchar
+<02c9> 129
+<02ca> 127
+<02cb> 65
+<030d> 15846
+<0fd6> 12182
+<207f> 15908
+<21f5> 8312
+<22c4> 12248
+<2329> 682
+<232a> 683
+<25fb> 12236
+<25fc> 12238
+<26aa> 12253
+<26ab> 12255
+<26cb> 12233
+<27bf> 20958
+<29c8> 12232
+<2b25> 12249
+<2b26> 12247
+<2b29> 12250
+<2b60> 12210
+<2b61> 12212
+<2b62> 12211
+<2b63> 12213
+<2b64> 12214
+<2b65> 12215
+<2b82> 12208
+<2b83> 12209
+<2b95> 8206
+<2b97> 12180
+<2e40> 15516
+<2f5b> 7965
+<301e> 12170
+<32ff> 23058
+<5026> 7674
+<50c5> 7662
+<5132> 7798
+<514e> 13949
+<51a4> 7817
+<537f> 7661
+<53a9> 20271
+<53c9> 20281
+<53db> 7978
+<53df> 14111
+<54ac> 20277
+<54e8> 7703
+<55b0> 7664
+<5632> 7821
+<5642> 7642
+<564c> 7721
+<56c0> 14116
+<5835> 7753
+<5906> 21371
+<5a29> 7791
+<5c51> 7666
+<5c60> 7754
+<5df7> 7679
+<5e96> 7792
+<5edf> 7786
+<5efb> 13673
+<5f98> 13538
+<5fbd> 7658
+<6062> 20269
+<609e> 21558
+<6108> 7802
+<6241> 7991
+<633a> 20286
+<633d> 7778
+<6357> 7743
+<6372> 7676
+<63c3> 7975
+<646f> 20264
+<647a> 7713
+<64b0> 7716
+<64e2> 7749
+<65a7> 20289
+<6666> 7650
+<66b5> 21722
+<6753> 7695
+<6756> 20282
+<6897> 20279
+<6962> 7768
+<696f> 13460
+<698a> 7686
+<6994> 7812
+<69cc> 7744
+<6a0b> 7780
+<6a3d> 7738
+<6adb> 7665
+<6b4e> 13915
+<6c72> 7966
+<6deb> 7637
+<6ea2> 7635
+<6eba> 7750
+<6f23> 7809
+<7015> 7787
+<701e> 7761
+<7026> 7741
+<7058> 7767
+<7078> 20270
+endcidchar
+
+100 begincidchar
+<707c> 7696
+<7149> 7810
+<714e> 7718
+<7152> 21933
+<717d> 7972
+<723a> 20294
+<724c> 7771
+<7259> 7965
+<72e1> 20278
+<7337> 14074
+<7511> 20284
+<7515> 20267
+<7526> 20283
+<75bc> 20175
+<77a5> 7790
+<7941> 7668
+<7947> 7659
+<79b0> 7769
+<79e4> 7773
+<7a17> 7782
+<7a7f> 7973
+<7ac8> 20285
+<7b08> 20263
+<7b75> 20266
+<7bad> 7974
+<7bb8> 7775
+<7bc7> 7979
+<7bdd> 7997
+<7c3e> 20265
+<7c7e> 20293
+<7c82> 20272
+<7feb> 7657
+<7ff0> 7656
+<8171> 20275
+<817f> 7728
+<8258> 14196
+<8292> 20292
+<82a6> 7961
+<8328> 7962
+<845b> 7652
+<84ec> 7794
+<8511> 14013
+<853d> 7789
+<85a9> 7688
+<85af> 7701
+<85f7> 7702
+<8654> 20274
+<86f8> 7733
+<8703> 20296
+<8755> 7709
+<8805> 20295
+<8956> 7645
+<8a0a> 13860
+<8a1d> 20268
+<8a3b> 7740
+<8a6e> 7720
+<8ab9> 13495
+<8afa> 7678
+<8b0e> 7766
+<8b2c> 7785
+<8b7f> 21074
+<8c79> 20222
+<8ced> 7756
+<8fbb> 8267
+<8fbf> 7735
+<8fc2> 7638
+<8fc4> 7980
+<8fe6> 7647
+<9017> 7711
+<9019> 7772
+<9022> 8266
+<903c> 7783
+<9041> 20287
+<905c> 7726
+<9061> 7722
+<912d> 7748
+<914b> 7698
+<91dc> 20290
+<9306> 7690
+<9375> 20276
+<939a> 7745
+<9453> 7801
+<9699> 20273
+<9771> 13624
+<9784> 7653
+<9798> 7708
+<97ad> 20291
+<98f4> 7634
+<9905> 7799
+<990c> 13650
+<9910> 7970
+<9957> 7968
+<99c1> 20288
+<9a19> 8003
+<9a4a> 22920
+<9bab> 20280
+<9bd6> 7689
+<9c2f> 7636
+<9c52> 7796
+<9d09> 14272
+endcidchar
+
+86 begincidchar
+<9d60> 7683
+<9fcc> 20156
+<a7b5> 15909
+<ab53> 15911
+<d82cdd32> 12269
+<d82cdd55> 12271
+<d83cdd30> 10901
+<d83cdd32> 10903
+<d83cdd33> 10904
+<d83cdd34> 10905
+<d83cdd35> 10906
+<d83cdd36> 10907
+<d83cdd37> 10908
+<d83cdd38> 10909
+<d83cdd39> 10910
+<d83cdd3a> 10911
+<d83cdd3b> 10912
+<d83cdd3c> 10913
+<d83cdd3e> 10915
+<d83cdd40> 10917
+<d83cdd41> 10918
+<d83cdd43> 10920
+<d83cdd44> 10921
+<d83cdd45> 10922
+<d83cdd47> 10924
+<d83cdd48> 10925
+<d83cdd49> 10926
+<d83cdd50> 10631
+<d83cdd51> 10632
+<d83cdd52> 10633
+<d83cdd53> 10634
+<d83cdd54> 10635
+<d83cdd55> 10636
+<d83cdd56> 10637
+<d83cdd58> 10639
+<d83cdd59> 10640
+<d83cdd5a> 10641
+<d83cdd5b> 10642
+<d83cdd5c> 10643
+<d83cdd5d> 10644
+<d83cdd5e> 10645
+<d83cdd60> 10647
+<d83cdd61> 10648
+<d83cdd62> 10649
+<d83cdd63> 10650
+<d83cdd64> 10651
+<d83cdd65> 10652
+<d83cdd66> 10653
+<d83cdd67> 10654
+<d83cdd68> 10655
+<d83cdd69> 10656
+<d83cdd70> 11713
+<d83cdd71> 11714
+<d83cdd72> 11715
+<d83cdd73> 11716
+<d83cdd74> 11717
+<d83cdd75> 11718
+<d83cdd76> 11719
+<d83cdd77> 11720
+<d83cdd78> 11721
+<d83cdd7a> 11723
+<d83cdd7d> 11726
+<d83cdd7e> 11727
+<d83cdd80> 11729
+<d83cdd81> 11730
+<d83cdd82> 11731
+<d83cdd83> 11732
+<d83cdd84> 11733
+<d83cdd85> 11734
+<d83cdd86> 11735
+<d83cdd87> 11736
+<d83cdd88> 11737
+<d83cdd89> 11738
+<d83cde02> 10985
+<d83cde37> 11024
+<d83ddf9c> 12244
+<d84ddff1> 20152
+<d875dd44> 13834
+<d878de78> 14187
+<d879dd69> 13863
+<d879deea> 14226
+<d884df50> 19130
+<fa20> 21073
+<fa40> 21072
+<fe17> 16329
+<fe18> 16330
+endcidchar
+
+endcmap
+CMapName currentdict /CMap defineresource pop
+end
+end
+
+%%EndResource
+%%EOF

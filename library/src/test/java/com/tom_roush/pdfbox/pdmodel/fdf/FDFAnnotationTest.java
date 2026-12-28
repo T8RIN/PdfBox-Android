@@ -16,6 +16,7 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
+import com.tom_roush.pdfbox.Loader;
 import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -38,7 +39,7 @@ public class FDFAnnotationTest
     public void loadXFDFAnnotations() throws IOException, URISyntaxException
     {
         File f = new File(FDFAnnotationTest.class.getResource("/pdfbox/com/tom_roush/pdfbox/pdmodel/fdf/xfdf-test-document-annotations.xml").toURI());
-        FDFDocument fdfDoc = FDFDocument.loadXFDF(f);
+        FDFDocument fdfDoc = Loader.loadXFDF(f);
         List<FDFAnnotation> fdfAnnots = fdfDoc.getCatalog().getFDF().getAnnotations();
         assertEquals(18, fdfAnnots.size());
 

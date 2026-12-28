@@ -19,11 +19,9 @@
 package com.tom_roush.fontbox.type1;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-
-import com.tom_roush.fontbox.util.Charsets;
-
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -45,7 +43,7 @@ public class Type1LexerTest
     public void testRealNumbers() throws IOException
     {
         String s = "/FontMatrix [1e-3 0e-3 0e-3 -1E-03 0 0 1.23 -1.23 ] readonly def";
-        Type1Lexer t1l = new Type1Lexer(s.getBytes(Charsets.US_ASCII));
+        Type1Lexer t1l = new Type1Lexer(s.getBytes(StandardCharsets.US_ASCII));
         List<Token> tokens = readTokens(t1l);
         Assert.assertEquals(Token.LITERAL, tokens.get(0).getKind());
         Assert.assertEquals("FontMatrix", tokens.get(0).getText());
@@ -76,7 +74,7 @@ public class Type1LexerTest
     public void testEmptyName() throws IOException
     {
         String s = "dup 127 / put";
-        Type1Lexer t1l = new Type1Lexer(s.getBytes(Charsets.US_ASCII));
+        Type1Lexer t1l = new Type1Lexer(s.getBytes(StandardCharsets.US_ASCII));
         Token nextToken;
         try
         {
@@ -97,7 +95,7 @@ public class Type1LexerTest
     public void testProcAndNameAndDictAndString() throws IOException
     {
         String s = "/ND {noaccess def} executeonly def \n 8#173 +2#110 \n%comment \n<< (string \\n \\r \\t \\b \\f \\\\ \\( \\) \\123) >>";
-        Type1Lexer t1l = new Type1Lexer(s.getBytes(Charsets.US_ASCII));
+        Type1Lexer t1l = new Type1Lexer(s.getBytes(StandardCharsets.US_ASCII));
         List<Token> tokens = readTokens(t1l);
         Assert.assertEquals(Token.LITERAL, tokens.get(0).getKind());
         Assert.assertEquals("ND", tokens.get(0).getText());
@@ -125,7 +123,7 @@ public class Type1LexerTest
     public void TestData() throws IOException
     {
         String s = "3 RD 123 ND";
-        Type1Lexer t1l = new Type1Lexer(s.getBytes(Charsets.US_ASCII));
+        Type1Lexer t1l = new Type1Lexer(s.getBytes(StandardCharsets.US_ASCII));
         List<Token> tokens = readTokens(t1l);
         Assert.assertEquals(Token.INTEGER, tokens.get(0).getKind());
         Assert.assertEquals(3, tokens.get(0).intValue());

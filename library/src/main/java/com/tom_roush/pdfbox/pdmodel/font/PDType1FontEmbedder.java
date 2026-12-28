@@ -16,24 +16,25 @@
  */
 package com.tom_roush.pdfbox.pdmodel.font;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.List;
 import com.tom_roush.fontbox.afm.FontMetrics;
+import com.tom_roush.fontbox.encoding.BuiltInEncoding;
 import com.tom_roush.fontbox.pfb.PfbParser;
 import com.tom_roush.fontbox.type1.Type1Font;
 import com.tom_roush.fontbox.util.BoundingBox;
+import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.common.PDStream;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.Encoding;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.GlyphList;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.Type1Encoding;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Embedded PDType1Font builder. Helper class to populate a PDType1Font from a PFB and AFM.
@@ -54,7 +55,7 @@ class PDType1FontEmbedder
      * @throws IOException If there is an error loading the data.
      */
     PDType1FontEmbedder(PDDocument doc, COSDictionary dict, InputStream pfbStream,
-        Encoding encoding) throws IOException
+                        Encoding encoding) throws IOException
     {
         dict.setItem(COSName.SUBTYPE, COSName.TYPE1);
 
@@ -87,7 +88,7 @@ class PDType1FontEmbedder
         dict.setName(COSName.BASE_FONT, type1.getName());
 
         // widths
-        List<Integer> widths = new ArrayList<Integer>(256);
+        List<Integer> widths = new ArrayList<>(256);
         for (int code = 0; code <= 255; code++)
         {
             String name = fontEncoding.getName(code);
@@ -97,17 +98,18 @@ class PDType1FontEmbedder
 
         dict.setInt(COSName.FIRST_CHAR, 0);
         dict.setInt(COSName.LAST_CHAR, 255);
-        dict.setItem(COSName.WIDTHS, COSArrayList.converterToCOSArray(widths));
+        dict.setItem(COSName.WIDTHS, COSArray.ofCOSIntegers(widths));
         dict.setItem(COSName.ENCODING, encoding);
     }
 
     /**
      * Returns a PDFontDescriptor for the given PFB.
+     *
+     * @throws IOException if the font bounding box isn't available
      */
-    static PDFontDescriptor buildFontDescriptor(Type1Font type1)
+    static PDFontDescriptor buildFontDescriptor(Type1Font type1) throws IOException
     {
-        boolean isSymbolic = type1.getEncoding()
-            instanceof com.tom_roush.fontbox.encoding.BuiltInEncoding;
+        boolean isSymbolic = type1.getEncoding() instanceof BuiltInEncoding;
         BoundingBox bbox = type1.getFontBBox();
         PDFontDescriptor fd = new PDFontDescriptor();
 
@@ -123,7 +125,6 @@ class PDType1FontEmbedder
         fd.setStemV(0); // for PDF/A
         return fd;
     }
-
 
     /**
      * Returns a PDFontDescriptor for the given AFM. Used only for Standard 14 fonts.

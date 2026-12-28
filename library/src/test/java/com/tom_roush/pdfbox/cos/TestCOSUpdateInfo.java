@@ -17,13 +17,10 @@
 
 package com.tom_roush.pdfbox.cos;
 
-import java.io.IOException;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 
 import org.junit.Test;
-
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 /**
  * Test class for {@link COSUpdateInfo}.
@@ -37,27 +34,27 @@ public class TestCOSUpdateInfo
     @Test
     public void testIsSetNeedToBeUpdate()
     {
+        COSDocumentState origin = new COSDocumentState();
+        origin.setParsing(false);
         // COSDictionary
         COSUpdateInfo testCOSDictionary = new COSDictionary();
+        testCOSDictionary.setNeedToBeUpdated(true);
+        assertFalse(testCOSDictionary.isNeedToBeUpdated());
+        testCOSDictionary.getUpdateState().setOriginDocumentState(origin);
         testCOSDictionary.setNeedToBeUpdated(true);
         assertTrue(testCOSDictionary.isNeedToBeUpdated());
         testCOSDictionary.setNeedToBeUpdated(false);
         assertFalse(testCOSDictionary.isNeedToBeUpdated());
 
         // COSObject
-        COSUpdateInfo testCOSObject;
-        try
-        {
-            testCOSObject = new COSObject(null);
-            testCOSObject.setNeedToBeUpdated(true);
-            assertTrue(testCOSObject.isNeedToBeUpdated());
-            testCOSObject.setNeedToBeUpdated(false);
-            assertFalse(testCOSObject.isNeedToBeUpdated());
-        }
-        catch (IOException e)
-        {
-            fail(e.getMessage());
-        }
+        COSUpdateInfo testCOSObject = new COSObject(null);
+        testCOSObject.setNeedToBeUpdated(true);
+        assertFalse(testCOSObject.isNeedToBeUpdated());
+        testCOSObject.getUpdateState().setOriginDocumentState(origin);
+        testCOSObject.setNeedToBeUpdated(true);
+        assertTrue(testCOSObject.isNeedToBeUpdated());
+        testCOSObject.setNeedToBeUpdated(false);
+        assertFalse(testCOSObject.isNeedToBeUpdated());
     }
 
 }

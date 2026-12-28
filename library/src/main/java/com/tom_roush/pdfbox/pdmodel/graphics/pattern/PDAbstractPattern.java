@@ -16,9 +16,9 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.pattern;
 
+import com.tom_roush.harmony.awt.geom.AffineTransform;
 import java.io.IOException;
 
-import com.tom_roush.harmony.awt.geom.AffineTransform;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSFloat;
@@ -37,17 +37,6 @@ public abstract class PDAbstractPattern implements COSObjectable
 
     /** Shading pattern type. */
     public static final int TYPE_SHADING_PATTERN = 2;
-
-    /**
-     * Create the correct PD Model pattern based on the COS base pattern.
-     * @param dictionary the COS pattern dictionary
-     * @return the newly created pattern object
-     * @throws IOException If we are unable to create the PDPattern object.
-     */
-    public static PDAbstractPattern create(COSDictionary dictionary) throws IOException
-    {
-        return create(dictionary, null);
-    }
 
     /**
      * Create the correct PD Model pattern based on the COS base pattern.
@@ -139,6 +128,8 @@ public abstract class PDAbstractPattern implements COSObjectable
 
     /**
      * Returns the pattern matrix, or the identity matrix is none is available.
+     *
+     * @return the pattern matrix
      */
     public Matrix getMatrix()
     {

@@ -16,19 +16,17 @@
  */
 package com.tom_roush.pdfbox.pdfparser;
 
-import android.util.Log;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSObjectKey;
@@ -65,7 +63,7 @@ public class XrefTrailerResolver
 
         private XRefType xrefType;
 
-        private final Map<COSObjectKey, Long> xrefTable = new HashMap<COSObjectKey, Long>();
+        private final Map<COSObjectKey, Long> xrefTable = new HashMap<>();
 
         /**
          *  Default constructor.
@@ -96,9 +94,12 @@ public class XrefTrailerResolver
         STREAM
     }
 
-    private final Map<Long, XrefTrailerObj> bytePosToXrefMap = new HashMap<Long, XrefTrailerObj>();
+    private final Map<Long, XrefTrailerObj> bytePosToXrefMap = new HashMap<>();
     private XrefTrailerObj curXrefTrailerObj   = null;
     private XrefTrailerObj resolvedXrefTrailer = null;
+
+    /** Log instance. */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog( XrefTrailerResolver.class );
 
     /**
      * Returns the first trailer if at least one exists.
@@ -112,7 +113,7 @@ public class XrefTrailerResolver
             return null;
         }
         Set<Long> offsets = bytePosToXrefMap.keySet();
-        SortedSet<Long> sortedOffset = new TreeSet<Long>(offsets);
+        SortedSet<Long> sortedOffset = new TreeSet<>(offsets);
         return bytePosToXrefMap.get(sortedOffset.first()).trailer;
     }
 
@@ -128,7 +129,7 @@ public class XrefTrailerResolver
             return null;
         }
         Set<Long> offsets = bytePosToXrefMap.keySet();
-        SortedSet<Long> sortedOffset = new TreeSet<Long>(offsets);
+        SortedSet<Long> sortedOffset = new TreeSet<>(offsets);
         return bytePosToXrefMap.get(sortedOffset.last()).trailer;
     }
 
@@ -175,10 +176,10 @@ public class XrefTrailerResolver
         if ( curXrefTrailerObj == null )
         {
             // should not happen...
-            Log.w("PdfBox-Android", "Cannot add XRef entry for '" + objKey.getNumber() + "' because XRef start was not signalled." );
+            LOG.warn( "Cannot add XRef entry for '" + objKey.getNumber() + "' because XRef start was not signalled." );
             return;
         }
-        // PDFBOX-3506 check before adding to the map, to avoid entries from the table being 
+        // PDFBOX-3506 check before adding to the map, to avoid entries from the table being
         // overwritten by obsolete entries in hybrid files (/XRefStm entry)
         if (!curXrefTrailerObj.xrefTable.containsKey(objKey) )
         {
@@ -196,7 +197,7 @@ public class XrefTrailerResolver
         if ( curXrefTrailerObj == null )
         {
             // should not happen...
-            Log.w("PdfBox-Android", "Cannot add trailer because XRef start was not signalled." );
+            LOG.warn( "Cannot add trailer because XRef start was not signalled." );
             return;
         }
         curXrefTrailerObj.trailer = trailer;
@@ -231,7 +232,7 @@ public class XrefTrailerResolver
     {
         if ( resolvedXrefTrailer != null )
         {
-            Log.w("PdfBox-Android", "Method must be called only ones with last startxref value." );
+            LOG.warn( "Method must be called only ones with last startxref value." );
             return;
         }
 
@@ -239,12 +240,12 @@ public class XrefTrailerResolver
         resolvedXrefTrailer.trailer = new COSDictionary();
 
         XrefTrailerObj curObj = bytePosToXrefMap.get( startxrefBytePosValue );
-        List<Long>  xrefSeqBytePos = new ArrayList<Long>();
+        List<Long>  xrefSeqBytePos = new ArrayList<>();
 
         if ( curObj == null )
         {
             // no XRef at given position
-            Log.w("PdfBox-Android", "Did not found XRef object at specified startxref position " + startxrefBytePosValue );
+            LOG.warn( "Did not found XRef object at specified startxref position " + startxrefBytePosValue );
 
             // use all objects in byte position order (last entries overwrite previous ones)
             xrefSeqBytePos.addAll( bytePosToXrefMap.keySet() );
@@ -268,7 +269,7 @@ public class XrefTrailerResolver
                 curObj = bytePosToXrefMap.get( prevBytePos );
                 if ( curObj == null )
                 {
-                    Log.w("PdfBox-Android", "Did not found XRef object pointed to by 'Prev' key at position " + prevBytePos );
+                    LOG.warn( "Did not found XRef object pointed to by 'Prev' key at position " + prevBytePos );
                     break;
                 }
                 xrefSeqBytePos.add( prevBytePos );
@@ -337,16 +338,16 @@ public class XrefTrailerResolver
         {
             return null;
         }
-        final Set<Long> refObjNrs = new HashSet<Long>();
+        final Set<Long> refObjNrs = new HashSet<>();
         final long cmpVal = - objstmObjNr;
 
-        for ( Entry<COSObjectKey,Long> xrefEntry : resolvedXrefTrailer.xrefTable.entrySet() )
+        resolvedXrefTrailer.xrefTable.forEach((key, value) ->
         {
-            if ( xrefEntry.getValue() == cmpVal )
+            if (value == cmpVal)
             {
-                refObjNrs.add( xrefEntry.getKey().getNumber() );
+                refObjNrs.add(key.getNumber());
             }
-        }
+        });
         return refObjNrs;
     }
 

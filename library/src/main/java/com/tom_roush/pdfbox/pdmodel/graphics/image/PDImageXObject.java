@@ -138,7 +138,7 @@ public final class PDImageXObject extends PDXObject implements PDImage
         super(stream, COSName.IMAGE);
         this.resources = resources;
         List<COSName> filters = stream.getFilters();
-        hasJPXFilter = filters != null && !filters.isEmpty() &&
+        hasJPXFilter = !filters.isEmpty() &&
             COSName.JPX_DECODE.equals(filters.get(filters.size() - 1));
     }
 
@@ -359,15 +359,13 @@ public final class PDImageXObject extends PDXObject implements PDImage
      */
     public static PDImageXObject createFromByteArray(PDDocument document, byte[] byteArray, String name) throws IOException
     {
-        FileType fileType;
-        try
-        {
-            fileType = FileTypeDetector.detectFileType(byteArray);
-        }
-        catch (IOException e)
-        {
-            throw new IOException("Could not determine file type: " + name, e);
-        }
+        return createFromByteArray(document, byteArray, name, null);
+    }
+
+    public static PDImageXObject createFromByteArray(PDDocument document, byte[] byteArray,
+        String name, CustomFactory customFactory) throws IOException
+    {
+        FileType fileType = FileTypeDetector.detectFileType(byteArray);
         if (fileType == null)
         {
             throw new IllegalArgumentException("Image type not supported: " + name);
@@ -395,8 +393,15 @@ public final class PDImageXObject extends PDXObject implements PDImage
         }
         if (fileType.equals(FileType.BMP) || fileType.equals(FileType.GIF) || fileType.equals(FileType.PNG))
         {
-            ByteArrayInputStream bais = new ByteArrayInputStream(byteArray);
-            Bitmap bim = BitmapFactory.decodeStream(bais);
+            if (customFactory != null)
+            {
+                return customFactory.createFromByteArray(document, byteArray);
+            }
+            Bitmap bim = BitmapFactory.decodeByteArray(byteArray, 0, byteArray.length);
+            if (bim == null)
+            {
+                throw new IOException("Cannot decode image: " + name);
+            }
             return LosslessFactory.createFromImage(document, bim);
         }
         throw new IllegalArgumentException("Image type " + fileType + " not supported: " + name);
@@ -444,6 +449,18 @@ public final class PDImageXObject extends PDXObject implements PDImage
         getCOSObject().setInt(COSName.STRUCT_PARENT, key);
     }
 
+    @Override
+    public RawImageRaster getRawRaster() throws IOException
+    {
+        return SampledImageReader.getRawRaster(this);
+    }
+
+    @Override
+    public Bitmap getRawImage() throws IOException
+    {
+        return SampledImageReader.getRawImage(this);
+    }
+
     /**
      * {@inheritDoc}
      * The returned images are cached via a SoftReference.
@@ -483,14 +500,14 @@ public final class PDImageXObject extends PDXObject implements PDImage
         else if (softMask != null)
         {
             image = applyMask(SampledImageReader.getRGBImage(this, region, subsampling, getColorKeyMask()),
-                softMask.getOpaqueImage(region, subsampling), softMask.getInterpolate(), true,
+                softMask.getOpaqueImage(maskRegion(softMask, region), subsampling), softMask.getInterpolate(), true,
                 extractMatte(softMask));
         }
         // explicit mask - to be applied only if /ImageMask true
         else if (mask != null && mask.isStencil())
         {
             image = applyMask(SampledImageReader.getRGBImage(this, region, subsampling, getColorKeyMask()),
-                mask.getOpaqueImage(region, subsampling), mask.getInterpolate(), false, null);
+                mask.getOpaqueImage(maskRegion(mask, region), subsampling), mask.getInterpolate(), false, null);
         }
         else
         {
@@ -506,6 +523,32 @@ public final class PDImageXObject extends PDXObject implements PDImage
         }
 
         return image;
+    }
+
+    // A mask spans the same user-space rectangle as the image, but may have its own resolution.
+    private Rect maskRegion(PDImageXObject mask, Rect region) throws IOException
+    {
+        if (region == null)
+        {
+            return null;
+        }
+        int width = getWidth();
+        int height = getHeight();
+        long maskWidth = mask.getWidth();
+        long maskHeight = mask.getHeight();
+        if (maskWidth == width && maskHeight == height)
+        {
+            return region;
+        }
+        Rect clipped = new Rect(0, 0, width, height);
+        if (maskWidth <= 0 || maskHeight <= 0 || !clipped.intersect(region))
+        {
+            throw new IOException("Invalid mask dimensions or image region");
+        }
+        return new Rect((int) (clipped.left * maskWidth / width),
+            (int) (clipped.top * maskHeight / height),
+            (int) ((clipped.right * maskWidth + width - 1) / width),
+            (int) ((clipped.bottom * maskHeight + height - 1) / height));
     }
 
     /**
@@ -944,7 +987,7 @@ public final class PDImageXObject extends PDXObject implements PDImage
     {
         List<COSName> filters = getStream().getFilters();
 
-        if (filters == null)
+        if (filters.isEmpty())
         {
             return "png";
         }

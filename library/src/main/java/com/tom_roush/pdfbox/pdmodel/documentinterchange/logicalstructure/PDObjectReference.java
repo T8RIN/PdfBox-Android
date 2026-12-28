@@ -18,7 +18,8 @@ package com.tom_roush.pdfbox.pdmodel.documentinterchange.logicalstructure;
 
 import java.io.IOException;
 
-import com.tom_roush.pdfbox.cos.COSBase;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSStream;
@@ -37,6 +38,10 @@ import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationUnknown;
  */
 public class PDObjectReference implements COSObjectable
 {
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDObjectReference.class);
 
     /**
      * TYPE of this object.
@@ -85,23 +90,22 @@ public class PDObjectReference implements COSObjectable
      */
     public COSObjectable getReferencedObject()
     {
-        COSBase obj = this.getCOSObject().getDictionaryObject(COSName.OBJ);
-        if (!(obj instanceof COSDictionary))
+        COSDictionary objDictionary = getCOSObject().getCOSDictionary(COSName.OBJ);
+        if (objDictionary == null)
         {
             return null;
         }
         try
         {
-            if (obj instanceof COSStream)
+            if (objDictionary instanceof COSStream)
             {
-                PDXObject xobject = PDXObject.createXObject(obj, null); // <-- TODO: valid?
+                PDXObject xobject = PDXObject.createXObject(objDictionary, null); // <-- TODO: valid?
                 if (xobject != null)
                 {
                     return xobject;
                 }
             }
-            COSDictionary objDictionary  = (COSDictionary)obj;
-            PDAnnotation annotation = PDAnnotation.createAnnotation(obj);
+            PDAnnotation annotation = PDAnnotation.createAnnotation(objDictionary);
             /*
              * COSName.TYPE is optional, so if annotation is of type unknown and
              * COSName.TYPE is not COSName.ANNOT it still may be an annotation.
@@ -109,13 +113,14 @@ public class PDObjectReference implements COSObjectable
              * what else can be the target of the object reference?
              */
             if (!(annotation instanceof PDAnnotationUnknown)
-                || COSName.ANNOT.equals(objDictionary.getDictionaryObject(COSName.TYPE)))
+                    || COSName.ANNOT.equals(objDictionary.getCOSName(COSName.TYPE)))
             {
                 return annotation;
             }
         }
         catch (IOException exception)
         {
+            LOG.debug("Couldn't get the referenced object - returning null instead", exception);
             // this can only happen if the target is an XObject.
         }
         return null;

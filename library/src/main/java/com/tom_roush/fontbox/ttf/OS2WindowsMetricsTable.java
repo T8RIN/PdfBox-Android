@@ -16,8 +16,7 @@
  */
 package com.tom_roush.fontbox.ttf;
 
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.EOFException;
 import java.io.IOException;
 
@@ -30,6 +29,10 @@ import java.io.IOException;
  */
 public class OS2WindowsMetricsTable extends TTFTable
 {
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(OS2WindowsMetricsTable.class);
 
     /**
      * Weight class constant.
@@ -219,9 +222,9 @@ public class OS2WindowsMetricsTable extends TTFTable
     private int usBreakChar;
     private int usMaxContext;
 
-    OS2WindowsMetricsTable(TrueTypeFont font)
+    OS2WindowsMetricsTable()
     {
-        super(font);
+        super();
     }
 
     /**
@@ -738,6 +741,8 @@ public class OS2WindowsMetricsTable extends TTFTable
 
     /**
      * Returns the sxHeight.
+     *
+     * @return the sxHeight value
      */
     public int getHeight()
     {
@@ -746,6 +751,8 @@ public class OS2WindowsMetricsTable extends TTFTable
 
     /**
      * Returns the sCapHeight.
+     *
+     * @return the sCapHeight value
      */
     public int getCapHeight()
     {
@@ -754,6 +761,8 @@ public class OS2WindowsMetricsTable extends TTFTable
 
     /**
      * Returns the usDefaultChar.
+     *
+     * @return the usDefaultChar value
      */
     public int getDefaultChar()
     {
@@ -762,6 +771,8 @@ public class OS2WindowsMetricsTable extends TTFTable
 
     /**
      * Returns the usBreakChar.
+     *
+     * @return the usBreakChar value
      */
     public int getBreakChar()
     {
@@ -770,6 +781,8 @@ public class OS2WindowsMetricsTable extends TTFTable
 
     /**
      * Returns the usMaxContext.
+     *
+     * @return the usMaxContent value
      */
     public int getMaxContext()
     {
@@ -826,7 +839,7 @@ public class OS2WindowsMetricsTable extends TTFTable
         }
         catch (EOFException ex)
         {
-            Log.d("PdfBox-Android", "EOF, probably some legacy TrueType font");
+            LOG.debug("EOF, probably some legacy TrueType font");
             initialized = true;
             return;
         }
@@ -840,7 +853,7 @@ public class OS2WindowsMetricsTable extends TTFTable
             catch (EOFException ex)
             {
                 version = 0;
-                Log.w("PdfBox-Android", "Could not read all expected parts of version >= 1, setting version to 0", ex);
+                LOG.warn("Could not read all expected parts of version >= 1, setting version to 0", ex);
                 initialized = true;
                 return;
             }
@@ -858,7 +871,7 @@ public class OS2WindowsMetricsTable extends TTFTable
             catch (EOFException ex)
             {
                 version = 1;
-                Log.w("PdfBox-Android", "Could not read all expected parts of version >= 2, setting version to 1", ex);
+                LOG.warn("Could not read all expected parts of version >= 2, setting version to 1", ex);
                 initialized = true;
                 return;
             }

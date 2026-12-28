@@ -18,6 +18,7 @@ package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
@@ -25,7 +26,6 @@ import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.cos.COSString;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 import com.tom_roush.pdfbox.pdmodel.fdf.FDFField;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDFormFieldAdditionalActions;
@@ -225,14 +225,10 @@ public abstract class PDField implements COSObjectable
     public PDFormFieldAdditionalActions getActions()
     {
         COSDictionary aa = dictionary.getCOSDictionary(COSName.AA);
-        if (aa != null)
-        {
-            return new PDFormFieldAdditionalActions(aa);
-        }
-        return null;
+        return aa != null ? new PDFormFieldAdditionalActions(aa) : null;
     }
 
-    /**
+   /**
      * This will import a fdf field from a fdf document.
      *
      * @param fdfField The fdf field to import.
@@ -260,7 +256,7 @@ public abstract class PDField implements COSObjectable
             }
             else if (fieldValue instanceof COSArray && this instanceof PDChoice)
             {
-                ((PDChoice) this).setValue(COSArrayList.convertCOSStringCOSArrayToList((COSArray) fieldValue));
+                ((PDChoice) this).setValue(((COSArray) fieldValue).toCOSStringStringList());
             }
             else
             {
@@ -345,7 +341,7 @@ public abstract class PDField implements COSObjectable
                 if (name[nameIndex].equals(kidDictionary.getString(COSName.T)))
                 {
                     retval = PDField.fromDictionary(acroForm, kidDictionary,
-                        (PDNonTerminalField)this);
+                                                    (PDNonTerminalField)this);
                     if (retval != null && name.length > nameIndex + 1)
                     {
                         retval = retval.findKid(name, nameIndex + 1);
@@ -398,7 +394,7 @@ public abstract class PDField implements COSObjectable
         if (name.contains("."))
         {
             throw new IllegalArgumentException(
-                "A field partial name shall not contain a period character: " + name);
+                    "A field partial name shall not contain a period character: " + name);
         }
         dictionary.setString(COSName.T, name);
     }
@@ -478,7 +474,7 @@ public abstract class PDField implements COSObjectable
     public String toString()
     {
         return getFullyQualifiedName() + "{type: " + getClass().getSimpleName() + " value: " +
-            getInheritableAttribute(COSName.V) + "}";
+                getInheritableAttribute(COSName.V) + "}";
     }
 
     /**
@@ -507,6 +503,6 @@ public abstract class PDField implements COSObjectable
     @Override
     public int hashCode()
     {
-        return dictionary.hashCode();
+        return Objects.hash(dictionary);
     }
 }

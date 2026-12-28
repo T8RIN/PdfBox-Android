@@ -17,6 +17,10 @@
 
 package com.tom_roush.fontbox.ttf;
 
+import com.tom_roush.pdfbox.io.RandomAccessRead;
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.io.RandomAccessReadBufferedFile;
+import com.tom_roush.pdfbox.io.RandomAccessReadMemoryMappedFile;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
@@ -42,7 +46,7 @@ public class TrueTypeCollection implements Closeable
      */
     public TrueTypeCollection(File file) throws IOException
     {
-        this(new RAFDataStream(file, "r"));
+        this(new RandomAccessReadUnbufferedDataStream(new RandomAccessReadMemoryMappedFile(file)));
     }
 
     /**
@@ -53,16 +57,16 @@ public class TrueTypeCollection implements Closeable
      */
     public TrueTypeCollection(InputStream stream) throws IOException
     {
-        this(new MemoryTTFDataStream(stream));
+        this(new RandomAccessReadUnbufferedDataStream(new RandomAccessReadBuffer(stream)));
     }
 
     /**
-     * Creates a new TrueTypeCollection from a TTC stream.
+     * Creates a new TrueTypeCollection from a TTFDataStream.
      *
-     * @param stream The TTF file.
+     * @param stream A data stream to read.
      * @throws IOException If the font could not be parsed.
      */
-    TrueTypeCollection(TTFDataStream stream) throws IOException
+    private TrueTypeCollection(TTFDataStream stream) throws IOException
     {
         this.stream = stream;
 
@@ -96,7 +100,7 @@ public class TrueTypeCollection implements Closeable
      * Run the callback for each TT font in the collection.
      *
      * @param trueTypeFontProcessor the object with the callback method.
-     * @throws IOException
+     * @throws IOException if something went wrong when parsing any font or calling the TrueTypeFontProcessor
      */
     public void processAllFonts(TrueTypeFontProcessor trueTypeFontProcessor) throws IOException
     {
@@ -107,20 +111,52 @@ public class TrueTypeCollection implements Closeable
         }
     }
 
+    /**
+     * Run the callback for each TT font in the collection.
+     *
+     * @param trueTypeFontProcessor the object with the callback method.
+     * @throws IOException if something went wrong when parsing any font
+     */
+    public static void processAllFontHeaders(File ttcFile, TrueTypeFontHeadersProcessor trueTypeFontProcessor) throws IOException
+    {
+        try (
+                RandomAccessRead read = new RandomAccessReadBufferedFile(ttcFile);
+                TTFDataStream stream = new RandomAccessReadUnbufferedDataStream(read);
+                TrueTypeCollection ttc = new TrueTypeCollection(stream)
+        )
+        {
+            for (int i = 0; i < ttc.numFonts; i++)
+            {
+                TTFParser parser = ttc.createFontParserAtIndexAndSeek(i);
+                FontHeaders headers = parser.parseTableHeaders(new TTCDataStream(ttc.stream));
+                trueTypeFontProcessor.process(headers);
+            }
+        }
+    }
+
     private TrueTypeFont getFontAtIndex(int idx) throws IOException
+    {
+        synchronized (stream)
+        {
+            TTFParser parser = createFontParserAtIndexAndSeek(idx);
+            return parser.parse(new TTCDataStream(stream));
+        }
+    }
+
+    private TTFParser createFontParserAtIndexAndSeek(int idx) throws IOException
     {
         stream.seek(fontOffsets[idx]);
         TTFParser parser;
         if (stream.readTag().equals("OTTO"))
         {
-            parser = new OTFParser(false, true);
+            parser = new OTFParser(false);
         }
         else
         {
-            parser = new TTFParser(false, true);
+            parser = new TTFParser(false);
         }
         stream.seek(fontOffsets[idx]);
-        return parser.parse(new TTCDataStream(stream));
+        return parser;
     }
 
     /**
@@ -128,7 +164,7 @@ public class TrueTypeCollection implements Closeable
      *
      * @param name The postscript name of the font.
      * @return The found font, nor null if none is found.
-     * @throws IOException
+     * @throws IOException if there is an error reading the font data
      */
     public TrueTypeFont getFontByName(String name) throws IOException
     {
@@ -146,9 +182,19 @@ public class TrueTypeCollection implements Closeable
     /**
      * Implement the callback method to call {@link TrueTypeCollection#processAllFonts(TrueTypeFontProcessor)}.
      */
+    @FunctionalInterface
     public interface TrueTypeFontProcessor
     {
         void process(TrueTypeFont ttf) throws IOException;
+    }
+
+    /**
+     * Implement the callback method to call {@link TrueTypeCollection#processAllFontHeaders(File, TrueTypeFontHeadersProcessor)}.
+     */
+    @FunctionalInterface
+    public interface TrueTypeFontHeadersProcessor
+    {
+        void process(FontHeaders fontHeaders);
     }
 
     @Override

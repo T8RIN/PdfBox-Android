@@ -46,6 +46,7 @@ public class PDUserAttributeObject extends PDAttributeObject
     }
 
     /**
+     * Constructor
      *
      * @param dictionary the dictionary
      */
@@ -62,9 +63,8 @@ public class PDUserAttributeObject extends PDAttributeObject
      */
     public List<PDUserProperty> getOwnerUserProperties()
     {
-        COSArray p = (COSArray) this.getCOSObject()
-            .getDictionaryObject(COSName.P);
-        List<PDUserProperty> properties = new ArrayList<PDUserProperty>(p.size());
+        COSArray p = getCOSObject().getCOSArray(COSName.P);
+        List<PDUserProperty> properties = new ArrayList<>(p.size());
         for (int i = 0; i < p.size(); i++)
         {
             properties.add(
@@ -95,7 +95,7 @@ public class PDUserAttributeObject extends PDAttributeObject
      */
     public void addUserProperty(PDUserProperty userProperty)
     {
-        COSArray p = this.getCOSObject().getCOSArray(COSName.P);
+        COSArray p = getCOSObject().getCOSArray(COSName.P);
         p.add(userProperty);
         this.notifyChanged();
     }
@@ -111,13 +111,17 @@ public class PDUserAttributeObject extends PDAttributeObject
         {
             return;
         }
-        COSArray p = this.getCOSObject().getCOSArray(COSName.P);
-        p.remove(userProperty.getCOSObject());
-        this.notifyChanged();
+        COSArray p = getCOSObject().getCOSArray(COSName.P);
+        if (p.remove(userProperty.getCOSObject()))
+        {
+            this.notifyChanged();
+        }
     }
 
     /**
-     * @param userProperty the changed user property.
+     * Notify a possible change of user properties.
+     *
+     * @param userProperty the user property which might have be changed
      */
     public void userPropertyChanged(PDUserProperty userProperty)
     {
@@ -127,9 +131,7 @@ public class PDUserAttributeObject extends PDAttributeObject
     @Override
     public String toString()
     {
-        return super.toString() +
-            ", userProperties=" +
-            this.getOwnerUserProperties();
+        return super.toString() + ", userProperties=" + this.getOwnerUserProperties();
     }
 
 }

@@ -91,7 +91,7 @@ public class PDActionEmbeddedGoTo extends PDAction
                 if (!(page instanceof COSInteger))
                 {
                     throw new IllegalArgumentException(
-                        "Destination of a GoToE action must be an integer");
+                            "Destination of a GoToE action must be an integer");
                 }
             }
         }
@@ -173,18 +173,14 @@ public class PDActionEmbeddedGoTo extends PDAction
      */
     public PDTargetDirectory getTargetDirectory()
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.T);
-        if (base instanceof COSDictionary)
-        {
-            return new PDTargetDirectory((COSDictionary) base);
-        }
-        return null;
+        COSDictionary targetDict = getCOSObject().getCOSDictionary(COSName.T);
+        return targetDict != null ? new PDTargetDirectory(targetDict) : null;
     }
 
     /**
      * Sets the target directory.
      *
-     * @param targetDirectory the target directory.
+     * @param targetDirectory the target directory
      */
     public void setTargetDirectory(PDTargetDirectory targetDirectory)
     {

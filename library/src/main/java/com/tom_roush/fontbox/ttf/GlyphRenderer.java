@@ -17,13 +17,10 @@
 package com.tom_roush.fontbox.ttf;
 
 import android.graphics.Path;
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-
-import com.tom_roush.pdfbox.android.PDFBoxConfig;
 
 /**
  * This class provides a glyph to Path conversion for true type fonts.
@@ -40,7 +37,9 @@ import com.tom_roush.pdfbox.android.PDFBoxConfig;
  */
 class GlyphRenderer
 {
-    private GlyphDescription glyphDescription;
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(GlyphRenderer.class);
+
+    private final GlyphDescription glyphDescription;
 
     GlyphRenderer(GlyphDescription glyphDescription)
     {
@@ -78,7 +77,7 @@ class GlyphRenderer
                 endPtOfContourIndex = -1;
             }
             points[i] = new Point(gd.getXCoordinate(i), gd.getYCoordinate(i),
-                (gd.getFlags(i) & GlyfDescript.ON_CURVE) != 0, endPt);
+                    (gd.getFlags(i) & GlyfDescript.ON_CURVE) != 0, endPt);
         }
         return points;
     }
@@ -100,7 +99,7 @@ class GlyphRenderer
             {
                 Point firstPoint = points[start];
                 Point lastPoint = points[p];
-                List<Point> contour = new ArrayList<Point>((p - start) + 3);
+                List<Point> contour = new ArrayList<>((p - start) + 3);
                 for (int q = start; q <= p; ++q)
                 {
                     contour.add(points[q]);
@@ -150,28 +149,28 @@ class GlyphRenderer
     private void moveTo(Path path, Point point)
     {
         path.moveTo(point.x, point.y);
-        if (PDFBoxConfig.isDebugEnabled())
+        if (LOG.isTraceEnabled())
         {
-            Log.d("PdfBox-Android", "moveTo: " + String.format(Locale.US, "%d,%d", point.x, point.y));
+            LOG.trace("moveTo: " + String.format(Locale.US, "%d,%d", point.x, point.y));
         }
     }
 
     private void lineTo(Path path, Point point)
     {
         path.lineTo(point.x, point.y);
-        if (PDFBoxConfig.isDebugEnabled())
+        if (LOG.isTraceEnabled())
         {
-            Log.d("PdfBox-Android", "lineTo: " + String.format(Locale.US, "%d,%d", point.x, point.y));
+            LOG.trace("lineTo: " + String.format(Locale.US, "%d,%d", point.x, point.y));
         }
     }
 
     private void quadTo(Path path, Point ctrlPoint, Point point)
     {
         path.quadTo(ctrlPoint.x, ctrlPoint.y, point.x, point.y);
-        if (PDFBoxConfig.isDebugEnabled())
+        if (LOG.isTraceEnabled())
         {
-            Log.d("PdfBox-Android", "quadTo: " + String.format(Locale.US, "%d,%d %d,%d", ctrlPoint.x, ctrlPoint.y,
-                point.x, point.y));
+            LOG.trace("quadTo: " + String.format(Locale.US, "%d,%d %d,%d", ctrlPoint.x, ctrlPoint.y,
+                    point.x, point.y));
         }
     }
 
@@ -214,7 +213,7 @@ class GlyphRenderer
         public String toString()
         {
             return String.format(Locale.US, "Point(%d,%d,%s,%s)", x, y, onCurve ? "onCurve" : "",
-                endOfContour ? "endOfContour" : "");
+                    endOfContour ? "endOfContour" : "");
         }
     }
 

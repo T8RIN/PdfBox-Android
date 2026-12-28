@@ -16,18 +16,16 @@
  */
 package com.tom_roush.fontbox.ttf;
 
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Set;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
+import java.util.Set;
 
 /**
  * A "cmap" subtable.
@@ -36,6 +34,8 @@ import java.util.Map.Entry;
  */
 public class CmapSubtable implements CmapLookup
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(CmapSubtable.class);
+
     private static final long LEAD_OFFSET = 0xD800l - (0x10000 >> 10);
     private static final long SURROGATE_OFFSET = 0x10000l - (0xD800 << 10) - 0xDC00;
 
@@ -43,7 +43,7 @@ public class CmapSubtable implements CmapLookup
     private int platformEncodingId;
     private long subTableOffset;
     private int[] glyphIdToCharacterCode;
-    private final Map<Integer, List<Integer>> glyphIdToCharacterCodeMultiple = new HashMap<Integer, List<Integer>>();
+    private final Map<Integer, List<Integer>> glyphIdToCharacterCodeMultiple = new HashMap<>();
     private Map<Integer, Integer> characterCodeToGlyphId = Collections.emptyMap();
 
     /**
@@ -88,35 +88,35 @@ public class CmapSubtable implements CmapLookup
 
         switch (subtableFormat)
         {
-            case 0:
-                processSubtype0(data);
-                break;
-            case 2:
-                processSubtype2(data, numGlyphs);
-                break;
-            case 4:
-                processSubtype4(data, numGlyphs);
-                break;
-            case 6:
-                processSubtype6(data, numGlyphs);
-                break;
-            case 8:
-                processSubtype8(data, numGlyphs);
-                break;
-            case 10:
-                processSubtype10(data, numGlyphs);
-                break;
-            case 12:
-                processSubtype12(data, numGlyphs);
-                break;
-            case 13:
-                processSubtype13(data, numGlyphs);
-                break;
-            case 14:
-                processSubtype14(data, numGlyphs);
-                break;
-            default:
-                throw new IOException("Unknown cmap format:" + subtableFormat);
+        case 0:
+            processSubtype0(data);
+            break;
+        case 2:
+            processSubtype2(data, numGlyphs);
+            break;
+        case 4:
+            processSubtype4(data, numGlyphs);
+            break;
+        case 6:
+            processSubtype6(data, numGlyphs);
+            break;
+        case 8:
+            processSubtype8(data, numGlyphs);
+            break;
+        case 10:
+            processSubtype10(data, numGlyphs);
+            break;
+        case 12:
+            processSubtype12(data, numGlyphs);
+            break;
+        case 13:
+            processSubtype13(data, numGlyphs);
+            break;
+        case 14:
+            processSubtype14(data, numGlyphs);
+            break;
+        default:
+            throw new IOException("Unknown cmap format:" + subtableFormat);
         }
     }
 
@@ -140,10 +140,10 @@ public class CmapSubtable implements CmapLookup
         }
 
         glyphIdToCharacterCode = newGlyphIdToCharacterCode(numGlyphs);
-        characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
+        characterCodeToGlyphId = new HashMap<>(numGlyphs);
         if (numGlyphs == 0)
         {
-            Log.w("PdfBox-Android", "subtable has no glyphs");
+            LOG.warn("subtable has no glyphs");
             return;
         }
         // -- Read all sub header
@@ -220,10 +220,10 @@ public class CmapSubtable implements CmapLookup
         }
 
         if (startCode < 0 || startCode > 0x0010FFFF || (startCode + numChars) > 0x0010FFFF
-            || ((startCode + numChars) >= 0x0000D800 && (startCode + numChars) <= 0x0000DFFF))
+                || ((startCode + numChars) >= 0x0000D800 && (startCode + numChars) <= 0x0000DFFF))
         {
             throw new IOException("Invalid character codes, " +
-                String.format("startCode: 0x%X, numChars: %d", startCode, numChars));
+                    String.format("startCode: 0x%X, numChars: %d", startCode, numChars));
 
         }
     }
@@ -240,10 +240,10 @@ public class CmapSubtable implements CmapLookup
         int maxGlyphId = 0;
         long nbGroups = data.readUnsignedInt();
         glyphIdToCharacterCode = newGlyphIdToCharacterCode(numGlyphs);
-        characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
+        characterCodeToGlyphId = new HashMap<>(numGlyphs);
         if (numGlyphs == 0)
         {
-            Log.w("PdfBox-Android", "subtable has no glyphs");
+            LOG.warn("subtable has no glyphs");
             return;
         }
         for (long i = 0; i < nbGroups; ++i)
@@ -270,13 +270,13 @@ public class CmapSubtable implements CmapLookup
                 long glyphIndex = startGlyph + j;
                 if (glyphIndex >= numGlyphs)
                 {
-                    Log.w("PdfBox-Android", "Format 12 cmap contains an invalid glyph index");
+                    LOG.warn("Format 12 cmap contains an invalid glyph index");
                     break;
                 }
 
                 if (firstCode + j > 0x10FFFF)
                 {
-                    Log.w("PdfBox-Android", "Format 12 cmap contains character beyond UCS-4");
+                    LOG.warn("Format 12 cmap contains character beyond UCS-4");
                 }
 
                 maxGlyphId = Math.max(maxGlyphId, (int) glyphIndex);
@@ -297,10 +297,10 @@ public class CmapSubtable implements CmapLookup
     {
         long nbGroups = data.readUnsignedInt();
         glyphIdToCharacterCode = newGlyphIdToCharacterCode(numGlyphs);
-        characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
+        characterCodeToGlyphId = new HashMap<>(numGlyphs);
         if (numGlyphs == 0)
         {
-            Log.w("PdfBox-Android", "subtable has no glyphs");
+            LOG.warn("subtable has no glyphs");
             return;
         }
         for (long i = 0; i < nbGroups; ++i)
@@ -311,7 +311,7 @@ public class CmapSubtable implements CmapLookup
 
             if (glyphId > numGlyphs)
             {
-                Log.w("PdfBox-Android", "Format 13 cmap contains an invalid glyph index");
+                LOG.warn("Format 13 cmap contains an invalid glyph index");
                 break;
             }
 
@@ -321,7 +321,7 @@ public class CmapSubtable implements CmapLookup
             }
 
             if ((endCode > 0 && endCode < firstCode) || endCode > 0x0010FFFF
-                || (endCode >= 0x0000D800 && endCode <= 0x0000DFFF))
+                    || (endCode >= 0x0000D800 && endCode <= 0x0000DFFF))
             {
                 throw new IOException("Invalid character code " + String.format("0x%X", endCode));
             }
@@ -335,7 +335,7 @@ public class CmapSubtable implements CmapLookup
 
                 if (firstCode + j > 0x10FFFF)
                 {
-                    Log.w("PdfBox-Android", "Format 13 cmap contains character beyond UCS-4");
+                    LOG.warn("Format 13 cmap contains character beyond UCS-4");
                 }
 
                 glyphIdToCharacterCode[(int) glyphId] = (int) (firstCode + j);
@@ -355,7 +355,7 @@ public class CmapSubtable implements CmapLookup
     {
         // Unicode Variation Sequences (UVS)
         // see http://blogs.adobe.com/CCJKType/2013/05/opentype-cmap-table-ramblings.html
-        Log.w("PdfBox-Android", "Format 14 cmap table is not supported and will be ignored");
+        LOG.warn("Format 14 cmap table is not supported and will be ignored");
     }
 
     /**
@@ -374,7 +374,7 @@ public class CmapSubtable implements CmapLookup
         {
             return;
         }
-        characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
+        characterCodeToGlyphId = new HashMap<>(numGlyphs);
         int[] glyphIdArray = data.readUnsignedShortArray(entryCount);
         int maxGlyphId = 0;
         for (int i = 0; i < entryCount; i++)
@@ -406,7 +406,7 @@ public class CmapSubtable implements CmapLookup
         long idRangeOffsetPosition = data.getCurrentPosition();
         int[] idRangeOffset = data.readUnsignedShortArray(segCount);
 
-        characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
+        characterCodeToGlyphId = new HashMap<>(numGlyphs);
         int maxGlyphId = 0;
 
         for (int i = 0; i < segCount; i++)
@@ -448,7 +448,7 @@ public class CmapSubtable implements CmapLookup
          */
         if (characterCodeToGlyphId.isEmpty())
         {
-            Log.w("PdfBox-Android", "cmap format 4 subtable is empty");
+            LOG.warn("cmap format 4 subtable is empty");
             return;
         }
         buildGlyphIdToCharacterCodeLookup(maxGlyphId);
@@ -457,28 +457,28 @@ public class CmapSubtable implements CmapLookup
     private void buildGlyphIdToCharacterCodeLookup(int maxGlyphId)
     {
         glyphIdToCharacterCode = newGlyphIdToCharacterCode(maxGlyphId + 1);
-        for (Entry<Integer, Integer> entry : characterCodeToGlyphId.entrySet())
+        characterCodeToGlyphId.forEach((key, value) ->
         {
-            if (glyphIdToCharacterCode[entry.getValue()] == -1)
+            if (glyphIdToCharacterCode[value] == -1)
             {
                 // add new value to the array
-                glyphIdToCharacterCode[entry.getValue()] = entry.getKey();
+                glyphIdToCharacterCode[value] = key;
             }
             else
             {
                 // there is already a mapping for the given glyphId
-                List<Integer> mappedValues = glyphIdToCharacterCodeMultiple.get(entry.getValue());
+                List<Integer> mappedValues = glyphIdToCharacterCodeMultiple.get(value);
                 if (mappedValues == null)
                 {
-                    mappedValues = new ArrayList<Integer>(2);
-                    glyphIdToCharacterCodeMultiple.put(entry.getValue(), mappedValues);
-                    mappedValues.add(glyphIdToCharacterCode[entry.getValue()]);
+                    mappedValues = new ArrayList<>(2);
+                    glyphIdToCharacterCodeMultiple.put(value, mappedValues);
+                    mappedValues.add(glyphIdToCharacterCode[value]);
                     // mark value as multiple mapping
-                    glyphIdToCharacterCode[entry.getValue()] = Integer.MIN_VALUE;
+                    glyphIdToCharacterCode[value] = Integer.MIN_VALUE;
                 }
-                mappedValues.add(entry.getKey());
+                mappedValues.add(key);
             }
-        }
+        });
     }
 
     /**
@@ -511,13 +511,13 @@ public class CmapSubtable implements CmapLookup
         }
         long startGlyphIndexOffset = data.getCurrentPosition();
         glyphIdToCharacterCode = newGlyphIdToCharacterCode(numGlyphs);
-        characterCodeToGlyphId = new HashMap<Integer, Integer>(numGlyphs);
+        characterCodeToGlyphId = new HashMap<>(numGlyphs);
         if (numGlyphs == 0)
         {
-            Log.w("PdfBox-Android", "subtable has no glyphs");
+            LOG.warn("subtable has no glyphs");
             return;
         }
-        Set<Integer> logged = new HashSet<Integer>();
+        Set<Integer> logged = new HashSet<>();
         boolean maxLoggingReached = false;
         for (int i = 0; i <= maxSubHeaderIndex; ++i)
         {
@@ -552,11 +552,11 @@ public class CmapSubtable implements CmapLookup
                 {
                     if (!maxLoggingReached && !logged.contains(p))
                     {
-                        Log.w("PdfBox-Android", "glyphId " + p + " for charcode " + charCode + " ignored, numGlyphs is " + numGlyphs);
+                        LOG.warn("glyphId " + p + " for charcode " + charCode + " ignored, numGlyphs is " + numGlyphs);
                         logged.add(p);
                         if (logged.size() > 10)
                         {
-                            Log.w("PdfBox-Android", "too many bad glyphIds, more won't be reported for this table");
+                            LOG.warn("too many bad glyphIds, more won't be reported for this table");
                             maxLoggingReached = true;
                         }
                     }
@@ -579,7 +579,7 @@ public class CmapSubtable implements CmapLookup
     {
         byte[] glyphMapping = data.read(256);
         glyphIdToCharacterCode = newGlyphIdToCharacterCode(256);
-        characterCodeToGlyphId = new HashMap<Integer, Integer>(glyphMapping.length);
+        characterCodeToGlyphId = new HashMap<>(glyphMapping.length);
         for (int i = 0; i < glyphMapping.length; i++)
         {
             int glyphIndex = glyphMapping[i] & 0xFF;
@@ -644,36 +644,6 @@ public class CmapSubtable implements CmapLookup
         return glyphId == null ? 0 : glyphId;
     }
 
-    /**
-     * Returns the character code for the given GID, or null if there is none.
-     *
-     * @param gid glyph id
-     * @return character code
-     *
-     * @deprecated the mapping may be ambiguous, see {@link #getCharCodes(int)}. The first mapped value is returned by
-     * default.
-     */
-    @Deprecated
-    public Integer getCharacterCode(int gid)
-    {
-        int code = getCharCode(gid);
-        if (code == -1)
-        {
-            return null;
-        }
-        // ambiguous mapping
-        if (code == Integer.MIN_VALUE)
-        {
-            List<Integer> mappedValues = glyphIdToCharacterCodeMultiple.get(gid);
-            if (mappedValues != null)
-            {
-                // use the first mapping
-                return mappedValues.get(0);
-            }
-        }
-        return code;
-    }
-
     private int getCharCode(int gid)
     {
         if (gid < 0 || glyphIdToCharacterCode == null || gid >= glyphIdToCharacterCode.length)
@@ -704,15 +674,14 @@ public class CmapSubtable implements CmapLookup
             List<Integer> mappedValues = glyphIdToCharacterCodeMultiple.get(gid);
             if (mappedValues != null)
             {
-                codes = new ArrayList<Integer>(mappedValues);
+                codes = new ArrayList<>(mappedValues);
                 // sort the list to provide a reliable order
                 Collections.sort(codes);
             }
         }
         else
         {
-            codes = new ArrayList<Integer>(1);
-            codes.add(code);
+            codes = Collections.singletonList(code);
         }
         return codes;
     }

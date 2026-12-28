@@ -16,16 +16,15 @@
  */
 package com.tom_roush.pdfbox.pdmodel.common;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
+import java.util.Set;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -41,6 +40,8 @@ import com.tom_roush.pdfbox.cos.COSString;
  */
 public abstract class PDNameTreeNode<T extends COSObjectable> implements COSObjectable
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDNameTreeNode.class);
+
     private final COSDictionary node;
     private PDNameTreeNode<T> parent;
 
@@ -115,7 +116,7 @@ public abstract class PDNameTreeNode<T extends COSObjectable> implements COSObje
         COSArray kids = node.getCOSArray(COSName.KIDS);
         if( kids != null )
         {
-            List<PDNameTreeNode<T>> pdObjects = new ArrayList<PDNameTreeNode<T>>(kids.size());
+            List<PDNameTreeNode<T>> pdObjects = new ArrayList<>(kids.size());
             for( int i=0; i<kids.size(); i++ )
             {
                 COSBase base = kids.getObject(i);
@@ -126,12 +127,12 @@ public abstract class PDNameTreeNode<T extends COSObjectable> implements COSObje
                 }
                 else
                 {
-                    Log.w("PdfBox-Android", "Bad child node at position " + i);
+                    LOG.warn("Bad child node at position " + i);
                     childNode = createChildNode(new COSDictionary());
                 }
                 pdObjects.add(childNode);
             }
-            retval = new COSArrayList<PDNameTreeNode<T>>(pdObjects, kids);
+            retval = new COSArrayList<>(pdObjects, kids);
         }
 
         return retval;
@@ -148,11 +149,8 @@ public abstract class PDNameTreeNode<T extends COSObjectable> implements COSObje
     {
         if (kids != null && !kids.isEmpty())
         {
-            for (PDNameTreeNode<T> kidsNode : kids)
-            {
-                kidsNode.setParent(this);
-            }
-            node.setItem( COSName.KIDS, COSArrayList.converterToCOSArray( kids ) );
+            kids.forEach(kidsNode -> kidsNode.setParent(this));
+            node.setItem(COSName.KIDS, new COSArray(kids));
             // root nodes with kids don't have Names
             if (isRootNode())
             {
@@ -163,7 +161,7 @@ public abstract class PDNameTreeNode<T extends COSObjectable> implements COSObje
         {
             // remove kids
             node.setItem(COSName.KIDS, null);
-            // remove Limits 
+            // remove Limits
             node.setItem(COSName.LIMITS, null);
         }
         calculateLimits();
@@ -209,7 +207,7 @@ public abstract class PDNameTreeNode<T extends COSObjectable> implements COSObje
                 catch (IOException exception)
                 {
                     node.setItem(COSName.LIMITS, null);
-                    Log.e("PdfBox-Android", "Error while calculating the Limits of a PageNameTreeNode:", exception);
+                    LOG.error("Error while calculating the Limits of a PageNameTreeNode:", exception);
                 }
             }
         }
@@ -241,13 +239,13 @@ public abstract class PDNameTreeNode<T extends COSObjectable> implements COSObje
                     upperLimit.compareTo(lowerLimit) < 0 ||
                     (lowerLimit.compareTo(name) <= 0 && upperLimit.compareTo(name) >= 0))
                 {
-                    return childNode.getValue( name );
+                    return childNode.getValue(name);
                 }
             }
         }
         else
         {
-            Log.w("PdfBox-Android", "NameTreeNode does not have \"names\" nor \"kids\" objects.");
+            LOG.warn("NameTreeNode does not have \"names\" nor \"kids\" objects.");
         }
         return null;
     }
@@ -268,10 +266,10 @@ public abstract class PDNameTreeNode<T extends COSObjectable> implements COSObje
         if( namesArray != null )
         {
             int size = namesArray.size();
-            Map<String, T> names = new LinkedHashMap<String, T>(size);
+            Map<String, T> names = new LinkedHashMap<>(size);
             if (namesArray.size() % 2 != 0)
             {
-                Log.w("PdfBox-Android", "Names array has odd size: " + size);
+                LOG.warn("Names array has odd size: " + size);
             }
             for (int i = 0; i + 1 < size; i += 2)
             {
@@ -327,7 +325,7 @@ public abstract class PDNameTreeNode<T extends COSObjectable> implements COSObje
         else
         {
             COSArray array = new COSArray();
-            List<String> keys = new ArrayList<String>(names.keySet());
+            List<String> keys = new ArrayList<>(names.keySet());
             Collections.sort(keys);
             for (String key : keys)
             {

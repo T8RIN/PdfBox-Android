@@ -58,18 +58,6 @@ public class PDCryptFilterDictionary implements COSObjectable
      * This will get the dictionary associated with this crypt filter dictionary.
      *
      * @return The COS dictionary that this object wraps.
-     * @deprecated use {@link #getCOSObject()}
-     */
-    @Deprecated
-    public COSDictionary getCOSDictionary()
-    {
-        return cryptFilterDictionary;
-    }
-
-    /**
-     * This will get the dictionary associated with this crypt filter dictionary.
-     *
-     * @return The COS dictionary that this object wraps.
      */
     @Override
     public COSDictionary getCOSObject()
@@ -98,8 +86,8 @@ public class PDCryptFilterDictionary implements COSObjectable
         return cryptFilterDictionary.getInt( COSName.LENGTH, 40 );
     }
 
-    /**
-     * This will set the crypt filter method. 
+     /**
+     * This will set the crypt filter method.
      * Allowed values are: NONE, V2, AESV2, AESV3
      *
      * @param cfm name of the crypt filter method.
@@ -111,7 +99,7 @@ public class PDCryptFilterDictionary implements COSObjectable
     }
 
     /**
-     * This will return the crypt filter method. 
+     * This will return the crypt filter method.
      * Allowed values are: NONE, V2, AESV2, AESV3
      *
      * @return the name of the crypt filter method.

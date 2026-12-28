@@ -16,13 +16,12 @@
  */
 package com.tom_roush.fontbox.cmap;
 
-import java.io.File;
-import java.io.IOException;
-
 import com.tom_roush.fontbox.ttf.CmapLookup;
 import com.tom_roush.fontbox.ttf.TTFParser;
 import com.tom_roush.fontbox.ttf.TrueTypeFont;
-
+import com.tom_roush.pdfbox.io.RandomAccessReadBufferedFile;
+import java.io.File;
+import java.io.IOException;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -62,9 +61,35 @@ public class TestCMap
     {
         String fontPath = "target/pdfs/NotoEmoji-Regular.ttf";
         assumeTrue(new File(fontPath).exists());
-        TrueTypeFont ttf = new TTFParser().parse(fontPath);
+        TrueTypeFont ttf = new TTFParser().parse(new RandomAccessReadBufferedFile(fontPath));
         CmapLookup cmap = ttf.getUnicodeCmapLookup(false);
         Assert.assertEquals(886, cmap.getGlyphId(0x1F681));
         ttf.close();
+    }
+
+    @Test
+    public void testInheritedByteCodes()
+    {
+        CMap base = new CMap();
+        byte[] singleByte = { (byte) 0xff };
+        byte[] threeBytes = { 1, 2, 3 };
+        byte[] fourBytes = { 0, 1, 2, 3 };
+        base.addCharMapping(singleByte, "A");
+        base.addCharMapping(threeBytes, "B");
+        base.addCharMapping(fourBytes, "C");
+        base.addCIDMapping(singleByte, 123);
+
+        CMap derived = new CMap();
+        derived.useCmap(base);
+        Assert.assertArrayEquals(singleByte, derived.getCodesFromUnicode("A"));
+        Assert.assertArrayEquals(threeBytes, derived.getCodesFromUnicode("B"));
+        Assert.assertArrayEquals(fourBytes, derived.getCodesFromUnicode("C"));
+        Assert.assertEquals("B", derived.toUnicode(threeBytes));
+        Assert.assertEquals("C", derived.toUnicode(fourBytes));
+        Assert.assertEquals("C", derived.toUnicode(0x010203, 4));
+
+        derived.addCIDMapping(singleByte, 456);
+        Assert.assertEquals(123, base.toCID(singleByte));
+        Assert.assertEquals(456, derived.toCID(singleByte));
     }
 }

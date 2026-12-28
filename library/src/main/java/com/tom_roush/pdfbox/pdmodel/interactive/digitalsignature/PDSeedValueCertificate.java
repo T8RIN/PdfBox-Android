@@ -24,7 +24,6 @@ import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSString;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 
 /**
@@ -215,7 +214,7 @@ public class PDSeedValueCertificate implements COSObjectable
     /**
      * Returns list of byte arrays that contains DER-encoded X.509v3 certificates
      *
-     * @return a list of bytes arrays representing the subject.
+     * @return list of byte arrays containing DER-encoded X.509v3 certificates
      */
     public List<byte[]> getSubject()
     {
@@ -272,7 +271,7 @@ public class PDSeedValueCertificate implements COSObjectable
      * Returns list of maps that contains subject distinguished names like [(cn: John Doe, o: Doe), (cn: John Smith)]
      * both keys are typically of the form 'cn', 'o', 'email', '2.5.4.43'; and values are text strings.
      *
-     * @return a list of maps containing the subject distinguished names
+     * @return list maps that contains subject distinguished names
      */
     public List<Map<String, String>> getSubjectDN()
     {
@@ -280,13 +279,13 @@ public class PDSeedValueCertificate implements COSObjectable
         if (cosArray != null)
         {
             List<? extends COSBase> subjectDNList = cosArray.toList();
-            List<Map<String, String>> result = new LinkedList<Map<String, String>>();
+            List<Map<String, String>> result = new LinkedList<>();
             for (COSBase subjectDNItem : subjectDNList)
             {
                 if (subjectDNItem instanceof COSDictionary)
                 {
                     COSDictionary subjectDNItemDict = (COSDictionary) subjectDNItem;
-                    Map<String, String> subjectDNMap = new HashMap<String, String>();
+                    Map<String, String> subjectDNMap = new HashMap<>();
                     for (COSName key : subjectDNItemDict.keySet())
                     {
                         subjectDNMap.put(key.getName(), subjectDNItemDict.getString(key));
@@ -309,18 +308,14 @@ public class PDSeedValueCertificate implements COSObjectable
      */
     public void setSubjectDN(List<Map<String, String>> subjectDN)
     {
-        List<COSDictionary> subjectDNDict = new LinkedList<COSDictionary>();
+        List<COSDictionary> subjectDNDict = new LinkedList<>();
         for (Map<String, String> subjectDNItem : subjectDN)
         {
             COSDictionary dict = new COSDictionary();
-            for (Map.Entry<String, String> entry : subjectDNItem.entrySet())
-            {
-                dict.setItem(entry.getKey(), new COSString(entry.getValue()));
-            }
+            subjectDNItem.forEach((key, value) -> dict.setItem(key, new COSString(value)));
             subjectDNDict.add(dict);
         }
-        dictionary.setItem(COSName.SUBJECT_DN,
-            COSArrayList.converterToCOSArray(subjectDNDict));
+        dictionary.setItem(COSName.SUBJECT_DN, new COSArray(subjectDNDict));
     }
 
     /**
@@ -339,14 +334,14 @@ public class PDSeedValueCertificate implements COSObjectable
      * <li>decipherOnly</li>
      * </ol>
      *
-     * @return list of key usages
+     * @return list of key usages of certificate strings
      */
     public List<String> getKeyUsage()
     {
         COSArray array = dictionary.getCOSArray(COSName.KEY_USAGE);
         if (array != null)
         {
-            List<String> keyUsageExtensions = new LinkedList<String>();
+            List<String> keyUsageExtensions = new LinkedList<>();
             for (COSBase item : array)
             {
                 if (item instanceof COSString)
@@ -382,7 +377,7 @@ public class PDSeedValueCertificate implements COSObjectable
     public void setKeyUsage(List<String> keyUsageExtensions)
     {
         dictionary.setItem(COSName.KEY_USAGE,
-            COSArrayList.converterToCOSArray(keyUsageExtensions));
+                COSArray.ofCOSStrings(keyUsageExtensions));
     }
 
     /**
@@ -424,12 +419,21 @@ public class PDSeedValueCertificate implements COSObjectable
      * @param decipherOnly char that is one of {0, 1, X}
      */
     public void addKeyUsage(char digitalSignature, char nonRepudiation, char keyEncipherment,
-        char dataEncipherment, char keyAgreement, char keyCertSign, char cRLSign,
-        char encipherOnly, char decipherOnly)
+            char dataEncipherment, char keyAgreement, char keyCertSign, char cRLSign,
+            char encipherOnly, char decipherOnly)
     {
-        String string = "" + digitalSignature + nonRepudiation + keyEncipherment + dataEncipherment
-            + keyAgreement + keyCertSign + cRLSign + encipherOnly + decipherOnly;
-        addKeyUsage(string);
+        StringBuilder builder = new StringBuilder();
+        builder.append(digitalSignature);
+        builder.append(nonRepudiation);
+        builder.append(keyEncipherment);
+        builder.append(dataEncipherment);
+        builder.append(keyAgreement);
+        builder.append(keyCertSign);
+        builder.append(cRLSign);
+        builder.append(encipherOnly);
+        builder.append(decipherOnly);
+
+        addKeyUsage(builder.toString());
     }
 
     /**
@@ -449,7 +453,7 @@ public class PDSeedValueCertificate implements COSObjectable
     /**
      * Returns list of array of bytes of DER-encoded X.509v3 certificates
      *
-     * @return a list of byte arrays representing the issuer
+     * @return list of array of bytes of DER-encoded X.509v3 certificates
      */
     public List<byte[]> getIssuer()
     {
@@ -505,7 +509,7 @@ public class PDSeedValueCertificate implements COSObjectable
      * Returns A list of array of bytes that contain Object Identifiers (OIDs) of the certificate policies that must be
      * present in the signing certificate
      *
-     * @return an array of object identifiers.
+     * @return list of array of bytes that contain Object Identifiers of the certificate policies
      */
     public List<byte[]> getOID()
     {
@@ -528,7 +532,7 @@ public class PDSeedValueCertificate implements COSObjectable
     /**
      * works like {@link #setOID(List)} but for one object
      *
-     * @param oid the object identifier.
+     * @param oid Object Identifier of a certificate policy to be added
      */
     public void addOID(byte[] oid)
     {
@@ -544,7 +548,7 @@ public class PDSeedValueCertificate implements COSObjectable
     /**
      * removes an OID from the list
      *
-     * @param oid the object identifier to be removed.
+     * @param oid Object Identifier of the certificate policy to be removed
      */
     public void removeOID(byte[] oid)
     {
@@ -558,7 +562,7 @@ public class PDSeedValueCertificate implements COSObjectable
     /**
      * returns String of the URL
      *
-     * @return the URL
+     * @return string of the URL
      */
     public String getURL()
     {
@@ -622,7 +626,7 @@ public class PDSeedValueCertificate implements COSObjectable
 
     private static List<byte[]> getListOfByteArraysFromCOSArray(COSArray array)
     {
-        List<byte[]> result = new LinkedList<byte[]>();
+        List<byte[]> result = new LinkedList<>();
         for (COSBase item : array)
         {
             if (item instanceof COSString)
@@ -636,11 +640,7 @@ public class PDSeedValueCertificate implements COSObjectable
     private static COSArray convertListOfByteArraysToCOSArray(List<byte[]> strings)
     {
         COSArray array = new COSArray();
-        for (byte[] string : strings)
-        {
-            array.add(new COSString(string));
-        }
+        strings.forEach(s -> array.add(new COSString(s)));
         return array;
     }
-
 }

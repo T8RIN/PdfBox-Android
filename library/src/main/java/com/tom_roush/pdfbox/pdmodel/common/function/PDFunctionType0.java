@@ -16,13 +16,13 @@
  */
 package com.tom_roush.pdfbox.pdmodel.common.function;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.io.InputStream;
 
 import com.tom_roush.harmony.javax.imageio.stream.ImageInputStream;
 import com.tom_roush.harmony.javax.imageio.stream.MemoryCacheImageInputStream;
+
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSInteger;
@@ -40,19 +40,24 @@ public class PDFunctionType0 extends PDFunction
 {
 
     /**
-     * An array of 2 x m numbers specifying the linear mapping of input values 
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDFunctionType0.class);
+
+    /**
+     * An array of 2 x m numbers specifying the linear mapping of input values
      * into the domain of the function's sample table. Default value: [ 0 (Size0
      * - 1) 0 (Size1 - 1) ...].
      */
     private COSArray encode = null;
     /**
-     * An array of 2 x n numbers specifying the linear mapping of sample values 
+     * An array of 2 x n numbers specifying the linear mapping of sample values
      * into the range appropriate for the function's output values. Default
      * value: same as the value of Range
      */
     private COSArray decode = null;
     /**
-     * An array of m positive integers specifying the number of samples in each 
+     * An array of m positive integers specifying the number of samples in each
      * input dimension of the sample table.
      */
     private COSArray size = null;
@@ -96,7 +101,7 @@ public class PDFunctionType0 extends PDFunction
     }
 
     /**
-     * Get the number of bits that the output value will take up.  
+     * Get the number of bits that the output value will take up.
      *
      * Valid values are 1,2,4,8,12,16,24,32.
      *
@@ -133,7 +138,7 @@ public class PDFunctionType0 extends PDFunction
     /**
      * Returns all encode values as COSArray.
      *
-     * @return the encode array. 
+     * @return the encode array.
      */
     private COSArray getEncodeValues()
     {
@@ -159,7 +164,7 @@ public class PDFunctionType0 extends PDFunction
     /**
      * Returns all decode values as COSArray.
      *
-     * @return the decode array. 
+     * @return the decode array.
      */
     private COSArray getDecodeValues()
     {
@@ -385,28 +390,27 @@ public class PDFunctionType0 extends PDFunction
                 samples = new int[arraySize][nOut];
                 int bitsPerSample = getBitsPerSample();
                 int index = 0;
-                try
+                try (InputStream is = getPDStream().createInputStream())
                 {
                     // PDF spec 1.7 p.171:
-                    // Each sample value is represented as a sequence of BitsPerSample bits. 
+                    // Each sample value is represented as a sequence of BitsPerSample bits.
                     // Successive values are adjacent in the bit stream; there is no padding at byte boundaries.
-                    InputStream inputStream = getPDStream().createInputStream();
-                    ImageInputStream mciis = new MemoryCacheImageInputStream(inputStream);
-                    for (int i = 0; i < arraySize; i++)
+                    try (ImageInputStream mciis = new MemoryCacheImageInputStream(is))
                     {
-                        for (int k = 0; k < nOut; k++)
+                        for (int i = 0; i < arraySize; i++)
                         {
-                            // TODO will this cast work properly for 32 bitsPerSample or should we use long[]?
-                            samples[index][k] = (int) mciis.readBits(bitsPerSample);
+                            for (int k = 0; k < nOut; k++)
+                            {
+                                // TODO will this cast work properly for 32 bitsPerSample or should we use long[]?
+                                samples[index][k] = (int) mciis.readBits(bitsPerSample);
+                            }
+                            index++;
                         }
-                        index++;
                     }
-                    mciis.close();
-                    inputStream.close();
                 }
                 catch (IOException exception)
                 {
-                    Log.e("PdfBox-Android", "IOException while reading the sample values of this function.", exception);
+                    LOG.error("IOException while reading the sample values of this function.", exception);
                 }
             }
             return samples;
@@ -414,8 +418,8 @@ public class PDFunctionType0 extends PDFunction
     }
 
     /**
-     * {@inheritDoc}
-     */
+    * {@inheritDoc}
+    */
     @Override
     public float[] eval(float[] input) throws IOException
     {

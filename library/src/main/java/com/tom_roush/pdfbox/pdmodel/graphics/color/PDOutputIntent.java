@@ -16,10 +16,10 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.color;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSStream;
@@ -62,7 +62,7 @@ public final class PDOutputIntent implements COSObjectable
     }
 
     @Override
-    public COSBase getCOSObject()
+    public COSDictionary getCOSObject()
     {
         return dictionary;
     }
@@ -113,13 +113,21 @@ public final class PDOutputIntent implements COSObjectable
     }
 
     private PDStream configureOutputProfile(PDDocument doc, InputStream colorProfile)
-        throws IOException
+            throws IOException
     {
-//        ICC_Profile icc = ICC_Profile.getInstance(colorProfile);
-//        PDStream stream = new PDStream(doc, new ByteArrayInputStream(icc.getData()), COSName.FLATE_DECODE);
-//        stream.getCOSObject().setInt(COSName.N, icc.getNumComponents()); TODO: PdfBox-Android
-        PDStream stream = new PDStream(doc, colorProfile, COSName.FLATE_DECODE);
-        stream.getStream().setInt(COSName.N, 3);
+        BufferedInputStream input = new BufferedInputStream(colorProfile);
+        input.mark(128);
+        byte[] header = new byte[128];
+        new java.io.DataInputStream(input).readFully(header);
+        input.reset();
+        if (header[36] != 'a' || header[37] != 'c' || header[38] != 's' || header[39] != 'p')
+        {
+            throw new IllegalArgumentException("Invalid ICC profile");
+        }
+        String space = new String(header, 16, 4, java.nio.charset.StandardCharsets.US_ASCII);
+        int components = "GRAY".equals(space) ? 1 : "CMYK".equals(space) ? 4 : 3;
+        PDStream stream = new PDStream(doc, input, COSName.FLATE_DECODE);
+        stream.getCOSObject().setInt(COSName.N, components);
         return stream;
     }
-}  
+}

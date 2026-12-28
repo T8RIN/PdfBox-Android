@@ -17,8 +17,8 @@
 
 package com.tom_roush.pdfbox.pdmodel.font.encoding;
 
-import java.util.Map;
 import com.tom_roush.pdfbox.cos.COSBase;
+import java.util.Map;
 
 /**
  * A font's built-in encoding.
@@ -34,10 +34,7 @@ public class BuiltInEncoding extends Encoding
      */
     public BuiltInEncoding(Map<Integer, String> codeToName)
     {
-        for (Map.Entry<Integer, String> entry : codeToName.entrySet())
-        {
-            add(entry.getKey(), entry.getValue());
-        }
+        codeToName.forEach(this::add);
     }
 
     @Override

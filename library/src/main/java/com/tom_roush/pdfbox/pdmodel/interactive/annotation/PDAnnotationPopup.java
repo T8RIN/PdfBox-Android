@@ -18,6 +18,8 @@ package com.tom_roush.pdfbox.pdmodel.interactive.annotation;
 
 import java.io.IOException;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 
@@ -28,6 +30,7 @@ import com.tom_roush.pdfbox.cos.COSName;
  */
 public class PDAnnotationPopup extends PDAnnotation
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDAnnotationPopup.class);
 
     /**
      * The type of annotation.
@@ -92,15 +95,18 @@ public class PDAnnotationPopup extends PDAnnotation
         try
         {
             PDAnnotation ann = PDAnnotation.createAnnotation(getCOSObject()
-                .getDictionaryObject(COSName.PARENT, COSName.P));
+                    .getDictionaryObject(COSName.PARENT, COSName.P));
             if (!(ann instanceof PDAnnotationMarkup))
             {
+                LOG.error("parent annotation is of type " + ann.getClass().getSimpleName() +
+                        " but should be of type PDAnnotationMarkup");
                 return null;
             }
             return (PDAnnotationMarkup) ann;
         }
         catch (IOException ioe)
         {
+            LOG.debug("An exception while trying to get the parent markup - ignoring", ioe);
             // Couldn't construct the annotation, so return null i.e. do nothing
             return null;
         }

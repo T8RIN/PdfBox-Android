@@ -77,7 +77,7 @@ import org.bouncycastle.util.Arrays;
  * @see PublicKeyProtectionPolicy to see how to protect document with this security handler.
  * @author Benoit Guillon
  */
-public final class PublicKeySecurityHandler extends SecurityHandler
+public final class PublicKeySecurityHandler extends SecurityHandler<PublicKeyProtectionPolicy>
 {
     /** The filter name. */
     public static final String FILTER = "Adobe.PubSec";
@@ -99,8 +99,7 @@ public final class PublicKeySecurityHandler extends SecurityHandler
      */
     public PublicKeySecurityHandler(PublicKeyProtectionPolicy publicKeyProtectionPolicy)
     {
-        setProtectionPolicy(publicKeyProtectionPolicy);
-        setKeyLength(publicKeyProtectionPolicy.getEncryptionKeyLength());
+        super(publicKeyProtectionPolicy);
     }
 
     /**
@@ -119,14 +118,14 @@ public final class PublicKeySecurityHandler extends SecurityHandler
      */
     @Override
     public void prepareForDecryption(PDEncryption encryption, COSArray documentIDArray,
-        DecryptionMaterial decryptionMaterial)
-        throws IOException
+            DecryptionMaterial decryptionMaterial)
+            throws IOException
     {
         if (!(decryptionMaterial instanceof PublicKeyDecryptionMaterial))
         {
             throw new IOException(
-                "Provided decryption material is not compatible with the document - "
-                    + "did you pass a null keyStore?");
+                    "Provided decryption material is not compatible with the document - "
+                            + "did you pass a null keyStore?");
         }
 
         PDCryptFilterDictionary defaultCryptFilterDictionary = encryption.getDefaultCryptFilterDictionary();
@@ -183,7 +182,7 @@ public final class PublicKeySecurityHandler extends SecurityHandler
                 byte[] recipientBytes = recipientFieldString.getBytes();
                 CMSEnvelopedData data = new CMSEnvelopedData(recipientBytes);
                 Collection<RecipientInformation> recipCertificatesIt = data.getRecipientInfos()
-                    .getRecipients();
+                        .getRecipients();
                 int j = 0;
                 for (RecipientInformation ri : recipCertificatesIt)
                 {
@@ -194,7 +193,8 @@ public final class PublicKeySecurityHandler extends SecurityHandler
                     {
                         foundRecipient = true;
                         PrivateKey privateKey = (PrivateKey) material.getPrivateKey();
-                        // Keep key operations with the key provider (e.g. AndroidKeyStore).
+                        // might need to call setContentProvider() if we use PKI token, see
+                        // http://bouncy-castle.1462172.n4.nabble.com/CMSException-exception-unwrapping-key-key-invalid-unknown-key-type-passed-to-RSA-td4658109.html
                         envelopedData = ri.getContent(new JceKeyTransEnvelopedRecipient(privateKey)
                             .setContentProvider(SecurityProvider.getProvider()));
                         break;
@@ -217,7 +217,7 @@ public final class PublicKeySecurityHandler extends SecurityHandler
             if (!foundRecipient || envelopedData == null)
             {
                 throw new IOException("The certificate matches none of " + array.size()
-                    + " recipient entries" + extraInfo.toString());
+                        + " recipient entries" + extraInfo.toString());
             }
             if (envelopedData.length != 24)
             {
@@ -245,7 +245,7 @@ public final class PublicKeySecurityHandler extends SecurityHandler
             for (byte[] recipientFieldsByte : recipientFieldsBytes)
             {
                 System.arraycopy(recipientFieldsByte, 0, sha1Input, sha1InputOffset,
-                    recipientFieldsByte.length);
+                        recipientFieldsByte.length);
                 sha1InputOffset += recipientFieldsByte.length;
             }
 
@@ -269,14 +269,14 @@ public final class PublicKeySecurityHandler extends SecurityHandler
                     mdResult = MessageDigests.getSHA256().digest(sha1Input);
                 }
 
-                // detect whether AES encryption is used. This assumes that the encryption algo is 
+                // detect whether AES encryption is used. This assumes that the encryption algo is
                 // stored in the PDCryptFilterDictionary
                 // However, crypt filters are used only when V is 4 or 5.
                 if (defaultCryptFilterDictionary != null)
                 {
                     COSName cryptFilterMethod = defaultCryptFilterDictionary.getCryptFilterMethod();
                     setAES(COSName.AESV2.equals(cryptFilterMethod) ||
-                        COSName.AESV3.equals(cryptFilterMethod));
+                           COSName.AESV3.equals(cryptFilterMethod));
                 }
             }
             else
@@ -288,22 +288,14 @@ public final class PublicKeySecurityHandler extends SecurityHandler
             setEncryptionKey(new byte[getKeyLength() / 8]);
             System.arraycopy(mdResult, 0, getEncryptionKey(), 0, getKeyLength() / 8);
         }
-        catch (CMSException e)
-        {
-            throw new IOException(e);
-        }
-        catch (KeyStoreException e)
-        {
-            throw new IOException(e);
-        }
-        catch (CertificateEncodingException e)
+        catch (CMSException | KeyStoreException | CertificateEncodingException e)
         {
             throw new IOException(e);
         }
     }
 
     private void appendCertInfo(StringBuilder extraInfo, KeyTransRecipientId ktRid,
-        X509Certificate certificate, X509CertificateHolder materialCert)
+            X509Certificate certificate, X509CertificateHolder materialCert)
     {
         BigInteger ridSerialNumber = ktRid.getSerialNumber();
         if (ridSerialNumber != null)
@@ -446,7 +438,7 @@ public final class PublicKeySecurityHandler extends SecurityHandler
 
     private byte[][] computeRecipientsField(byte[] seed) throws GeneralSecurityException, IOException
     {
-        PublicKeyProtectionPolicy protectionPolicy = (PublicKeyProtectionPolicy) getProtectionPolicy();
+        PublicKeyProtectionPolicy protectionPolicy = getProtectionPolicy();
         byte[][] recipientsField = new byte[protectionPolicy.getNumberOfRecipients()][];
         Iterator<PublicKeyRecipient> it = protectionPolicy.getRecipientsIterator();
         int i = 0;
@@ -463,7 +455,8 @@ public final class PublicKeySecurityHandler extends SecurityHandler
             byte three = (byte)(permission >>> 16);
             byte four = (byte)(permission >>> 24);
 
-            System.arraycopy(seed, 0, pkcs7input, 0, 20); // put this seed in the pkcs7 input
+            // put this seed in the pkcs7 input
+            System.arraycopy(seed, 0, pkcs7input, 0, 20);
 
             pkcs7input[20] = four;
             pkcs7input[21] = three;
@@ -482,7 +475,7 @@ public final class PublicKeySecurityHandler extends SecurityHandler
     }
 
     private ASN1Primitive createDERForRecipient(byte[] in, X509Certificate cert)
-        throws IOException, GeneralSecurityException
+            throws IOException, GeneralSecurityException
     {
         String algorithm = PKCSObjectIdentifiers.RC2_CBC.getId();
         AlgorithmParameterGenerator apg;
@@ -499,7 +492,7 @@ public final class PublicKeySecurityHandler extends SecurityHandler
         {
             // happens when using the command line app .jar file
             throw new IOException("Could not find a suitable javax.crypto provider for algorithm " +
-                algorithm + "; possible reason: using an unsigned .jar file", e);
+                    algorithm + "; possible reason: using an unsigned .jar file", e);
         }
         catch (NoSuchPaddingException e)
         {
@@ -509,9 +502,11 @@ public final class PublicKeySecurityHandler extends SecurityHandler
 
         AlgorithmParameters parameters = apg.generateParameters();
 
-        ASN1InputStream input = new ASN1InputStream(parameters.getEncoded("ASN.1"));
-        ASN1Primitive object = input.readObject();
-        input.close();
+        ASN1Primitive object;
+        try (ASN1InputStream input = new ASN1InputStream(parameters.getEncoded("ASN.1")))
+        {
+            object = input.readObject();
+        }
 
         keygen.init(128);
         SecretKey secretkey = keygen.generateKey();
@@ -524,7 +519,7 @@ public final class PublicKeySecurityHandler extends SecurityHandler
 
         AlgorithmIdentifier algorithmId = new AlgorithmIdentifier(new ASN1ObjectIdentifier(algorithm), object);
         EncryptedContentInfo encryptedInfo =
-            new EncryptedContentInfo(PKCSObjectIdentifiers.data, algorithmId, new DEROctetString(bytes));
+                new EncryptedContentInfo(PKCSObjectIdentifiers.data, algorithmId, new DEROctetString(bytes));
         EnvelopedData enveloped = new EnvelopedData(null, set, encryptedInfo, (ASN1Set) null);
 
         ContentInfo contentInfo = new ContentInfo(PKCSObjectIdentifiers.envelopedData, enveloped);
@@ -533,30 +528,27 @@ public final class PublicKeySecurityHandler extends SecurityHandler
 
     private KeyTransRecipientInfo computeRecipientInfo(X509Certificate x509certificate, byte[] abyte0)
         throws IOException, CertificateEncodingException, InvalidKeyException,
-        BadPaddingException, IllegalBlockSizeException
+            BadPaddingException, IllegalBlockSizeException
     {
-        ASN1InputStream input = new ASN1InputStream(x509certificate.getTBSCertificate());
-        TBSCertificate certificate = TBSCertificate.getInstance(input.readObject());
-        input.close();
+        TBSCertificate certificate;
+        try (ASN1InputStream input = new ASN1InputStream(x509certificate.getTBSCertificate()))
+        {
+            certificate = TBSCertificate.getInstance(input.readObject());
+        }
 
         AlgorithmIdentifier algorithmId = certificate.getSubjectPublicKeyInfo().getAlgorithm();
 
         IssuerAndSerialNumber serial = new IssuerAndSerialNumber(
-            certificate.getIssuer(),
-            certificate.getSerialNumber().getValue());
+                certificate.getIssuer(),
+                certificate.getSerialNumber().getValue());
 
         Cipher cipher;
         try
         {
             cipher = Cipher.getInstance(algorithmId.getAlgorithm().getId(),
-                SecurityProvider.getProvider());
+                    SecurityProvider.getProvider());
         }
-        catch (NoSuchAlgorithmException e)
-        {
-            // should never happen, if this happens throw IOException instead
-            throw new RuntimeException("Could not find a suitable javax.crypto provider", e);
-        }
-        catch (NoSuchPaddingException e)
+        catch (NoSuchAlgorithmException | NoSuchPaddingException e)
         {
             // should never happen, if this happens throw IOException instead
             throw new RuntimeException("Could not find a suitable javax.crypto provider", e);

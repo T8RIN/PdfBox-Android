@@ -19,7 +19,7 @@ package com.tom_roush.pdfbox.rendering;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
+import android.graphics.PorterDuff;
 
 import java.io.IOException;
 
@@ -63,8 +63,6 @@ public class PDFRenderer
     private boolean subsamplingAllowed = false;
 
     private RenderDestination defaultDestination;
-
-    private Bitmap pageImage;
 
     private float imageDownscalingOptimizationThreshold = 0.5f;
 
@@ -149,7 +147,7 @@ public class PDFRenderer
     /**
      *
      * @return get the image downscaling optimization threshold. See
-     * {@link #getImageDownscalingOptimizationThreshold()} for details.
+     * {@link #setImageDownscalingOptimizationThreshold(float)} for details.
      */
     public float getImageDownscalingOptimizationThreshold()
     {
@@ -158,9 +156,8 @@ public class PDFRenderer
 
     /**
      * Set the image downscaling optimization threshold. This must be a value between 0 and 1. When
-     * rendering downscaled images and rendering hints are set to bicubic+quality and the scaling is
-     * smaller than the threshold, a more quality-optimized but slower method will be used. The
-     * default is 0.5 which is a good compromise.
+     * the scale is smaller than the threshold, images are progressively reduced before drawing
+     * to improve quality. The default is 0.5. Set to zero to disable this optimization.
      *
      * @param imageDownscalingOptimizationThreshold
      */
@@ -260,48 +257,17 @@ public class PDFRenderer
 
         int rotationAngle = page.getRotation();
 
-        Bitmap.Config bimType;
-        if (imageType != ImageType.ARGB && hasBlendMode(page))
+        // Earlier PorterDuff implementations of Multiply also multiply the two alphas.
+        boolean transparent = imageType == ImageType.ARGB ||
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && hasBlendMode(page);
+        boolean rotated = rotationAngle == 90 || rotationAngle == 270;
+        Bitmap image = Bitmap.createBitmap(rotated ? heightPx : widthPx,
+            rotated ? widthPx : heightPx, Bitmap.Config.ARGB_8888);
+        if (!transparent)
         {
-            // PDFBOX-4095: if the PDF has blending on the top level, draw on transparent background
-            // Inspired from PDF.js: if a PDF page uses any blend modes other than Normal,
-            // PDF.js renders everything on a fully transparent RGBA canvas. 
-            // Finally when the page has been rendered, PDF.js draws the RGBA canvas on a white canvas.
-            bimType = Bitmap.Config.ARGB_8888;
+            image.eraseColor(Color.WHITE);
         }
-        else
-        {
-            bimType = imageType.toBitmapConfig();
-        }
-
-        // swap width and height
-        Bitmap image;
-        if (rotationAngle == 90 || rotationAngle == 270)
-        {
-            image = Bitmap.createBitmap(heightPx, widthPx, bimType);
-        }
-        else
-        {
-            image = Bitmap.createBitmap(widthPx, heightPx, bimType);
-        }
-
-        pageImage = image;
-
-        // use a transparent background if the image type supports alpha
-        Paint paint = new Paint();
         Canvas canvas = new Canvas(image);
-        if (imageType == ImageType.ARGB)
-        {
-            paint.setColor(Color.TRANSPARENT);
-        }
-        else
-        {
-            paint.setColor(Color.WHITE);
-        }
-        paint.setStyle(Paint.Style.FILL);
-        canvas.drawRect(0, 0, image.getWidth(), image.getHeight(), paint);
-        paint.reset();
-
         transform(canvas, page.getRotation(), cropBox, scale, scale);
 
         // the end-user may provide a custom PageDrawer
@@ -309,75 +275,80 @@ public class PDFRenderer
             new PageDrawerParameters(this, page, subsamplingAllowed, destination,
                 imageDownscalingOptimizationThreshold);
         PageDrawer drawer = createPageDrawer(parameters);
-        drawer.drawPage(paint, canvas, cropBox);
+        drawer.drawPage(canvas, cropBox);
 
-        if (image.getConfig() != imageType.toBitmapConfig())
+        if (transparent && imageType != ImageType.ARGB)
         {
-            // PDFBOX-4095: draw temporary transparent image on white background
-            Bitmap newImage =
-                Bitmap.createBitmap(image.getWidth(), image.getHeight(), imageType.toBitmapConfig());
-            Canvas dstCanvas = new Canvas(newImage);
-            paint.setColor(Color.WHITE);
-            paint.setStyle(Paint.Style.FILL);
-            dstCanvas.drawRect(0, 0, image.getWidth(), image.getHeight(), paint);
-            dstCanvas.drawBitmap(image, 0.0f, 0.0f, paint);
-            image = newImage;
+            // PDFBOX-4095: composite onto white only after page blending has finished.
+            canvas.drawColor(Color.WHITE, PorterDuff.Mode.DST_OVER);
         }
-
+        if (imageType == ImageType.GRAY || imageType == ImageType.BINARY)
+        {
+            convertGray(image, imageType == ImageType.BINARY);
+        }
         return image;
+    }
+
+    private static void convertGray(Bitmap image, boolean binary)
+    {
+        int width = image.getWidth();
+        int[] row = new int[width];
+        for (int y = 0; y < image.getHeight(); y++)
+        {
+            image.getPixels(row, 0, width, 0, y, width, 1);
+            for (int x = 0; x < width; x++)
+            {
+                int c = row[x];
+                int gray = (299 * Color.red(c) + 587 * Color.green(c) + 114 * Color.blue(c) + 500) / 1000;
+                if (binary)
+                {
+                    gray = gray < 128 ? 0 : 255;
+                }
+                row[x] = Color.rgb(gray, gray, gray);
+            }
+            image.setPixels(row, 0, width, 0, y, width, 1);
+        }
     }
 
     /**
      * Renders a given page to a Canvas instance at 72 DPI.
-     * <p>
-     * Read {@link #renderPageToGraphics(int, Paint, Canvas, float, float, com.tom_roush.pdfbox.rendering.RenderDestination) renderPageToGraphics(int, Graphics2D, float, float, RenderDestination)}
-     * before using this.
      *
      * @param pageIndex the zero-based index of the page to be converted
-     * @param paint the Paint that will be used to draw the page
      * @param canvas the Canvas on which to draw the page
      * @throws IOException if the PDF cannot be read
      */
-    public void renderPageToGraphics(int pageIndex, Paint paint, Canvas canvas) throws IOException
+    public void renderPageToGraphics(int pageIndex, Canvas canvas) throws IOException
     {
-        renderPageToGraphics(pageIndex, paint, canvas, 1);
+        renderPageToGraphics(pageIndex, canvas, 1);
     }
 
     /**
      * Renders a given page to a Canvas instance.
-     * <p>
-     * Read {@link #renderPageToGraphics(int, Paint, Canvas, float, float, com.tom_roush.pdfbox.rendering.RenderDestination) renderPageToGraphics(int, Graphics2D, float, float, RenderDestination)}
-     * before using this.
      *
      * @param pageIndex the zero-based index of the page to be converted
-     * @param paint the Paint that will be used to draw the page
      * @param canvas the Canvas on which to draw the page
      * @param scale the scaling factor, where 1 = 72 DPI
      * @throws IOException if the PDF cannot be read
      */
-    public void renderPageToGraphics(int pageIndex, Paint paint, Canvas canvas, float scale)
+    public void renderPageToGraphics(int pageIndex, Canvas canvas, float scale)
         throws IOException
     {
-        renderPageToGraphics(pageIndex, paint, canvas, scale, scale);
+        renderPageToGraphics(pageIndex, canvas, scale, scale);
     }
 
     /**
      * Renders a given page to a Canvas instance.
-     * <p>
-     * Read {@link #renderPageToGraphics(int, Paint, Canvas, float, float, com.tom_roush.pdfbox.rendering.RenderDestination) renderPageToGraphics(int, Graphics2D, float, float, RenderDestination)}
-     * before using this.
      *
      * @param pageIndex the zero-based index of the page to be converted
-     * @param paint the Paint that will be used to draw the page
      * @param canvas the Canvas on which to draw the page
      * @param scaleX the scale to draw the page at for the x-axis, where 1 = 72 DPI
      * @param scaleY the scale to draw the page at for the y-axis, where 1 = 72 DPI
      * @throws IOException if the PDF cannot be read
      */
-    public void renderPageToGraphics(int pageIndex, Paint paint, Canvas canvas, float scaleX, float scaleY)
+    public void renderPageToGraphics(int pageIndex, Canvas canvas, float scaleX, float scaleY)
         throws IOException
     {
-        renderPageToGraphics(pageIndex, paint, canvas, scaleX, scaleY,
+        renderPageToGraphics(pageIndex, canvas, scaleX, scaleY,
             defaultDestination == null ? RenderDestination.VIEW : defaultDestination);
     }
 
@@ -385,29 +356,31 @@ public class PDFRenderer
      * Renders a given page to a Canvas instance.
      *
      * @param pageIndex the zero-based index of the page to be converted
-     * @param paint the Paint that will be used to draw the page
      * @param canvas the Canvas on which to draw the page
      * @param scaleX the scale to draw the page at for the x-axis, where 1 = 72 DPI
      * @param scaleY the scale to draw the page at for the y-axis, where 1 = 72 DPI
      * @param destination controlling visibility of optional content groups
      * @throws IOException if the PDF cannot be read
      */
-    public void renderPageToGraphics(int pageIndex, Paint paint, Canvas canvas, float scaleX, float scaleY, RenderDestination destination)
+    public void renderPageToGraphics(int pageIndex, Canvas canvas, float scaleX, float scaleY, RenderDestination destination)
         throws IOException
     {
         PDPage page = pageTree.get(pageIndex);
-        // TODO need width/height calculations? should these be in PageDrawer?
-
         PDRectangle cropBox = page.getCropBox();
-        transform(canvas, page.getRotation(), cropBox, scaleX, scaleY);
-        canvas.drawRect(0, 0, cropBox.getWidth(), cropBox.getHeight(), paint);
-
-        // the end-user may provide a custom PageDrawer
-        PageDrawerParameters parameters =
-            new PageDrawerParameters(this, page, subsamplingAllowed, destination,
-                imageDownscalingOptimizationThreshold);
-        PageDrawer drawer = createPageDrawer(parameters);
-        drawer.drawPage(paint, canvas, cropBox);
+        int saved = canvas.save();
+        try
+        {
+            transform(canvas, page.getRotation(), cropBox, scaleX, scaleY);
+            canvas.clipRect(0, 0, cropBox.getWidth(), cropBox.getHeight());
+            canvas.drawColor(Color.WHITE);
+            PageDrawerParameters parameters = new PageDrawerParameters(this, page, subsamplingAllowed,
+                destination, imageDownscalingOptimizationThreshold);
+            createPageDrawer(parameters).drawPage(canvas, cropBox);
+        }
+        finally
+        {
+            canvas.restoreToCount(saved);
+        }
     }
 
     /**
@@ -484,15 +457,5 @@ public class PDFRenderer
             }
         }
         return false;
-    }
-
-    /**
-     * Returns the image to which the current page is being rendered.
-     * May be null if the page is rendered to a Graphics2D object
-     * instead of a Bitmap.
-     */
-    Bitmap getPageImage()
-    {
-        return pageImage;
     }
 }

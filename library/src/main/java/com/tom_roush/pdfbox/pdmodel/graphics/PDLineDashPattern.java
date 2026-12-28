@@ -16,12 +16,13 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics;
 
-import java.util.Arrays;
-
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSInteger;
+
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
+
+import java.util.Arrays;
 
 /**
  * A line dash pattern for stroking paths.

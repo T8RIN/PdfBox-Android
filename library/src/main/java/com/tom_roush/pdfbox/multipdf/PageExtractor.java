@@ -17,13 +17,10 @@
 
 package com.tom_roush.pdfbox.multipdf;
 
-import android.util.Log;
-
 import java.io.IOException;
+import java.util.List;
 
-import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.pdmodel.PDPage;
 
 /**
  * This class will extract one or more sequential pages and create a new document.
@@ -62,12 +59,12 @@ public class PageExtractor
     }
 
     /**
-     * This will take a document and extract the desired pages into a new 
-     * document.  Both startPage and endPage are included in the extracted 
-     * document.  If the endPage is greater than the number of pages in the 
+     * This will take a document and extract the desired pages into a new
+     * document.  Both startPage and endPage are included in the extracted
+     * document.  If the endPage is greater than the number of pages in the
      * source document, it will go to the end of the document.  If startPage is
-     * less than 1, it'll start with page 1.  If startPage is greater than 
-     * endPage or greater than the number of pages in the source document, a 
+     * less than 1, it'll start with page 1.  If startPage is greater than
+     * endPage or greater than the number of pages in the source document, a
      * blank document will be returned.
      *
      * @return The extracted document
@@ -75,23 +72,16 @@ public class PageExtractor
      */
     public PDDocument extract() throws IOException
     {
-        PDDocument extractedDocument = new PDDocument();
-        extractedDocument.setDocumentInformation(sourceDocument.getDocumentInformation());
-        extractedDocument.getDocumentCatalog().setViewerPreferences(
-            sourceDocument.getDocumentCatalog().getViewerPreferences());
-
-        for (int i = startPage; i <= endPage; i++)
+        if (endPage - startPage + 1 <= 0)
         {
-            PDPage page = sourceDocument.getPage(i - 1);
-            PDPage imported = extractedDocument.importPage(page);
-            if (page.getResources() != null && !page.getCOSObject().containsKey(COSName.RESOURCES))
-            {
-                imported.setResources(page.getResources());
-                Log.i("PdfBox-Android", "Done in PageExtractor"); // follow-up to warning in importPage
-            }
+            return new PDDocument();
         }
-
-        return extractedDocument;
+        Splitter splitter = new Splitter();
+        splitter.setStartPage(Math.max(startPage, 1));
+        splitter.setEndPage(Math.min(endPage, sourceDocument.getNumberOfPages()));
+        splitter.setSplitAtPage(getEndPage() - getStartPage() + 1);
+        List<PDDocument> splitted = splitter.split(sourceDocument);
+        return splitted.get(0);
     }
 
     /**

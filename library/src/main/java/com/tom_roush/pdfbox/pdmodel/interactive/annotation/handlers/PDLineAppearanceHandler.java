@@ -16,27 +16,25 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
-
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
-import com.tom_roush.pdfbox.pdmodel.font.PDType1Font;
+import com.tom_roush.pdfbox.pdmodel.font.PDFont;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLine;
-import com.tom_roush.pdfbox.util.Matrix;
-
+import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import static com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLine.LE_NONE;
+import com.tom_roush.pdfbox.util.Matrix;
 
 /**
  *
  */
 public class PDLineAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDLineAppearanceHandler.class);
+
     static final int FONT_SIZE = 9;
 
     public PDLineAppearanceHandler(PDAnnotation annotation)
@@ -113,12 +111,8 @@ public class PDLineAppearanceHandler extends PDAbstractAppearanceHandler
 
         annotation.setRectangle(rect);
 
-        PDAppearanceContentStream cs  = null;
-
-        try
+        try (PDAppearanceContentStream cs = getNormalAppearanceAsContentStream())
         {
-            cs = getNormalAppearanceAsContentStream();
-
             setOpacity(cs, annotation.getConstantOpacity());
 
             // Tested with Adobe Reader:
@@ -164,13 +158,13 @@ public class PDLineAppearanceHandler extends PDAbstractAppearanceHandler
 
             String startPointEndingStyle = annotation.getStartPointEndingStyle();
             String endPointEndingStyle = annotation.getEndPointEndingStyle();
-            if (annotation.getCaption() && !contents.isEmpty())
+            if (annotation.hasCaption() && !contents.isEmpty())
             {
                 // Note that Adobe places the text as a caption even if /CP is not set
                 // when the text is so long that it would cross arrows, but we ignore this for now
                 // and stick to the specification.
 
-                PDType1Font font = PDType1Font.HELVETICA;
+                PDFont font = getDefaultFont();
                 // TODO: support newlines!!!!!
                 // see https://www.pdfill.com/example/pdf_commenting_new.pdf
                 float contentLength = 0;
@@ -185,7 +179,7 @@ public class PDLineAppearanceHandler extends PDAbstractAppearanceHandler
                 catch (IllegalArgumentException ex)
                 {
                     // Adobe Reader displays placeholders instead
-                    Log.e("PdfBox-Android", "line text '" + contents + "' can't be shown", ex);
+                    LOG.error("line text '" + contents + "' can't be shown", ex);
                 }
                 float xOffset = (lineLength - contentLength) / 2;
                 float yOffset;
@@ -236,7 +230,7 @@ public class PDLineAppearanceHandler extends PDAbstractAppearanceHandler
                     cs.beginText();
                     cs.setFont(font, FONT_SIZE);
                     cs.newLineAtOffset(xOffset + captionHorizontalOffset,
-                        y + yOffset + captionVerticalOffset);
+                                       y + yOffset + captionVerticalOffset);
                     cs.showText(contents);
                     cs.endText();
                 }
@@ -328,10 +322,7 @@ public class PDLineAppearanceHandler extends PDAbstractAppearanceHandler
         }
         catch (IOException ex)
         {
-            Log.e("PdfBox-Android", ex.getMessage(), ex);
-        }
-        finally{
-            IOUtils.closeQuietly(cs);
+            LOG.error(ex);
         }
     }
 

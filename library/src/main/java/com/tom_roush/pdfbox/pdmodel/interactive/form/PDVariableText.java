@@ -108,7 +108,7 @@ public abstract class PDVariableText extends PDTerminalField
     /**
      * Set the default appearance.
      *
-     * This will set the local default appearance for the variable text field only, not 
+     * This will set the local default appearance for the variable text field only, not
      * affecting a default appearance in the parent hierarchy.
      *
      * Providing null as the value will remove the local default appearance.
@@ -214,9 +214,8 @@ public abstract class PDVariableText extends PDTerminalField
      * Get the fields rich text value.
      *
      * @return the rich text value string
-     * @throws IOException if the field dictionary entry is not a text type
      */
-    public String getRichTextValue() throws IOException
+    public String getRichTextValue()
     {
         return getStringOrStream(getInheritableAttribute(COSName.RV));
     }
@@ -258,11 +257,7 @@ public abstract class PDVariableText extends PDTerminalField
      */
     protected final String getStringOrStream(COSBase base)
     {
-        if (base == null)
-        {
-            return "";
-        }
-        else if (base instanceof COSString)
+        if (base instanceof COSString)
         {
             return ((COSString)base).getString();
         }
@@ -270,9 +265,6 @@ public abstract class PDVariableText extends PDTerminalField
         {
             return ((COSStream)base).toTextString();
         }
-        else
-        {
-            return "";
-        }
+        return "";
     }
 }

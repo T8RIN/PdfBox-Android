@@ -19,12 +19,12 @@ package com.tom_roush.pdfbox.cos;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.tom_roush.pdfbox.util.Charsets;
 import com.tom_roush.pdfbox.util.Hex;
 
 /**
@@ -35,12 +35,11 @@ import com.tom_roush.pdfbox.util.Hex;
 public final class COSName extends COSBase implements Comparable<COSName>
 {
     // using ConcurrentHashMap because this can be accessed by multiple threads
-    private static final Map<ByteBuffer, COSName> nameMap = new ConcurrentHashMap<ByteBuffer, COSName>(
-        8192);
+    private static final Map<ByteBuffer, COSName> nameMap = new ConcurrentHashMap<>(8192);
 
     // all common COSName values are stored in this HashMap
     // they are already defined as static constants and don't need to be synchronized
-    private static final Map<ByteBuffer, COSName> commonNameMap = new HashMap<ByteBuffer, COSName>(768);
+    private static final Map<ByteBuffer, COSName> commonNameMap = new HashMap<>(768);
 
     //
     // IMPORTANT: this list is *alphabetized* and does not need any JavaDoc
@@ -99,12 +98,14 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName BBOX = new COSName("BBox");
     public static final COSName BC = new COSName("BC");
     public static final COSName BE = new COSName("BE");
+    public static final COSName BEAD = new COSName("BEAD");
     public static final COSName BEFORE = new COSName("Before");
     public static final COSName BG = new COSName("BG");
     public static final COSName BITS_PER_COMPONENT = new COSName("BitsPerComponent");
     public static final COSName BITS_PER_COORDINATE = new COSName("BitsPerCoordinate");
     public static final COSName BITS_PER_FLAG = new COSName("BitsPerFlag");
     public static final COSName BITS_PER_SAMPLE = new COSName("BitsPerSample");
+    public static final COSName BL = new COSName("Bl");
     public static final COSName BLACK_IS_1 = new COSName("BlackIs1");
     public static final COSName BLACK_POINT = new COSName("BlackPoint");
     public static final COSName BLEED_BOX = new COSName("BleedBox");
@@ -138,6 +139,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName CH = new COSName("Ch");
     public static final COSName CHAR_PROCS = new COSName("CharProcs");
     public static final COSName CHAR_SET = new COSName("CharSet");
+    public static final COSName CHECK_SUM = new COSName("CheckSum");
     public static final COSName CI = new COSName("CI");
     public static final COSName CICI_SIGNIT = new COSName("CICI.SignIt");
     public static final COSName CID_FONT_TYPE0 = new COSName("CIDFontType0");
@@ -180,6 +182,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName CROP_BOX = new COSName("CropBox");
     public static final COSName CRYPT = new COSName("Crypt");
     public static final COSName CS = new COSName("CS");
+    public static final COSName CYX = new COSName("CYX");
     // D
     public static final COSName D = new COSName("D");
     public static final COSName DA = new COSName("DA");
@@ -238,6 +241,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName EARLY_CHANGE = new COSName("EarlyChange");
     public static final COSName EF = new COSName("EF");
     public static final COSName EMBEDDED_FDFS = new COSName("EmbeddedFDFs");
+    public static final COSName EMBEDDED_FILE = new COSName("EmbeddedFile");
     public static final COSName EMBEDDED_FILES = new COSName("EmbeddedFiles");
     public static final COSName EMPTY = new COSName("");
     public static final COSName ENCODE = new COSName("Encode");
@@ -256,6 +260,8 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName EXTENSIONS = new COSName("Extensions");
     public static final COSName EXTENSION_LEVEL = new COSName("ExtensionLevel");
     public static final COSName EX_DATA = new COSName("ExData");
+    public static final COSName EXPORT = new COSName("Export");
+    public static final COSName EXPORT_STATE = new COSName("ExportState");
     public static final COSName EXT_G_STATE = new COSName("ExtGState");
     public static final COSName EXTEND = new COSName("Extend");
     public static final COSName EXTENDS = new COSName("Extends");
@@ -276,6 +282,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName FLAGS = new COSName("Flags");
     public static final COSName FLATE_DECODE = new COSName("FlateDecode");
     public static final COSName FLATE_DECODE_ABBREVIATION = new COSName("Fl");
+    public static final COSName FO = new COSName("Fo");
     public static final COSName FOLDERS = new COSName("Folders");
     public static final COSName FONT = new COSName("Font");
     public static final COSName FONT_BBOX = new COSName("FontBBox");
@@ -291,6 +298,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName FORM = new COSName("Form");
     public static final COSName FORMTYPE = new COSName("FormType");
     public static final COSName FRM = new COSName("FRM");
+    public static final COSName FS = new COSName("FS");
     public static final COSName FT = new COSName("FT");
     public static final COSName FUNCTION = new COSName("Function");
     public static final COSName FUNCTION_TYPE = new COSName("FunctionType");
@@ -329,10 +337,12 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName INKLIST = new COSName("InkList");
     public static final COSName INTENT = new COSName("Intent");
     public static final COSName INTERPOLATE = new COSName("Interpolate");
+    public static final COSName IRT = new COSName("IRT");
     public static final COSName IT = new COSName("IT");
     public static final COSName ITALIC_ANGLE = new COSName("ItalicAngle");
     public static final COSName ISSUER = new COSName("Issuer");
     public static final COSName IX = new COSName("IX");
+
     // J
     public static final COSName JAVA_SCRIPT = new COSName("JavaScript");
     public static final COSName JBIG2_DECODE = new COSName("JBIG2Decode");
@@ -358,8 +368,10 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName LENGTH = new COSName("Length");
     public static final COSName LENGTH1 = new COSName("Length1");
     public static final COSName LENGTH2 = new COSName("Length2");
+    public static final COSName LENGTH3 = new COSName("Length3");
     public static final COSName LIGHTEN = new COSName("Lighten");
     public static final COSName LIMITS = new COSName("Limits");
+    public static final COSName LINEARIZED = new COSName("Linearized");
     public static final COSName LINK = getPDFName("Link");
     public static final COSName LJ = new COSName("LJ");
     public static final COSName LL = new COSName("LL");
@@ -446,12 +458,13 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName OUTLINES = new COSName("Outlines");
     public static final COSName OUTPUT_CONDITION = new COSName("OutputCondition");
     public static final COSName OUTPUT_CONDITION_IDENTIFIER = new COSName(
-        "OutputConditionIdentifier");
+            "OutputConditionIdentifier");
     public static final COSName OUTPUT_INTENT = new COSName("OutputIntent");
     public static final COSName OUTPUT_INTENTS = new COSName("OutputIntents");
     public static final COSName OVERLAY = new COSName("Overlay");
     // P
     public static final COSName P = new COSName("P");
+    public static final COSName PA = new COSName("PA");
     public static final COSName PAGE = new COSName("Page");
     public static final COSName PAGE_LABELS = new COSName("PageLabels");
     public static final COSName PAGE_LAYOUT = new COSName("PageLayout");
@@ -467,18 +480,23 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName PATH = new COSName("Path");
     public static final COSName PATTERN = new COSName("Pattern");
     public static final COSName PATTERN_TYPE = new COSName("PatternType");
+    public static final COSName PC = new COSName("PC");
     public static final COSName PDF_DOC_ENCODING = new COSName("PDFDocEncoding");
     public static final COSName PERMS = new COSName("Perms");
     public static final COSName PERCEPTUAL = new COSName("Perceptual");
     public static final COSName PIECE_INFO = new COSName("PieceInfo");
     public static final COSName PG = new COSName("Pg");
+    public static final COSName PI = new COSName("PI");
+    public static final COSName PO = new COSName("PO");
     public static final COSName POPUP = new COSName("Popup");
     public static final COSName PRE_RELEASE = new COSName("PreRelease");
     public static final COSName PREDICTOR = new COSName("Predictor");
     public static final COSName PREV = new COSName("Prev");
+    public static final COSName PRINT = new COSName("Print");
     public static final COSName PRINT_AREA = new COSName("PrintArea");
     public static final COSName PRINT_CLIP = new COSName("PrintClip");
     public static final COSName PRINT_SCALING = new COSName("PrintScaling");
+    public static final COSName PRINT_STATE = new COSName("PrintState");
     public static final COSName PRIVATE = new COSName("Private");
     public static final COSName PROC_SET = new COSName("ProcSet");
     public static final COSName PROCESS = new COSName("Process");
@@ -487,6 +505,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName PROPERTIES = new COSName("Properties");
     public static final COSName PS = new COSName("PS");
     public static final COSName PUB_SEC = new COSName("PubSec");
+    public static final COSName PV = new COSName("PV");
     // Q
     public static final COSName Q = new COSName("Q");
     public static final COSName QUADPOINTS = new COSName("QuadPoints");
@@ -497,14 +516,15 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName RD = new COSName("RD");
     public static final COSName REASON = new COSName("Reason");
     public static final COSName REASONS = new COSName("Reasons");
-    public static final COSName RELATIVE_COLORIMETRIC = new COSName("RelativeColorimetric");
-    public static final COSName REPEAT = new COSName("Repeat");
     public static final COSName RECIPIENTS = new COSName("Recipients");
     public static final COSName RECT = new COSName("Rect");
     public static final COSName REFERENCE = new COSName("Reference");
     public static final COSName REGISTRY = new COSName("Registry");
     public static final COSName REGISTRY_NAME = new COSName("RegistryName");
+    public static final COSName RELATIVE_COLORIMETRIC = new COSName("RelativeColorimetric");
     public static final COSName RENAME = new COSName("Rename");
+    public static final COSName REPEAT = new COSName("Repeat");
+    public static final COSName RES_FORK = new COSName("ResFork");
     public static final COSName RESOURCES = new COSName("Resources");
     public static final COSName RGB = new COSName("RGB");
     public static final COSName RI = new COSName("RI");
@@ -512,6 +532,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName ROOT = new COSName("Root");
     public static final COSName ROTATE = new COSName("Rotate");
     public static final COSName ROWS = new COSName("Rows");
+    public static final COSName RT = new COSName("RT");
     public static final COSName RUN_LENGTH_DECODE = new COSName("RunLengthDecode");
     public static final COSName RUN_LENGTH_DECODE_ABBREVIATION = new COSName("RL");
     public static final COSName RV = new COSName("RV");
@@ -569,6 +590,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName T = new COSName("T");
     public static final COSName TARGET = new COSName("Target");
     public static final COSName TEMPLATES = new COSName("Templates");
+    public static final COSName THREAD = new COSName("Thread");
     public static final COSName THREADS = new COSName("Threads");
     public static final COSName THREE_DD = new COSName("3DD");
     public static final COSName THUMB = new COSName("Thumb");
@@ -606,6 +628,8 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName URI = new COSName("URI");
     public static final COSName URL = new COSName("URL");
     public static final COSName URL_TYPE = new COSName("URLType");
+    public static final COSName USAGE = new COSName("Usage");
+    public static final COSName USE_CMAP = new COSName("UseCMap");
     public static final COSName USER_UNIT = new COSName("UserUnit");
     // V
     public static final COSName V = new COSName("V");
@@ -617,6 +641,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName VIEW = new COSName("View");
     public static final COSName VIEW_AREA = new COSName("ViewArea");
     public static final COSName VIEW_CLIP = new COSName("ViewClip");
+    public static final COSName VIEW_STATE = new COSName("ViewState");
     public static final COSName VIEWER_PREFERENCES = new COSName("ViewerPreferences");
     public static final COSName VOLUME = new COSName("Volume");
     public static final COSName VP = new COSName("VP");
@@ -624,12 +649,18 @@ public final class COSName extends COSBase implements Comparable<COSName>
     // W
     public static final COSName W = new COSName("W");
     public static final COSName W2 = new COSName("W2");
+    public static final COSName WC = new COSName("WC");
     public static final COSName WHITE_POINT = new COSName("WhitePoint");
     public static final COSName WIDGET = new COSName("Widget");
     public static final COSName WIDTH = new COSName("Width");
     public static final COSName WIDTHS = new COSName("Widths");
+    public static final COSName WIN = new COSName("Win");
     public static final COSName WIN_ANSI_ENCODING = new COSName("WinAnsiEncoding");
+    public static final COSName WMODE = new COSName("WMode");
+    public static final COSName WP = new COSName("WP");
+    public static final COSName WS = new COSName("WS");
     // X
+    public static final COSName X = new COSName("X");
     public static final COSName XFA = new COSName("XFA");
     public static final COSName X_STEP = new COSName("XStep");
     public static final COSName XHEIGHT = new COSName("XHeight");
@@ -637,6 +668,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public static final COSName XREF = new COSName("XRef");
     public static final COSName XREF_STM = new COSName("XRefStm");
     // Y
+    public static final COSName Y = new COSName("Y");
     public static final COSName Y_STEP = new COSName("YStep");
     public static final COSName YES = new COSName("Yes");
 
@@ -651,8 +683,7 @@ public final class COSName extends COSBase implements Comparable<COSName>
      * (character code 0).</p>
      */
     private final byte[] nameBytes;
-    private final int hashCode;
-    private String name;
+    private final int hash;
 
     /**
      * Returns a {@code COSName} whose byte sequence is the UTF-8 encoding of {@code aName}.
@@ -661,12 +692,12 @@ public final class COSName extends COSBase implements Comparable<COSName>
      * constants above). All well-formed PDF names defined by the spec are ASCII, so the UTF-8
      * encoding is a transparent identity transform for those cases.</p>
      *
-     * @param aName the name string
+     * @param aName the name string, or null
      * @return a canonicalised {@code COSName} instance
      */
     public static COSName getPDFName(String aName)
     {
-        return aName == null ? null : getPDFName(aName.getBytes(Charsets.UTF_8));
+        return aName == null ? null : getPDFName(aName.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -678,39 +709,49 @@ public final class COSName extends COSBase implements Comparable<COSName>
      * name even when the bytes are not valid UTF-8.</p>
      *
      * @param bytes the raw decoded byte sequence
-     * @return a canonicalised {@code COSName} instance, or null for a null input
+     * @return a canonicalised {@code COSName} instance
      */
     public static COSName getPDFName(byte[] bytes)
     {
-        if (bytes == null)
+        COSName name = null;
+        if (bytes != null)
         {
-            return null;
-        }
-        ByteBuffer key = ByteBuffer.wrap(bytes);
-        COSName name = commonNameMap.get(key);
-        if (name == null)
-        {
-            name = nameMap.get(key);
+            // Wrap for lookup only to avoid unnecessary copying of the byte array for the key.
+            ByteBuffer lookupKey = ByteBuffer.wrap(bytes);
+
+            // Is it a common COSName ??
+            name = commonNameMap.get(lookupKey);
             if (name == null)
             {
-                name = new COSName(bytes.clone(), false);
+                // It seems to be a document specific COSName
+                name = nameMap.get(lookupKey);
+                if (name == null)
+                {
+                    // name is added to the synchronized map in the constructor
+                    name = new COSName(bytes, false);
+                }
             }
         }
         return name;
     }
 
     /**
-     * Private constructor. This will limit the number of COSName objects that are created.
+     * Private constructor. This will limit the number of COSName objects. that are created.
      *
-     * @param storedBytes The name of the COSName object.
+     * @param bytes The the raw byte sequence that defines this name.
      * @param staticValue Indicates if the COSName object is static so that it can be stored in the HashMap without
      * synchronizing.
      */
-    private COSName(byte[] storedBytes, boolean staticValue)
+    private COSName(byte[] bytes, boolean staticValue)
     {
-        this.nameBytes = storedBytes;
-        hashCode = Arrays.hashCode(storedBytes);
+        // Defensive copy which is OK to share as the key and the nameBytes
+        // of the COSName are immutable.
+        byte[] storedBytes = Arrays.copyOf(bytes, bytes.length);
         ByteBuffer storedKey = ByteBuffer.wrap(storedBytes);
+
+        this.nameBytes = storedBytes;
+        hash = Arrays.hashCode(storedBytes);
+
         if (staticValue)
         {
             commonNameMap.put(storedKey, this);
@@ -722,13 +763,23 @@ public final class COSName extends COSBase implements Comparable<COSName>
     }
 
     /**
-     * Private constructor. This will limit the number of COSName objects that are created.
+     * Private constructor. This will limit the number of COSName objects. that are created.
      *
-     * @param aName The name of the COSName object.
+     * @param storedBytes The the raw byte sequence that defines this name.
+     */
+    private COSName(byte[] storedBytes)
+    {
+        this(storedBytes, false);
+    }
+
+    /**
+     * Private constructor. This will limit the number of COSName objects. that are created.
+     *
+     * @param aName the name string
      */
     private COSName(String aName)
     {
-        this(aName.getBytes(Charsets.UTF_8), true);
+        this(aName.getBytes(StandardCharsets.UTF_8), true);
     }
 
     /**
@@ -745,30 +796,24 @@ public final class COSName extends COSBase implements Comparable<COSName>
         return Arrays.copyOf(nameBytes, nameBytes.length);
     }
 
+
     /**
-     * Returns the name decoded as a UTF-8 {@code String}.
-     *
-     * <p>This method exists primarily for backward compatibility and for cases where the
-     * readable value needs to be stored.</p>
-     *
-     * <p>Per PDF 32000-1:2008 §7.3.5, ... However, occasionally the need arises to treat a name object
-     * as text, such as one that represents a font ... </p>
-     *
-     * <p>... In such situations, the sequence of bytes (after expansion of NUMBER SIGN sequences, if any)
-     * should be interpreted according to UTF-8... </p>
-     *
-     * <p>Use {@link #getBytes()} when byte-level fidelity is required.</p>
+     * This will get the name of this COSName object.
      *
      * @return The name of the object.
      */
     public String getName()
     {
-        if (name == null)
-        {
-            String utf8 = new String(nameBytes, Charsets.UTF_8);
-            name = utf8.indexOf('\uFFFD') < 0 ? utf8 : new String(nameBytes, Charsets.ISO_8859_1);
+        String utf8String = new String(nameBytes, StandardCharsets.UTF_8);
+
+        //check for lossy decoding, which can happen if the name contains
+        // bytes that are not valid UTF-8
+        if (utf8String.indexOf('\uFFFD') >= 0) {
+            // fall back to ISO-8859-1, which is a single-byte encoding that can decode any
+            // byte sequence without loss
+            return new String(nameBytes, StandardCharsets.ISO_8859_1);
         }
-        return name;
+        return utf8String;
     }
 
     @Override
@@ -780,26 +825,43 @@ public final class COSName extends COSBase implements Comparable<COSName>
     @Override
     public boolean equals(Object object)
     {
-        return object instanceof COSName && Arrays.equals(nameBytes, ((COSName) object).nameBytes);
+        return object instanceof COSName &&  Arrays.equals(nameBytes, ((COSName) object).nameBytes);
     }
 
     @Override
     public int hashCode()
     {
-        return hashCode;
+        return hash;
     }
 
+    /**
+     * Lexicographic ordering over unsigned byte values.
+     *
+     * <p>Unsigned comparison is used so that bytes with the high bit set
+     * sort after all ASCII bytes, which matches the natural PDF byte ordering.</p>
+     */
     @Override
     public int compareTo(COSName other)
     {
-        if (this == other)
+        if (other == null)
+        {
+            return 1;
+        }
+
+        if (nameBytes == other.nameBytes)
         {
             return 0;
         }
+
+        if (nameBytes == null || other.nameBytes == null)
+        {
+            return nameBytes == null ? -1 : 1;
+        }
+
         int len = Math.min(nameBytes.length, other.nameBytes.length);
         for (int i = 0; i < len; i++)
         {
-            int diff = (nameBytes[i] & 0xFF) - (other.nameBytes[i] & 0xFF);
+            int diff = Byte.toUnsignedInt(nameBytes[i]) - Byte.toUnsignedInt(other.nameBytes[i]);
             if (diff != 0)
             {
                 return diff;
@@ -818,9 +880,9 @@ public final class COSName extends COSBase implements Comparable<COSName>
     }
 
     @Override
-    public Object accept(ICOSVisitor visitor) throws IOException
+    public void accept(ICOSVisitor visitor) throws IOException
     {
-        return visitor.visitFromName(this);
+        visitor.visitFromName(this);
     }
 
     /**
@@ -832,22 +894,23 @@ public final class COSName extends COSBase implements Comparable<COSName>
     public void writePDF(OutputStream output) throws IOException
     {
         output.write('/');
-        for (byte b : nameBytes)
+        byte[] bytes = getBytes();
+        for (byte b : bytes)
         {
             int current = b & 0xFF;
 
             // be more restrictive than the PDF spec, "Name Objects", see PDFBOX-2073
             if (current >= 'A' && current <= 'Z' ||
-                current >= 'a' && current <= 'z' ||
-                current >= '0' && current <= '9' ||
-                current == '+' ||
-                current == '-' ||
-                current == '_' ||
-                current == '@' ||
-                current == '*' ||
-                current == '$' ||
-                current == ';' ||
-                current == '.')
+                    current >= 'a' && current <= 'z' ||
+                    current >= '0' && current <= '9' ||
+                    current == '+' ||
+                    current == '-' ||
+                    current == '_' ||
+                    current == '@' ||
+                    current == '*' ||
+                    current == '$' ||
+                    current == ';' ||
+                    current == '.')
             {
                 output.write(current);
             }
@@ -861,8 +924,11 @@ public final class COSName extends COSBase implements Comparable<COSName>
 
     /**
      * Not usually needed except if resources need to be reclaimed in a long running process.
+     *
+     * @deprecated will be removed in 4.0.0
      */
-    public static synchronized void clearResources()
+    @Deprecated
+    public static void clearResources()
     {
         // Clear them all
         nameMap.clear();

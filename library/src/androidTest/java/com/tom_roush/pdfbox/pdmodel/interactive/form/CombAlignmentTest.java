@@ -23,6 +23,8 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
 import java.io.IOException;
 
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.rendering.TestRendering;
@@ -56,7 +58,7 @@ public class CombAlignmentTest
    @Test
    public void testCombFields() throws IOException
    {
-      PDDocument document = PDDocument.load(testContext.getAssets().open(IN_DIR + "/" + NAME_OF_PDF));
+      PDDocument document = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(testContext.getAssets().open(IN_DIR + "/" + NAME_OF_PDF)));
       PDAcroForm acroForm = document.getDocumentCatalog().getAcroForm();
       PDField field = acroForm.getField("PDFBoxCombLeft");
       field.setValue(TEST_VALUE);

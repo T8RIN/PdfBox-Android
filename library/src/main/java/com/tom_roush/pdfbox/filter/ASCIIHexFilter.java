@@ -16,12 +16,11 @@
  */
 package com.tom_roush.pdfbox.filter;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.util.Hex;
 
@@ -32,38 +31,40 @@ import com.tom_roush.pdfbox.util.Hex;
  */
 final class ASCIIHexFilter extends Filter
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(ASCIIHexFilter.class);
+
     private static final int[] REVERSE_HEX = {
-        /*   0 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /*  10 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /*  20 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /*  30 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /*  40 */  -1, -1, -1, -1, -1, -1, -1, -1,  0,  1,
-        /*  50 */   2,  3,  4,  5,  6,  7,  8,  9, -1, -1,
-        /*  60 */  -1, -1, -1, -1, -1, 10, 11, 12, 13, 14,
-        /*  70 */  15, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /*  80 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /*  90 */  -1, -1, -1, -1, -1, -1, -1, 10, 11, 12,
-        /* 100 */  13, 14, 15, -1, -1, -1, -1, -1, -1, -1,
-        /* 110 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 120 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 130 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 140 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 150 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 160 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 170 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 180 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 190 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 200 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 210 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 220 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 230 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 240 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-        /* 250 */  -1, -1, -1, -1, -1, -1
+      /*   0 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /*  10 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /*  20 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /*  30 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /*  40 */  -1, -1, -1, -1, -1, -1, -1, -1,  0,  1,
+      /*  50 */   2,  3,  4,  5,  6,  7,  8,  9, -1, -1,
+      /*  60 */  -1, -1, -1, -1, -1, 10, 11, 12, 13, 14,
+      /*  70 */  15, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /*  80 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /*  90 */  -1, -1, -1, -1, -1, -1, -1, 10, 11, 12,
+      /* 100 */  13, 14, 15, -1, -1, -1, -1, -1, -1, -1,
+      /* 110 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 120 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 130 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 140 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 150 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 160 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 170 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 180 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 190 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 200 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 210 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 220 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 230 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 240 */  -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+      /* 250 */  -1, -1, -1, -1, -1, -1
     };
 
     @Override
     public DecodeResult decode(InputStream encoded, OutputStream decoded,
-        COSDictionary parameters, int index) throws IOException
+                                         COSDictionary parameters, int index) throws IOException
     {
         int value, firstByte, secondByte;
         while ((firstByte = encoded.read()) != -1)
@@ -80,7 +81,7 @@ final class ASCIIHexFilter extends Filter
 
             if (REVERSE_HEX[firstByte] == -1)
             {
-                Log.e("PdfBox-Android", "Invalid hex, int: " + firstByte + " char: " + (char)firstByte);
+                LOG.error("Invalid hex, int: " + firstByte + " char: " + (char)firstByte);
             }
             value = REVERSE_HEX[firstByte] * 16;
             secondByte = encoded.read();
@@ -93,7 +94,7 @@ final class ASCIIHexFilter extends Filter
             }
             if (REVERSE_HEX[secondByte] == -1)
             {
-                Log.e("PdfBox-Android", "Invalid hex, int: " + secondByte + " char: " + (char) secondByte);
+                LOG.error("Invalid hex, int: " + secondByte + " char: " + (char) secondByte);
             }
             value += REVERSE_HEX[secondByte];
             decoded.write(value);

@@ -16,17 +16,14 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
-import android.util.Log;
-
+import com.tom_roush.harmony.awt.AWTColor;
 import java.io.IOException;
 import java.util.Calendar;
-
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
-
-import com.tom_roush.harmony.awt.AWTColor;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -39,7 +36,6 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderEffectDictionary;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictionary;
 import com.tom_roush.pdfbox.util.DateConverter;
-
 import org.w3c.dom.CDATASection;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
@@ -56,6 +52,8 @@ import org.w3c.dom.Text;
  * */
 public abstract class FDFAnnotation implements COSObjectable
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FDFAnnotation.class);
+
     /**
      * An annotation flag.
      */
@@ -100,7 +98,7 @@ public abstract class FDFAnnotation implements COSObjectable
     /**
      * Annotation dictionary.
      */
-    protected COSDictionary annot;
+    protected final COSDictionary annot;
 
     /**
      * Default constructor.
@@ -154,41 +152,37 @@ public abstract class FDFAnnotation implements COSObjectable
             String[] flagTokens = flags.split(",");
             for (String flagToken : flagTokens)
             {
-                if (flagToken.equals("invisible"))
+                switch (flagToken)
                 {
-                    setInvisible(true);
-                }
-                else if (flagToken.equals("hidden"))
-                {
-                    setHidden(true);
-                }
-                else if (flagToken.equals("print"))
-                {
-                    setPrinted(true);
-                }
-                else if (flagToken.equals("nozoom"))
-                {
-                    setNoZoom(true);
-                }
-                else if (flagToken.equals("norotate"))
-                {
-                    setNoRotate(true);
-                }
-                else if (flagToken.equals("noview"))
-                {
-                    setNoView(true);
-                }
-                else if (flagToken.equals("readonly"))
-                {
-                    setReadOnly(true);
-                }
-                else if (flagToken.equals("locked"))
-                {
-                    setLocked(true);
-                }
-                else if (flagToken.equals("togglenoview"))
-                {
-                    setToggleNoView(true);
+                    case "invisible":
+                        setInvisible(true);
+                        break;
+                    case "hidden":
+                        setHidden(true);
+                        break;
+                    case "print":
+                        setPrinted(true);
+                        break;
+                    case "nozoom":
+                        setNoZoom(true);
+                        break;
+                    case "norotate":
+                        setNoRotate(true);
+                        break;
+                    case "noview":
+                        setNoView(true);
+                        break;
+                    case "readonly":
+                        setReadOnly(true);
+                        break;
+                    case "locked":
+                        setLocked(true);
+                        break;
+                    case "togglenoview":
+                        setToggleNoView(true);
+                        break;
+                    default:
+                        break;
                 }
             }
         }
@@ -237,13 +231,13 @@ public abstract class FDFAnnotation implements COSObjectable
         }
         catch (XPathExpressionException e)
         {
-            Log.d("PdfBox-Android", "Error while evaluating XPath expression for richtext contents");
+            LOG.debug("Error while evaluating XPath expression for richtext contents", e);
         }
 
         try
         {
             Node richContents = (Node) xpath.evaluate("contents-richtext[1]", element,
-                XPathConstants.NODE);
+                    XPathConstants.NODE);
             if (richContents != null)
             {
                 setRichContents(richContentsToString(richContents, true));
@@ -252,7 +246,7 @@ public abstract class FDFAnnotation implements COSObjectable
         }
         catch (XPathExpressionException e)
         {
-            Log.d("PdfBox-Android", "Error while evaluating XPath expression for richtext contents");
+            LOG.debug("Error while evaluating XPath expression for richtext contents", e);
         }
 
         PDBorderStyleDictionary borderStyle = new PDBorderStyleDictionary();
@@ -266,38 +260,35 @@ public abstract class FDFAnnotation implements COSObjectable
             String style = element.getAttribute("style");
             if (style != null && !style.isEmpty())
             {
-                if (style.equals("dash"))
+                switch (style)
                 {
-                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_DASHED);
-                }
-                else if (style.equals("bevelled"))
-                {
-                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_BEVELED);
-                }
-                else if (style.equals("inset"))
-                {
-                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_INSET);
-                }
-                else if (style.equals("underline"))
-                {
-                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_UNDERLINE);
-                }
-                else if (style.equals("cloudy"))
-                {
-                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_SOLID);
-                    PDBorderEffectDictionary borderEffect = new PDBorderEffectDictionary();
-                    borderEffect.setStyle(PDBorderEffectDictionary.STYLE_CLOUDY);
-                    String intensity = element.getAttribute("intensity");
-                    if (intensity != null && !intensity.isEmpty())
-                    {
-                        borderEffect.setIntensity(Float.parseFloat(element
-                            .getAttribute("intensity")));
-                    }
-                    setBorderEffect(borderEffect);
-                }
-                else
-                {
-                    borderStyle.setStyle(PDBorderStyleDictionary.STYLE_SOLID);
+                    case "dash":
+                        borderStyle.setStyle(PDBorderStyleDictionary.STYLE_DASHED);
+                        break;
+                    case "bevelled":
+                        borderStyle.setStyle(PDBorderStyleDictionary.STYLE_BEVELED);
+                        break;
+                    case "inset":
+                        borderStyle.setStyle(PDBorderStyleDictionary.STYLE_INSET);
+                        break;
+                    case "underline":
+                        borderStyle.setStyle(PDBorderStyleDictionary.STYLE_SOLID);
+                        break;
+                    case "cloudy":
+                        borderStyle.setStyle(PDBorderStyleDictionary.STYLE_SOLID);
+                        PDBorderEffectDictionary borderEffect = new PDBorderEffectDictionary();
+                        borderEffect.setStyle(PDBorderEffectDictionary.STYLE_CLOUDY);
+                        String intensity = element.getAttribute("intensity");
+                        if (intensity != null && !intensity.isEmpty())
+                        {
+                            borderEffect.setIntensity(Float.parseFloat(element
+                                    .getAttribute("intensity")));
+                        }
+                        setBorderEffect(borderEffect);
+                        break;
+                    default:
+                        borderStyle.setStyle(PDBorderStyleDictionary.STYLE_SOLID);
+                        break;
                 }
             }
             String dashes = element.getAttribute("dashes");
@@ -362,10 +353,8 @@ public abstract class FDFAnnotation implements COSObjectable
      * @param fdfDic The FDF dictionary.
      *
      * @return A newly created FDFAnnotation
-     *
-     * @throws IOException If there is an error accessing the FDF information.
      */
-    public static FDFAnnotation create(COSDictionary fdfDic) throws IOException
+    public static FDFAnnotation create(COSDictionary fdfDic)
     {
         FDFAnnotation retval = null;
         if (fdfDic != null)
@@ -441,8 +430,7 @@ public abstract class FDFAnnotation implements COSObjectable
             }
             else
             {
-                Log.w("PdfBox-Android", "Unknown or unsupported annotation type '"
-                    + fdfDicName + "'");
+                LOG.warn("Unknown or unsupported annotation type '" + fdfDicName + "'");
             }
         }
         return retval;
@@ -784,13 +772,8 @@ public abstract class FDFAnnotation implements COSObjectable
      */
     public PDRectangle getRectangle()
     {
-        PDRectangle retval = null;
-        COSArray rectArray = (COSArray) annot.getDictionaryObject(COSName.RECT);
-        if (rectArray != null)
-        {
-            retval = new PDRectangle(rectArray);
-        }
-        return retval;
+        COSArray rectArray = annot.getCOSArray(COSName.RECT);
+        return rectArray != null ? new PDRectangle(rectArray) : null;
     }
 
     /**
@@ -955,15 +938,8 @@ public abstract class FDFAnnotation implements COSObjectable
      */
     public PDBorderStyleDictionary getBorderStyle()
     {
-        COSDictionary bs = (COSDictionary) annot.getDictionaryObject(COSName.BS);
-        if (bs != null)
-        {
-            return new PDBorderStyleDictionary(bs);
-        }
-        else
-        {
-            return null;
-        }
+        COSDictionary bs = annot.getCOSDictionary(COSName.BS);
+        return bs != null ? new PDBorderStyleDictionary(bs) : null;
     }
 
     /**
@@ -986,15 +962,8 @@ public abstract class FDFAnnotation implements COSObjectable
      */
     public PDBorderEffectDictionary getBorderEffect()
     {
-        COSDictionary be = (COSDictionary) annot.getDictionaryObject(COSName.BE);
-        if (be != null)
-        {
-            return new PDBorderEffectDictionary(be);
-        }
-        else
-        {
-            return null;
-        }
+        COSDictionary be = annot.getCOSDictionary(COSName.BE);
+        return be != null ? new PDBorderEffectDictionary(be) : null;
     }
 
     /**
@@ -1067,9 +1036,8 @@ public abstract class FDFAnnotation implements COSObjectable
                 attributeNodeValue = attributeNodeValue.replace("\"", "&quot;");
             }
             builder.append(String.format(" %s=\"%s\"", attribute.getNodeName(),
-                attributeNodeValue));
+                    attributeNodeValue));
         }
-        return String.format("<%s%s>%s</%s>", node.getNodeName(), builder.toString(),
-            sb.toString(), node.getNodeName());
+        return String.format("<%s%s>%s</%s>", node.getNodeName(), builder, sb, node.getNodeName());
     }
 }

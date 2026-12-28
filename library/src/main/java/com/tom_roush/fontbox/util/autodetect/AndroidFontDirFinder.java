@@ -17,7 +17,7 @@
 package com.tom_roush.fontbox.util.autodetect;
 
 
-public class AndroidFontDirFinder extends NativeFontDirFinder
+final class AndroidFontDirFinder extends NativeFontDirFinder
 {
     /**
      * {@inheritDoc}

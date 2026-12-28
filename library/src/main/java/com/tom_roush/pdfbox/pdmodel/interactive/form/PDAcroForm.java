@@ -18,7 +18,6 @@ package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.util.Log;
 
 import java.io.IOException;
 import java.lang.ref.SoftReference;
@@ -29,8 +28,10 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -62,6 +63,8 @@ import com.tom_roush.pdfbox.util.Matrix;
  */
 public final class PDAcroForm implements COSObjectable
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDAcroForm.class);
+
     private static final int FLAG_SIGNATURES_EXIST = 1;
     private static final int FLAG_APPEND_ONLY = 1 << 1;
 
@@ -72,7 +75,7 @@ public final class PDAcroForm implements COSObjectable
 
     private ScriptingHandler scriptingHandler;
 
-    private final Map<COSName, SoftReference<PDFont>> directFontCache = new HashMap<COSName, SoftReference<PDFont>>();
+    private final Map<COSName, SoftReference<PDFont>> directFontCache = new HashMap<>();
 
     /**
      * Constructor.
@@ -87,7 +90,7 @@ public final class PDAcroForm implements COSObjectable
     }
 
     /**
-     * Constructor. Side effect: /Helv and /ZaDb fonts added with update mark.
+     * Constructor.
      *
      * @param doc The document that this form is part of.
      * @param form The existing acroForm.
@@ -153,7 +156,7 @@ public final class PDAcroForm implements COSObjectable
         catalog.setFDF(fdfDict);
 
         List<PDField> fields = getFields();
-        List<FDFField> fdfFields = new ArrayList<FDFField>(fields.size());
+        List<FDFField> fdfFields = new ArrayList<>(fields.size());
         for (PDField field : fields)
         {
             fdfFields.add(field.exportFDF());
@@ -171,15 +174,20 @@ public final class PDAcroForm implements COSObjectable
     /**
      * This will flatten all form fields.
      *
-     * <p>Flattening a form field will take the current appearance and make that part
-     * of the pages content stream. All form fields and annotations associated are removed.</p>
+     * <p>
+     * Flattening a form field will take the current appearance and make that part of the pages content stream. All form
+     * fields and annotations associated are removed.
+     * </p>
      *
-     * <p>Invisible and hidden fields will be skipped and will not become part of the
-     * page content stream</p>
+     * <p>
+     * Invisible and hidden fields will be skipped and will not become part of the page content stream
+     * </p>
      *
-     * <p>The appearances for the form fields widgets will <strong>not</strong> be generated<p>
+     * <p>
+     * The appearances for the form fields widgets will <strong>not</strong> be generated
+     * </p>
      *
-     * @throws IOException
+     * @throws IOException if something went wrong flattening the fields
      */
     public void flatten() throws IOException
     {
@@ -187,11 +195,11 @@ public final class PDAcroForm implements COSObjectable
         // from the XFA content into a static PDF.
         if (xfaIsDynamic())
         {
-            Log.w("PdfBox-Android", "Flatten for a dynamix XFA form is not supported");
+            LOG.warn("Flatten for a dynamix XFA form is not supported");
             return;
         }
 
-        List<PDField> fields = new ArrayList<PDField>();
+        List<PDField> fields = new ArrayList<>();
         for (PDField field: getFieldTree())
         {
             fields.add(field);
@@ -203,15 +211,18 @@ public final class PDAcroForm implements COSObjectable
     /**
      * This will flatten the specified form fields.
      *
-     * <p>Flattening a form field will take the current appearance and make that part
-     * of the pages content stream. All form fields and annotations associated are removed.</p>
+     * <p>
+     * Flattening a form field will take the current appearance and make that part of the pages content stream. All form
+     * fields and annotations associated are removed.
+     * </p>
      *
-     * <p>Invisible and hidden fields will be skipped and will not become part of the
-     * page content stream</p>
+     * <p>
+     * Invisible and hidden fields will be skipped and will not become part of the page content stream
+     * </p>
      *
-     * @param fields
+     * @param fields a list of fields to be flattened
      * @param refreshAppearances if set to true the appearances for the form field widgets will be updated
-     * @throws IOException
+     * @throws IOException if something went wrong flattening the fields
      */
     public void flatten(List<PDField> fields, boolean refreshAppearances) throws IOException
     {
@@ -223,17 +234,17 @@ public final class PDAcroForm implements COSObjectable
 
         if (!refreshAppearances && getNeedAppearances())
         {
-            Log.w("PdfBox-Android", "acroForm.getNeedAppearances() returns true, " +
-                "visual field appearances may not have been set");
-            Log.w("PdfBox-Android", "call acroForm.refreshAppearances() or " +
-                "use the flatten() method with refreshAppearances parameter");
+            LOG.warn("acroForm.getNeedAppearances() returns true, " +
+                     "visual field appearances may not have been set");
+            LOG.warn("call acroForm.refreshAppearances() or " +
+                     "use the flatten() method with refreshAppearances parameter");
         }
 
         // for dynamic XFA forms there is no flatten as this would mean to do a rendering
         // from the XFA content into a static PDF.
         if (xfaIsDynamic())
         {
-            Log.w("PdfBox-Android", "Flatten for a dynamix XFA form is not supported");
+            LOG.warn("Flatten for a dynamix XFA form is not supported");
             return;
         }
 
@@ -243,7 +254,6 @@ public final class PDAcroForm implements COSObjectable
             refreshAppearances(fields);
         }
 
-        // get the widgets per page
         PDPageTree pages = document.getPages();
         Map<COSDictionary,Set<COSDictionary>> pagesWidgetsMap = buildPagesWidgetsMap(fields, pages);
 
@@ -256,7 +266,7 @@ public final class PDAcroForm implements COSObjectable
             // has been wrapped in a q...Q pair.
             boolean isContentStreamWrapped = false;
 
-            List<PDAnnotation> annotations = new ArrayList<PDAnnotation>();
+            List<PDAnnotation> annotations = new ArrayList<>();
 
             for (PDAnnotation annotation: page.getAnnotations())
             {
@@ -266,9 +276,8 @@ public final class PDAcroForm implements COSObjectable
                 }
                 else if (isVisibleAnnotation(annotation))
                 {
-                    PDPageContentStream contentStream = new PDPageContentStream(
-                        document, page, AppendMode.APPEND, true, !isContentStreamWrapped);
-                    try
+                    try (PDPageContentStream contentStream = new PDPageContentStream(
+                            document, page, AppendMode.APPEND, true, !isContentStreamWrapped))
                     {
                         isContentStreamWrapped = true;
 
@@ -283,13 +292,10 @@ public final class PDAcroForm implements COSObjectable
                         // this will transform the appearance stream form object into the rectangle of the
                         // annotation bbox and map the coordinate systems
                         Matrix transformationMatrix = resolveTransformationMatrix(annotation, appearanceStream);
+
                         contentStream.transform(transformationMatrix);
                         contentStream.drawForm(fieldObject);
                         contentStream.restoreGraphicsState();
-                    }
-                    finally
-                    {
-                        contentStream.close();
                     }
                 }
             }
@@ -325,10 +331,9 @@ public final class PDAcroForm implements COSObjectable
     }
 
     /**
-     * Refreshes the appearance streams and appearance dictionaries for 
-     * the widget annotations of all fields.
+     * Refreshes the appearance streams and appearance dictionaries for the widget annotations of all fields.
      *
-     * @throws IOException
+     * @throws IOException if the appearance streams could not be refreshed
      */
     public void refreshAppearances() throws IOException
     {
@@ -342,11 +347,10 @@ public final class PDAcroForm implements COSObjectable
     }
 
     /**
-     * Refreshes the appearance streams and appearance dictionaries for 
-     * the widget annotations of the specified fields.
+     * Refreshes the appearance streams and appearance dictionaries for the widget annotations of the specified fields.
      *
-     * @param fields
-     * @throws IOException
+     * @param fields a list of fields to be refreshed
+     * @throws IOException if the appearance streams could not be refreshed
      */
     public void refreshAppearances(List<PDField> fields) throws IOException
     {
@@ -366,7 +370,7 @@ public final class PDAcroForm implements COSObjectable
      * A field might have children that are fields (non-terminal field) or does not
      * have children which are fields (terminal fields).
      *
-     * The fields within an AcroForm are organized in a tree structure. The documents root fields 
+     * The fields within an AcroForm are organized in a tree structure. The documents root fields
      * might either be terminal fields, non-terminal fields or a mixture of both. Non-terminal fields
      * mark branches which contents can be retrieved using {@link PDNonTerminalField#getChildren()}.
      *
@@ -380,7 +384,7 @@ public final class PDAcroForm implements COSObjectable
         {
             return Collections.emptyList();
         }
-        List<PDField> pdFields = new ArrayList<PDField>();
+        List<PDField> pdFields = new ArrayList<>();
         for (int i = 0; i < cosFields.size(); i++)
         {
             COSBase element = cosFields.getObject(i);
@@ -393,7 +397,7 @@ public final class PDAcroForm implements COSObjectable
                 }
             }
         }
-        return new COSArrayList<PDField>(pdFields, cosFields);
+        return new COSArrayList<>(pdFields, cosFields);
     }
 
     /**
@@ -403,11 +407,13 @@ public final class PDAcroForm implements COSObjectable
      */
     public void setFields(List<PDField> fields)
     {
-        dictionary.setItem(COSName.FIELDS, COSArrayList.converterToCOSArray(fields));
+        dictionary.setItem(COSName.FIELDS, new COSArray(fields));
     }
 
     /**
      * Returns an iterator which walks all fields in the field tree, in order.
+     *
+     * @return an iterator which walks all fields in the field tree
      */
     public Iterator<PDField> getFieldIterator()
     {
@@ -416,6 +422,8 @@ public final class PDAcroForm implements COSObjectable
 
     /**
      * Return the field tree representing all form fields
+     *
+     * @return the field tree representing all form fields
      */
     public PDFieldTree getFieldTree()
     {
@@ -434,7 +442,7 @@ public final class PDAcroForm implements COSObjectable
     {
         if (cache)
         {
-            fieldCache = new HashMap<String, PDField>();
+            fieldCache = new HashMap<>();
 
             for (PDField field : getFieldTree())
             {
@@ -474,8 +482,7 @@ public final class PDAcroForm implements COSObjectable
         // get the field from the field tree
         for (PDField field : getFieldTree())
         {
-            String fqn = field.getFullyQualifiedName();
-            if (fqn == null ? fullyQualifiedName == null : fqn.equals(fullyQualifiedName))
+            if (Objects.equals(field.getFullyQualifiedName(), fullyQualifiedName))
             {
                 return field;
             }
@@ -533,14 +540,9 @@ public final class PDAcroForm implements COSObjectable
      */
     public PDResources getDefaultResources()
     {
-        PDResources retval = null;
-        COSBase base = dictionary.getDictionaryObject(COSName.DR);
-        if (base instanceof COSDictionary)
-        {
-            retval = new PDResources((COSDictionary) base, document.getResourceCache(),
-                    directFontCache);
-        }
-        return retval;
+        COSDictionary dr = dictionary.getCOSDictionary(COSName.DR);
+        return dr != null ? new PDResources(dr, document.getResourceCache(), directFontCache)
+                : null;
     }
 
     /**
@@ -580,13 +582,8 @@ public final class PDAcroForm implements COSObjectable
      */
     public PDXFAResource getXFA()
     {
-        PDXFAResource xfa = null;
         COSBase base = dictionary.getDictionaryObject(COSName.XFA);
-        if (base != null)
-        {
-            xfa = new PDXFAResource(base);
-        }
-        return xfa;
+        return base != null ? new PDXFAResource(base) : null;
     }
 
     /**
@@ -601,7 +598,7 @@ public final class PDAcroForm implements COSObjectable
 
     /**
      * This will get the document-wide default value for the quadding/justification of variable text
-     * fields. 
+     * fields.
      * <p>
      * 0 - Left(default)<br>
      * 1 - Centered<br>
@@ -657,6 +654,26 @@ public final class PDAcroForm implements COSObjectable
     }
 
     /**
+     * Set a handler to support JavaScript actions in the form.
+     *
+     * @return scriptingHandler the handler to support JavaScript actions in the form
+     */
+    public ScriptingHandler getScriptingHandler()
+    {
+        return scriptingHandler;
+    }
+
+    /**
+     * Set a handler to support JavaScript actions in the form.
+     *
+     * @param scriptingHandler a handler to support JavaScript actions in the form
+     */
+    public void setScriptingHandler(ScriptingHandler scriptingHandler)
+    {
+        this.scriptingHandler = scriptingHandler;
+    }
+
+    /**
      * Set the AppendOnly bit.
      *
      * @param appendOnly The value for AppendOnly.
@@ -685,7 +702,7 @@ public final class PDAcroForm implements COSObjectable
 
         Iterable<PDField> fields = isCachingFields() ? fieldCache.values() : getFieldTree();
 
-        List<PDField> actuals = new ArrayList<PDField>();
+        List<PDField> actuals = new ArrayList<>();
         for (int i = 0; i < co.size(); i++)
         {
             COSBase item = co.getObject(i);
@@ -709,32 +726,7 @@ public final class PDAcroForm implements COSObjectable
      */
     public void setCalcOrder(List<PDField> fields)
     {
-        COSArray array = new COSArray();
-        for (PDField field : fields)
-        {
-            array.add(field);
-        }
-        dictionary.setItem(COSName.CO, array);
-    }
-
-    /**
-     * Set a handler to support JavaScript actions in the form.
-     *
-     * @return scriptingHandler
-     */
-    public ScriptingHandler getScriptingHandler()
-    {
-        return scriptingHandler;
-    }
-
-    /**
-     * Set a handler to support JavaScript actions in the form.
-     *
-     * @param scriptingHandler
-     */
-    public void setScriptingHandler(ScriptingHandler scriptingHandler)
-    {
-        this.scriptingHandler = scriptingHandler;
+        dictionary.setItem(COSName.CO, new COSArray(fields));
     }
 
     private Matrix resolveTransformationMatrix(PDAnnotation annotation, PDAppearanceStream appearanceStream)
@@ -777,10 +769,9 @@ public final class PDAcroForm implements COSObjectable
      * @throws IOException
      */
     private Map<COSDictionary,Set<COSDictionary>> buildPagesWidgetsMap(
-        List<PDField> fields, PDPageTree pages) throws IOException
+            List<PDField> fields, PDPageTree pages) throws IOException
     {
-        Map<COSDictionary,Set<COSDictionary>> pagesAnnotationsMap =
-            new HashMap<COSDictionary, Set<COSDictionary>>();
+        Map<COSDictionary,Set<COSDictionary>> pagesAnnotationsMap = new HashMap<>();
         boolean hasMissingPageRef = false;
 
         for (PDField field : fields)
@@ -795,7 +786,7 @@ public final class PDAcroForm implements COSObjectable
                 }
                 else
                 {
-                    Log.w("PdfBox-Android", "missing /P entry (page reference) in a widget for field: " + field);
+                    LOG.warn("missing /P entry (page reference) in a widget for field: " + field);
                     hasMissingPageRef = true;
                 }
             }
@@ -806,9 +797,9 @@ public final class PDAcroForm implements COSObjectable
             return pagesAnnotationsMap;
         }
 
-        // If there is a widget with a missing page reference we need to build the map reverse i.e. 
+        // If there is a widget with a missing page reference we need to build the map reverse i.e.
         // from the annotations to the widget.
-        Log.w("PdfBox-Android", "There has been a widget with a missing page reference, will check all page annotations");
+        LOG.warn("There has been a widget with a missing page reference, will check all page annotations");
         Set<COSDictionary> widgetDictionarySet = createWidgetDictionarySet(fields);
         for (PDPage page : pages)
         {
@@ -832,7 +823,7 @@ public final class PDAcroForm implements COSObjectable
      */
     private Set<COSDictionary> createWidgetDictionarySet(List<PDField> fields)
     {
-        Set<COSDictionary> widgetDictionarySet = new HashSet<COSDictionary>();
+        Set<COSDictionary> widgetDictionarySet = new HashSet<>();
         for (PDField field : fields)
         {
             List<PDAnnotationWidget> widgets = field.getWidgets();
@@ -845,12 +836,12 @@ public final class PDAcroForm implements COSObjectable
     }
 
     private void fillPagesAnnotationMap(Map<COSDictionary, Set<COSDictionary>> pagesAnnotationsMap,
-        PDPage page, PDAnnotationWidget widget)
+            PDPage page, PDAnnotationWidget widget)
     {
         Set<COSDictionary> widgetsForPage = pagesAnnotationsMap.get(page.getCOSObject());
         if (widgetsForPage == null)
         {
-            widgetsForPage = new HashSet<COSDictionary>();
+            widgetsForPage = new HashSet<>();
             widgetsForPage.add(widget.getCOSObject());
             pagesAnnotationsMap.put(page.getCOSObject(), widgetsForPage);
         }

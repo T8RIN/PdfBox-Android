@@ -24,6 +24,9 @@ import java.util.List;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.PDResources;
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font;
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts.FontName;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -98,8 +101,10 @@ public class TestListBox extends TestCase
             PDAcroForm form = new PDAcroForm( doc );
             PDListBox choice = new PDListBox(form);
 
-            // appearance construction is not implemented, so turn on NeedAppearances
-            form.setNeedAppearances(true);
+            PDResources resources = new PDResources();
+            resources.put(COSName.HELV, new PDType1Font(FontName.HELVETICA));
+            form.setDefaultResources(resources);
+            form.setDefaultAppearance("/Helv 12 Tf 0 g");
 
             // test that there are no nulls returned for an empty field
             // only specific methods are tested here

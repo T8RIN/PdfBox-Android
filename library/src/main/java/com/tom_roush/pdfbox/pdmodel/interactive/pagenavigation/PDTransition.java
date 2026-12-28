@@ -44,7 +44,7 @@ public final class PDTransition extends PDDictionaryWrapper
     /**
      * creates a new transition with the given style.
      *
-     * @param style the style to be used.
+     * @param style the style to be used to create the new transition
      */
     public PDTransition(PDTransitionStyle style)
     {
@@ -56,7 +56,7 @@ public final class PDTransition extends PDDictionaryWrapper
     /**
      * creates a new transition for an existing dictionary
      *
-     * @param dictionary the dictionary to be used.
+     * @param dictionary the dictionary to be used for the new transition
      */
     public PDTransition(COSDictionary dictionary)
     {
@@ -86,8 +86,7 @@ public final class PDTransition extends PDDictionaryWrapper
      * Sets the dimension in which the specified transition effect shall occur. Only for {@link PDTransitionStyle#Split}
      * and {@link PDTransitionStyle#Blinds}.
      *
-     * @param dimension the dimension.
-     *
+     * @param dimension the dimension in which the specified transition effect shall occur
      */
     public void setDimension(PDTransitionDimension dimension)
     {
@@ -108,7 +107,7 @@ public final class PDTransition extends PDDictionaryWrapper
      * Sets the direction of motion for the specified transition effect. Only for {@link PDTransitionStyle#Split},
      * {@link PDTransitionStyle#Blinds} and {@link PDTransitionStyle#Fly}.
      *
-     * @param motion the motion for the specified effect.
+     * @param motion the direction of motion for the specified transition effect
      */
     public void setMotion(PDTransitionMotion motion)
     {
@@ -116,11 +115,9 @@ public final class PDTransition extends PDDictionaryWrapper
     }
 
     /**
-     * @return the direction in which the specified transition effect shall moves. It can be either a {@link COSInteger}
+     * @return the direction in which the specified transition effect shall move. It can be either a {@link COSInteger}
      * or {@link COSName#NONE}. Default to {@link COSInteger#ZERO}
      * @see PDTransitionDirection
-     *
-     * @return the direction.
      */
     public COSBase getDirection()
     {
@@ -133,11 +130,11 @@ public final class PDTransition extends PDDictionaryWrapper
     }
 
     /**
-     * Sets the direction in which the specified transition effect shall moves. Only for {@link PDTransitionStyle#Wipe},
+     * Sets the direction in which the specified transition effect shall move. Only for {@link PDTransitionStyle#Wipe},
      * {@link PDTransitionStyle#Glitter}, {@link PDTransitionStyle#Fly}, {@link PDTransitionStyle#Cover},
      * {@link PDTransitionStyle#Uncover} and {@link PDTransitionStyle#Push}.
      *
-     * @param direction the direction in which the specified transition effect shall move.
+     * @param direction the direction in which the specified transition effect shall move
      */
     public void setDirection(PDTransitionDirection direction)
     {

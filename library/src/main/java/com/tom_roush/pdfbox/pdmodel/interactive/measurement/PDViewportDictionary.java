@@ -17,7 +17,6 @@
 package com.tom_roush.pdfbox.pdmodel.interactive.measurement;
 
 import com.tom_roush.pdfbox.cos.COSArray;
-import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
@@ -84,12 +83,8 @@ public class PDViewportDictionary implements COSObjectable
      */
     public PDRectangle getBBox()
     {
-        COSBase bbox = this.getCOSObject().getDictionaryObject(COSName.BBOX);
-        if (bbox instanceof COSArray)
-        {
-            return new PDRectangle((COSArray) bbox);
-        }
-        return null;
+        COSArray bbox = getCOSObject().getCOSArray(COSName.BBOX);
+        return bbox != null ? new PDRectangle(bbox) : null;
     }
 
     /**
@@ -112,11 +107,11 @@ public class PDViewportDictionary implements COSObjectable
         return this.getCOSObject().getNameAsString(COSName.NAME);
     }
 
-    /**
-     * This will set the name of the viewport.
-     *
-     * @param name the name of the viewport
-     */
+   /**
+    * This will set the name of the viewport.
+    *
+    * @param name the name of the viewport
+    */
     public void setName(String name)
     {
         this.getCOSObject().setName(COSName.NAME, name);
@@ -129,12 +124,8 @@ public class PDViewportDictionary implements COSObjectable
      */
     public PDMeasureDictionary getMeasure()
     {
-        COSBase base = this.getCOSObject().getDictionaryObject(COSName.MEASURE);
-        if (base instanceof COSDictionary)
-        {
-            return new PDMeasureDictionary((COSDictionary) base);
-        }
-        return null;
+        COSDictionary base = getCOSObject().getCOSDictionary(COSName.MEASURE);
+        return base != null ? new PDMeasureDictionary(base) : null;
     }
 
     /**

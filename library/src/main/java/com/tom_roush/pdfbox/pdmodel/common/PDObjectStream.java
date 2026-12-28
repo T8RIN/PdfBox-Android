@@ -114,14 +114,8 @@ public class PDObjectStream extends PDStream
      */
     public PDObjectStream getExtends()
     {
-        PDObjectStream retval = null;
         COSStream stream = getCOSObject().getCOSStream(COSName.EXTENDS);
-        if( stream != null )
-        {
-            retval = new PDObjectStream( stream );
-        }
-        return retval;
-
+        return stream != null ? new PDObjectStream(stream) : null;
     }
 
     /**

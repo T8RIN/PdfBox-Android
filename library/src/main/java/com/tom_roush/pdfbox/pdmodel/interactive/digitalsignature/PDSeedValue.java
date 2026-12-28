@@ -16,14 +16,13 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.digitalsignature;
 
-import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import com.tom_roush.pdfbox.cos.COSArray;
-import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 
 /**
@@ -33,6 +32,14 @@ import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
  */
 public class PDSeedValue implements COSObjectable
 {
+
+    private static final List<String> allowedDigestNames = Arrays.asList(
+            COSName.DIGEST_SHA1.getName(), //
+            COSName.DIGEST_SHA256.getName(), //
+            COSName.DIGEST_SHA384.getName(), //
+            COSName.DIGEST_SHA512.getName(), //
+            COSName.DIGEST_RIPEMD160.getName());
+
     /**
      * A Ff flag.
      */
@@ -141,9 +148,9 @@ public class PDSeedValue implements COSObjectable
     }
 
     /**
-     *
-     * @return true if the DigestMethod is required
-     */
+    *
+    * @return true if the DigestMethod is required
+    */
     public boolean isDigestMethodRequired()
     {
         return getCOSObject().getFlag( COSName.FF, FLAG_DIGEST_METHOD);
@@ -160,9 +167,9 @@ public class PDSeedValue implements COSObjectable
     }
 
     /**
-     *
-     * @return true if the V entry is required
-     */
+    *
+    * @return true if the V entry is required
+    */
     public boolean isVRequired()
     {
         return getCOSObject().getFlag( COSName.FF, FLAG_V);
@@ -179,9 +186,9 @@ public class PDSeedValue implements COSObjectable
     }
 
     /**
-     *
-     * @return true if the Reason is required
-     */
+    *
+    * @return true if the Reason is required
+    */
     public boolean isReasonRequired()
     {
         return getCOSObject().getFlag( COSName.FF, FLAG_REASON);
@@ -198,9 +205,9 @@ public class PDSeedValue implements COSObjectable
     }
 
     /**
-     *
-     * @return true if the LegalAttestation is required
-     */
+    *
+    * @return true if the LegalAttestation is required
+    */
     public boolean isLegalAttestationRequired()
     {
         return getCOSObject().getFlag( COSName.FF, FLAG_LEGAL_ATTESTATION);
@@ -217,9 +224,9 @@ public class PDSeedValue implements COSObjectable
     }
 
     /**
-     *
-     * @return true if the AddRevInfo is required
-     */
+    *
+    * @return true if the AddRevInfo is required
+    */
     public boolean isAddRevInfoRequired()
     {
         return getCOSObject().getFlag( COSName.FF, FLAG_ADD_REV_INFO);
@@ -271,23 +278,8 @@ public class PDSeedValue implements COSObjectable
      */
     public List<String> getSubFilter()
     {
-        List<String> retval = null;
         COSArray fields = dictionary.getCOSArray(COSName.SUB_FILTER);
-
-        if (fields != null)
-        {
-            List<String> actuals = new ArrayList<String>();
-            for ( int i = 0; i < fields.size(); i++ )
-            {
-                String element = fields.getName(i);
-                if (element != null)
-                {
-                    actuals.add(element);
-                }
-            }
-            retval = new COSArrayList<String>(actuals, fields);
-        }
-        return retval;
+        return fields != null ? fields.toCOSNameStringList() : Collections.emptyList();
     }
 
     /**
@@ -297,9 +289,10 @@ public class PDSeedValue implements COSObjectable
      *
      * @param subfilter is the name that shall be used for encoding
      */
-    public void setSubFilter(List<COSName> subfilter)
+    public void setSubFilter(List<String> subfilter)
     {
-        dictionary.setItem(COSName.SUB_FILTER, COSArrayList.converterToCOSArray(subfilter));
+        dictionary.setItem(COSName.SUB_FILTER,
+                COSArray.ofCOSNames(subfilter));
     }
 
     /**
@@ -311,23 +304,8 @@ public class PDSeedValue implements COSObjectable
      */
     public List<String> getDigestMethod()
     {
-        List<String> retval = null;
         COSArray fields = dictionary.getCOSArray(COSName.DIGEST_METHOD);
-
-        if (fields != null)
-        {
-            List<String> actuals = new ArrayList<String>();
-            for ( int i = 0; i < fields.size(); i++ )
-            {
-                String element = fields.getName(i);
-                if (element != null)
-                {
-                    actuals.add(element);
-                }
-            }
-            retval = new COSArrayList<String>(actuals, fields);
-        }
-        return retval;
+        return fields != null ? fields.toCOSNameStringList() : Collections.emptyList();
     }
 
     /**
@@ -342,21 +320,19 @@ public class PDSeedValue implements COSObjectable
      * @param digestMethod is a list of possible names of the digests, that should be
      * used for signing.
      */
-    public void setDigestMethod(List<COSName> digestMethod)
+    public void setDigestMethod(List<String> digestMethod)
     {
         // integrity check
-        for ( COSName cosName : digestMethod )
+        for (String digestName : digestMethod)
         {
-            if (!(cosName.equals(COSName.DIGEST_SHA1)
-                || cosName.equals(COSName.DIGEST_SHA256)
-                || cosName.equals(COSName.DIGEST_SHA384)
-                || cosName.equals(COSName.DIGEST_SHA512)
-                || cosName.equals(COSName.DIGEST_RIPEMD160)))
+            if (!allowedDigestNames.contains(digestName))
             {
-                throw new IllegalArgumentException("Specified digest " + cosName.getName() + " isn't allowed.");
+                throw new IllegalArgumentException(
+                        "Specified digest " + digestName + " isn't allowed.");
             }
         }
-        dictionary.setItem(COSName.DIGEST_METHOD, COSArrayList.converterToCOSArray(digestMethod));
+        dictionary.setItem(COSName.DIGEST_METHOD,
+                COSArray.ofCOSNames(digestMethod));
     }
 
     /**
@@ -400,38 +376,8 @@ public class PDSeedValue implements COSObjectable
      */
     public List<String> getReasons()
     {
-        List<String> retval = null;
         COSArray fields = dictionary.getCOSArray(COSName.REASONS);
-
-        if (fields != null)
-        {
-            List<String> actuals = new ArrayList<String>();
-            for ( int i = 0; i < fields.size(); i++ )
-            {
-                String element = fields.getString(i);
-                if (element != null)
-                {
-                    actuals.add(element);
-                }
-            }
-            retval = new COSArrayList<String>(actuals, fields);
-        }
-        return retval;
-    }
-
-    /**
-     * (Optional) An array of text strings that specifying possible reasons for signing
-     * a document. If specified, the reasons supplied in this entry replace those used
-     * by conforming products.
-     *
-     * @param reasons is a list of possible text string that specifying possible reasons
-     *
-     * @deprecated use {@link #setReasons(java.util.List) }
-     */
-    @Deprecated
-    public void setReasonsd(List<String> reasons)
-    {
-        setReasons(reasons);
+        return fields != null ? fields.toCOSNameStringList() : Collections.emptyList();
     }
 
     /**
@@ -443,7 +389,7 @@ public class PDSeedValue implements COSObjectable
      */
     public void setReasons(List<String> reasons)
     {
-        dictionary.setItem(COSName.REASONS, COSArrayList.converterToCOSArray(reasons));
+        dictionary.setItem(COSName.REASONS, COSArray.ofCOSStrings(reasons));
     }
 
     /**
@@ -462,12 +408,7 @@ public class PDSeedValue implements COSObjectable
     public PDSeedValueMDP getMDP()
     {
         COSDictionary dict = dictionary.getCOSDictionary(COSName.MDP);
-        PDSeedValueMDP mdp = null;
-        if (dict != null)
-        {
-            mdp = new PDSeedValueMDP(dict);
-        }
-        return mdp;
+        return dict != null ? new PDSeedValueMDP(dict) : null;
     }
 
     /**
@@ -499,14 +440,8 @@ public class PDSeedValue implements COSObjectable
      */
     public PDSeedValueCertificate getSeedValueCertificate()
     {
-        COSBase base = dictionary.getDictionaryObject(COSName.CERT);
-        PDSeedValueCertificate certificate = null;
-        if (base instanceof COSDictionary)
-        {
-            COSDictionary dict = (COSDictionary) base;
-            certificate = new PDSeedValueCertificate(dict);
-        }
-        return certificate;
+        COSDictionary certificate = dictionary.getCOSDictionary(COSName.CERT);
+        return certificate != null ? new PDSeedValueCertificate(certificate) : null;
     }
 
     /**
@@ -530,12 +465,7 @@ public class PDSeedValue implements COSObjectable
     public PDSeedValueTimeStamp getTimeStamp()
     {
         COSDictionary dict = dictionary.getCOSDictionary(COSName.TIME_STAMP);
-        PDSeedValueTimeStamp timestamp = null;
-        if (dict != null)
-        {
-            timestamp = new PDSeedValueTimeStamp(dict);
-        }
-        return timestamp;
+        return dict != null ? new PDSeedValueTimeStamp(dict) : null;
     }
 
     /**
@@ -561,23 +491,8 @@ public class PDSeedValue implements COSObjectable
      */
     public List<String> getLegalAttestation()
     {
-        List<String> retval = null;
         COSArray fields = dictionary.getCOSArray(COSName.LEGAL_ATTESTATION);
-
-        if (fields != null)
-        {
-            List<String> actuals = new ArrayList<String>();
-            for ( int i = 0; i < fields.size(); i++ )
-            {
-                String element = fields.getString(i);
-                if (element != null)
-                {
-                    actuals.add(element);
-                }
-            }
-            retval = new COSArrayList<String>(actuals, fields);
-        }
-        return retval;
+        return fields != null ? fields.toCOSNameStringList() : Collections.emptyList();
     }
 
     /**
@@ -589,6 +504,7 @@ public class PDSeedValue implements COSObjectable
      */
     public void setLegalAttestation(List<String> legalAttestation)
     {
-        dictionary.setItem(COSName.LEGAL_ATTESTATION, COSArrayList.converterToCOSArray(legalAttestation));
+        dictionary.setItem(COSName.LEGAL_ATTESTATION,
+                COSArray.ofCOSStrings(legalAttestation));
     }
 }

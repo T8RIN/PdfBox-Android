@@ -19,15 +19,19 @@ package com.tom_roush.pdfbox.pdmodel.graphics.color;
 import android.graphics.Bitmap;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
 
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
+import com.tom_roush.pdfbox.cos.COSFloat;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSObject;
 import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.ResourceCache;
+import com.tom_roush.pdfbox.pdmodel.common.PDRange;
 import com.tom_roush.pdfbox.pdmodel.common.PDStream;
 
 /**
@@ -37,12 +41,13 @@ import com.tom_roush.pdfbox.pdmodel.common.PDStream;
  * @author Ben Litchfield
  * @author John Hewson
  */
-public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIEBasedColorSpace
+public final class PDICCBased extends PDCIEBasedColorSpace
 {
    private final PDStream stream;
    private int numberOfComponents = -1;
    private PDColorSpace alternateColorSpace;
    private PDColor initialColor;
+   private ICCProfile profile;
 
    /**
     * Creates a new ICC color space with an empty stream.
@@ -56,23 +61,32 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
       array.add(stream);
    }
 
-   /**
-    * Creates a new ICC color space using the PDF array.
-    *
-    * @param iccArray the ICC stream object.
-    * @throws IOException if there is an error reading the ICC profile or if the parameter is
-    * invalid.
-    *
-    * @deprecated This will be private in 3.0. Please use
-    * {@link PDICCBased#create(com.tom_roush.pdfbox.cos.COSArray, com.tom_roush.pdfbox.pdmodel.PDResources)}
-    * instead, which supports caching.
-    */
-   @Deprecated
-   public PDICCBased(COSArray iccArray) throws IOException
+   private PDICCBased(COSArray iccArray) throws IOException
    {
       checkArray(iccArray);
       array = iccArray;
       stream = new PDStream((COSStream) iccArray.getObject(1));
+      if (getNumberOfComponents() == 1 || numberOfComponents == 3 || numberOfComponents == 4)
+      {
+         try (InputStream input = stream.createInputStream())
+         {
+            profile = ICCProfile.read(input, numberOfComponents);
+         }
+         catch (IOException ignored)
+         {
+            // Invalid or unsupported profiles fall back to /Alternate.
+         }
+      }
+      if (profile != null)
+      {
+         float[] initial = new float[numberOfComponents];
+         for (int i = 0; i < initial.length; i++)
+         {
+            initial[i] = Math.max(0, getRangeForComponent(i).getMin());
+         }
+         initialColor = new PDColor(initial, this);
+         return;
+      }
       alternateColorSpace = getAlternateColorSpace();
       if (alternateColorSpace.getNumberOfComponents() != getNumberOfComponents())
       {
@@ -140,13 +154,13 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
    @Override
    public float[] toRGB(float[] value) throws IOException
    {
-      return alternateColorSpace.toRGB(value);
+      return profile == null ? alternateColorSpace.toRGB(value) : profile.toRGB(value);
    }
 
    @Override
    public Bitmap toRGBImage(Bitmap raster) throws IOException
    {
-      return alternateColorSpace.toRGBImage(raster);
+      return profile == null ? alternateColorSpace.toRGBImage(raster) : super.toRGBImage(raster);
    }
 
    @Override
@@ -162,7 +176,16 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
    @Override
    public float[] getDefaultDecode(int bitsPerComponent)
    {
-      return alternateColorSpace.getDefaultDecode(bitsPerComponent);
+      if (profile == null)
+      {
+         return alternateColorSpace.getDefaultDecode(bitsPerComponent);
+      }
+      float[] decode = new float[getNumberOfComponents() * 2];
+      for (int i = 1; i < decode.length; i += 2)
+      {
+         decode[i] = 1;
+      }
+      return decode;
    }
 
    @Override
@@ -222,6 +245,66 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
       return PDColorSpace.create(alternateArray);
    }
 
+   public boolean isSRGB()
+   {
+      return profile != null && profile.isSRGB();
+   }
+
+   /** Standard ICC color space type numbers used by PDFBox. */
+   public int getColorSpaceType()
+   {
+      switch (getNumberOfComponents())
+      {
+         case 1: return 6; // TYPE_GRAY
+         case 3: return 5; // TYPE_RGB
+         case 4: return 9; // TYPE_CMYK
+         default: return -1;
+      }
+   }
+
+   public PDRange getRangeForComponent(int n)
+   {
+      COSArray rangeArray = stream.getCOSObject().getCOSArray(COSName.RANGE);
+      if (rangeArray == null || rangeArray.size() < getNumberOfComponents() * 2)
+      {
+         return new PDRange(); // 0..1
+      }
+      return new PDRange(rangeArray, n);
+   }
+
+   public void setAlternateColorSpaces(List<PDColorSpace> list)
+   {
+      COSArray altArray = null;
+      if(list != null)
+      {
+         altArray = new COSArray(list);
+      }
+      stream.getCOSObject().setItem(COSName.ALTERNATE, altArray);
+   }
+
+   /**
+    * Sets the range for this color space.
+    * @param range the new range for the component
+    * @param n the component to set the range for
+    */
+   public void setRangeForComponent(PDRange range, int n)
+   {
+      COSArray rangeArray = stream.getCOSObject().getCOSArray(COSName.RANGE);
+      if (rangeArray == null)
+      {
+         rangeArray = new COSArray();
+         stream.getCOSObject().setItem(COSName.RANGE, rangeArray);
+      }
+      // extend range array with default values if needed
+      while (rangeArray.size() < (n + 1) * 2)
+      {
+         rangeArray.add(COSFloat.ZERO);
+         rangeArray.add(COSFloat.ONE);
+      }
+      rangeArray.set(n*2, new COSFloat(range.getMin()));
+      rangeArray.set(n*2+1, new COSFloat(range.getMax()));
+   }
+
    /**
     * Returns the metadata stream for this object, or null if there is no metadata stream.
     * @return the metadata stream, or null if there is none
@@ -229,18 +312,6 @@ public final class PDICCBased extends PDColorSpace // TODO: PdfBox-Android PDCIE
    public COSStream getMetadata()
    {
       return stream.getCOSObject().getCOSStream(COSName.METADATA);
-   }
-
-   /**
-    * Sets the number of color components.
-    * @param n the number of color components
-    * @deprecated it's probably not safe to use this, this method will be removed in 3.0.
-    */
-   @Deprecated
-   public void setNumberOfComponents(int n)
-   {
-      numberOfComponents = n;
-      stream.getCOSObject().setInt(COSName.N, n);
    }
 
    /**

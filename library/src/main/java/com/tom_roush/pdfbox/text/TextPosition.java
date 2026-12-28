@@ -16,13 +16,12 @@
  */
 package com.tom_roush.pdfbox.text;
 
-import android.util.Log;
-
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
-
+import java.util.Objects;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.pdmodel.font.PDFont;
 import com.tom_roush.pdfbox.util.Matrix;
 
@@ -33,6 +32,8 @@ import com.tom_roush.pdfbox.util.Matrix;
  */
 public final class TextPosition
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(TextPosition.class);
+
     private static final Map<Integer, String> DIACRITICS = createDiacritics();
 
     // text matrix for the start of the text object, coordinates are in display units
@@ -81,9 +82,9 @@ public final class TextPosition
      * @param fontSizeInPt The font size in pt units (see {@link #getFontSizeInPt()} for details).
      */
     public TextPosition(int pageRotation, float pageWidth, float pageHeight, Matrix textMatrix,
-        float endX, float endY, float maxHeight, float individualWidth,
-        float spaceWidth, String unicode, int[] charCodes, PDFont font,
-        float fontSize, int fontSizeInPt)
+                        float endX, float endY, float maxHeight, float individualWidth,
+                        float spaceWidth, String unicode, int[] charCodes, PDFont font,
+                        float fontSize, int fontSizeInPt)
     {
         this.textMatrix = textMatrix;
 
@@ -122,7 +123,7 @@ public final class TextPosition
     // normalization.
     private static Map<Integer, String> createDiacritics()
     {
-        Map<Integer, String> map = new HashMap<Integer, String>(31);
+        Map<Integer, String> map = new HashMap<>(31);
         map.put(0x0060, "\u0300");
         map.put(0x02CB, "\u0300");
         map.put(0x0027, "\u0301");
@@ -290,19 +291,19 @@ public final class TextPosition
      */
     private float getXRot(float rotation)
     {
-        if (rotation == 0)
+        if (Float.compare(rotation, 0) == 0)
         {
             return textMatrix.getTranslateX();
         }
-        else if (rotation == 90)
+        else if (Float.compare(rotation, 90) == 0)
         {
             return textMatrix.getTranslateY();
         }
-        else if (rotation == 180)
+        else if (Float.compare(rotation, 180) == 0)
         {
             return pageWidth - textMatrix.getTranslateX();
         }
-        else if (rotation == 270)
+        else if (Float.compare(rotation, 270) == 0)
         {
             return pageHeight - textMatrix.getTranslateY();
         }
@@ -353,19 +354,19 @@ public final class TextPosition
      */
     private float getYLowerLeftRot(float rotation)
     {
-        if (rotation == 0)
+        if (Float.compare(rotation, 0) == 0)
         {
             return textMatrix.getTranslateY();
         }
-        else if (rotation == 90)
+        else if (Float.compare(rotation, 90) == 0)
         {
             return pageWidth - textMatrix.getTranslateX();
         }
-        else if (rotation == 180)
+        else if (Float.compare(rotation, 180) == 0)
         {
             return pageHeight - textMatrix.getTranslateY();
         }
-        else if (rotation == 270)
+        else if (Float.compare(rotation, 270) == 0)
         {
             return textMatrix.getTranslateX();
         }
@@ -405,7 +406,7 @@ public final class TextPosition
     {
         float dir = getDir();
         // some PDFBox code assumes that the 0,0 point is in upper left, not lower left
-        if (dir == 0 || dir == 180)
+        if (Float.compare(dir, 0) == 0 || Float.compare(dir, 180) == 0)
         {
             return pageHeight - getYLowerLeftRot(dir);
         }
@@ -423,7 +424,7 @@ public final class TextPosition
      */
     private float getWidthRot(float rotation)
     {
-        if (rotation == 90 || rotation == 270)
+        if (Float.compare(rotation, 90) == 0 || Float.compare(rotation, 270) == 0)
         {
             return Math.abs(endY - textMatrix.getTranslateY());
         }
@@ -583,7 +584,7 @@ public final class TextPosition
         double thisYstart = getYDirAdj();
         double tp2Ystart = tp2.getYDirAdj();
         if (tp2Ystart + tp2.getHeightDir() < thisYstart ||
-            tp2Ystart > thisYstart + getHeightDir())
+                tp2Ystart > thisYstart + getHeightDir())
         {
             return false;
         }
@@ -681,15 +682,15 @@ public final class TextPosition
         {
             if (i >= widths.length)
             {
-                Log.i("PdfBox-Android", "diacritic " + diacritic.getUnicode() + " on ligature " + unicode +
-                    " is not supported yet and is ignored (PDFBOX-2831)");
+                LOG.info("diacritic " + diacritic.getUnicode() + " on ligature " + unicode +
+                        " is not supported yet and is ignored (PDFBOX-2831)");
                 break;
             }
             float currCharXEnd = currCharXStart + widths[i];
 
-            // this is the case where there is an overlap of the diacritic character with the
-            // current character and the previous character. If no previous character, just append
-            // the diacritic after the current one
+             // this is the case where there is an overlap of the diacritic character with the
+             // current character and the previous character. If no previous character, just append
+             // the diacritic after the current one
             if (diacXStart < currCharXStart && diacXEnd <= currCharXEnd)
             {
                 if (i == 0)
@@ -816,7 +817,7 @@ public final class TextPosition
         }
         if ("ー".equals(text))
         {
-            // PDFBOX-3833: ー is not a real diacritic like ¨ or ˆ, it just changes the 
+            // PDFBOX-3833: ー is not a real diacritic like ¨ or ˆ, it just changes the
             // pronunciation of the previous sound, and is printed after the previous glyph
             // http://www.japanesewithanime.com/2017/04/prolonged-sound-mark.html
             // Ignoring it as diacritic avoids trouble if it slightly overlaps with the next glyph.
@@ -824,10 +825,10 @@ public final class TextPosition
         }
         int type = Character.getType(text.charAt(0));
         return type == Character.NON_SPACING_MARK ||
-            type == Character.MODIFIER_SYMBOL ||
-            type == Character.MODIFIER_LETTER;
+               type == Character.MODIFIER_SYMBOL ||
+               type == Character.MODIFIER_LETTER;
 
-    }
+  }
 
     /**
      * Show the string data for this text position.
@@ -953,7 +954,7 @@ public final class TextPosition
         {
             return false;
         }
-        if (textMatrix != null ? !textMatrix.equals(that.textMatrix) : that.textMatrix != null)
+        if (!Objects.equals(textMatrix, that.textMatrix))
         {
             return false;
         }
@@ -961,9 +962,9 @@ public final class TextPosition
         {
             return false;
         }
-        return font != null ? font.equals(that.font) : that.font == null;
+        return Objects.equals(font, that.font);
 
-        // If changing this method, do not compare mutable fields (PDFBOX-4701)        
+        // If changing this method, do not compare mutable fields (PDFBOX-4701)
     }
 
     @Override

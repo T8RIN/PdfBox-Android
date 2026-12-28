@@ -17,21 +17,19 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSNumber;
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
+import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictionary;
 
 /**
@@ -40,6 +38,8 @@ import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictiona
  */
 public class PDLinkAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDLinkAppearanceHandler.class);
+
     public PDLinkAppearanceHandler(PDAnnotation annotation)
     {
         super(annotation);
@@ -63,13 +63,8 @@ public class PDLinkAppearanceHandler extends PDAbstractAppearanceHandler
 
         // Adobe doesn't generate an appearance for a link annotation
         float lineWidth = getLineWidth();
-
-        PDAppearanceContentStream contentStream  = null;
-
-        try
+        try (PDAppearanceContentStream contentStream = getNormalAppearanceAsContentStream())
         {
-            contentStream = getNormalAppearanceAsContentStream();
-
             PDColor color = annotation.getColor();
             if (color == null)
             {
@@ -94,10 +89,10 @@ public class PDLinkAppearanceHandler extends PDAbstractAppearanceHandler
                 {
                     if (!rect.contains(pathsArray[i * 2], pathsArray[i * 2 + 1]))
                     {
-                        Log.w("PdfBox-Android", "At least one /QuadPoints entry (" +
-                            pathsArray[i * 2] + ";" + pathsArray[i * 2 + 1] +
-                            ") is outside of rectangle, " + rect +
-                            ", /QuadPoints are ignored and /Rect is used instead");
+                        LOG.warn("At least one /QuadPoints entry (" +
+                                pathsArray[i * 2] + ";" + pathsArray[i * 2 + 1] +
+                                ") is outside of rectangle, " + rect +
+                                ", /QuadPoints are ignored and /Rect is used instead");
                         pathsArray = null;
                         break;
                     }
@@ -118,13 +113,13 @@ public class PDLinkAppearanceHandler extends PDAbstractAppearanceHandler
                 pathsArray[7] = pathsArray[5];
             }
 
-            boolean underline = false;
+            boolean underlined = false;
             if (pathsArray.length >= 8)
             {
                 PDBorderStyleDictionary borderStyleDic = annotation.getBorderStyle();
                 if (borderStyleDic != null)
                 {
-                    underline = PDBorderStyleDictionary.STYLE_UNDERLINE.equals(borderStyleDic.getStyle());
+                    underlined = PDBorderStyleDictionary.STYLE_UNDERLINE.equals(borderStyleDic.getStyle());
                 }
             }
             int of = 0;
@@ -132,7 +127,7 @@ public class PDLinkAppearanceHandler extends PDAbstractAppearanceHandler
             {
                 contentStream.moveTo(pathsArray[of], pathsArray[of + 1]);
                 contentStream.lineTo(pathsArray[of + 2], pathsArray[of + 3]);
-                if (!underline)
+                if (!underlined)
                 {
                     contentStream.lineTo(pathsArray[of + 4], pathsArray[of + 5]);
                     contentStream.lineTo(pathsArray[of + 6], pathsArray[of + 7]);
@@ -145,10 +140,7 @@ public class PDLinkAppearanceHandler extends PDAbstractAppearanceHandler
         }
         catch (IOException e)
         {
-            Log.e("PdfBox-Android", e.getMessage(), e);
-        }
-        finally{
-            IOUtils.closeQuietly(contentStream);
+            LOG.error(e);
         }
     }
 
@@ -161,7 +153,7 @@ public class PDLinkAppearanceHandler extends PDAbstractAppearanceHandler
     @Override
     public void generateDownAppearance()
     {
-        // No down appearance generated for a link annotation
+     // No down appearance generated for a link annotation
     }
 
     /**

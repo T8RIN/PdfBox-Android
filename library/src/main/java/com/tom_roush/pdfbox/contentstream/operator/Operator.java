@@ -16,10 +16,10 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator;
 
+import com.tom_roush.pdfbox.cos.COSDictionary;
+
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-
-import com.tom_roush.pdfbox.cos.COSDictionary;
 
 /**
  * An Operator in a PDF content stream.
@@ -33,7 +33,7 @@ public final class Operator
     private COSDictionary imageParameters;
 
     /** map for singleton operator objects; use {@link ConcurrentHashMap} for better scalability with multiple threads */
-    private static final ConcurrentMap<String,Operator> operators = new ConcurrentHashMap<String, Operator>();
+    private static final ConcurrentMap<String,Operator> operators = new ConcurrentHashMap<>();
 
     /**
      * Constructor.
@@ -61,7 +61,7 @@ public final class Operator
     {
         Operator operation;
         if (operator.equals(OperatorName.BEGIN_INLINE_IMAGE_DATA)
-            || OperatorName.BEGIN_INLINE_IMAGE.equals(operator))
+                || OperatorName.BEGIN_INLINE_IMAGE.equals(operator))
         {
             //we can't cache the ID operators.
             operation = new Operator( operator );

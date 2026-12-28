@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
@@ -132,7 +133,7 @@ public class PDFTextStripperRotatedTextTest
     @Test
     public void rotatedTextIsCollectedPerPage() throws IOException
     {
-        PDDocument document = PDDocument.load(createTwoPagePdf());
+        PDDocument document = Loader.loadPDF(createTwoPagePdf());
         try
         {
             PDFTextStripper stripper = new PDFTextStripper();
@@ -149,7 +150,7 @@ public class PDFTextStripperRotatedTextTest
     private static String extract(byte[] pdf, boolean handleRotatedText, boolean sortByPosition)
         throws IOException
     {
-        PDDocument document = PDDocument.load(pdf);
+        PDDocument document = Loader.loadPDF(pdf);
         try
         {
             PDFTextStripper stripper = new PDFTextStripper();

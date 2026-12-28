@@ -15,6 +15,13 @@
  */
 package com.tom_roush.pdfbox.filter;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+
+import com.tom_roush.pdfbox.cos.COSDictionary;
+import com.tom_roush.pdfbox.cos.COSName;
+
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -27,6 +34,41 @@ import static com.tom_roush.pdfbox.filter.Predictor.getBitSeq;
  */
 public class PredictorTest
 {
+    @Test
+    public void invalidRowsAreRejectedBeforeAllocatingBuffers()
+    {
+        int[][] invalid = {
+            { 0, 1, 8 }, { -1, 1, 1 }, { 1, 0, 8 }, { 1, 33, 8 },
+            { 1, 3, 0 }, { 1, 3, 3 }, { 1 << 23, 32, 16 }
+        };
+        for (int[] row : invalid)
+        {
+            COSDictionary parameters = new COSDictionary();
+            parameters.setInt(COSName.PREDICTOR, 2);
+            parameters.setInt(COSName.COLUMNS, row[0]);
+            parameters.setInt(COSName.COLORS, row[1]);
+            parameters.setInt(COSName.BITS_PER_COMPONENT, row[2]);
+            Assert.assertThrows(IOException.class,
+                () -> Predictor.wrapPredictor(new ByteArrayOutputStream(), parameters));
+        }
+    }
+
+    @Test
+    public void sixteenBitTiffSamplesWrapAndResetAtRowBoundaries() throws IOException
+    {
+        COSDictionary parameters = new COSDictionary();
+        parameters.setInt(COSName.PREDICTOR, 2);
+        parameters.setInt(COSName.COLUMNS, 2);
+        parameters.setInt(COSName.BITS_PER_COMPONENT, 16);
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
+        try (OutputStream output = Predictor.wrapPredictor(result, parameters))
+        {
+            output.write(new byte[] { -1, -1, 0 });
+            output.write(new byte[] { 2, 0, -1, 0, 2 });
+        }
+        Assert.assertArrayEquals(new byte[] { -1, -1, 0, 1, 0, -1, 1, 1 }, result.toByteArray());
+    }
+
     /**
      * Test of getBitSeq method, of class Predictor.
      */

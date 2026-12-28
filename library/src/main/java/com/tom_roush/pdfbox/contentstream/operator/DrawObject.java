@@ -16,11 +16,10 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.List;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.graphics.PDXObject;
@@ -35,6 +34,13 @@ import com.tom_roush.pdfbox.pdmodel.graphics.form.PDTransparencyGroup;
  */
 public class DrawObject extends OperatorProcessor
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(DrawObject.class);
+
+    public DrawObject(PDFStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> arguments) throws IOException
     {
@@ -49,6 +55,7 @@ public class DrawObject extends OperatorProcessor
         }
         COSName name = (COSName) base0;
 
+        PDFStreamEngine context = getContext();
         if (context.getResources().isImageXObject(name))
         {
             // we're done here, don't decode images when doing text extraction
@@ -64,7 +71,7 @@ public class DrawObject extends OperatorProcessor
                 context.increaseLevel();
                 if (context.getLevel() > 50)
                 {
-                    Log.e("PdfBox-Android", "recursion is too deep, skipping form XObject");
+                    LOG.error("recursion is too deep, skipping form XObject");
                     return;
                 }
                 if (xobject instanceof PDTransparencyGroup)

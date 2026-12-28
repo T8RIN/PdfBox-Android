@@ -19,7 +19,7 @@ package com.tom_roush.pdfbox.pdmodel.interactive.form;
 import java.io.IOException;
 import java.util.List;
 
-import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PlainText.Line;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PlainText.Paragraph;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PlainText.TextAttribute;
@@ -73,7 +73,7 @@ class PlainTextFormatter
     private final boolean wrapLines;
     private final float width;
 
-    private final PDPageContentStream contents;
+    private final PDAppearanceContentStream contents;
     private final PlainText textContent;
     private final TextAlign textAlignment;
 
@@ -84,7 +84,7 @@ class PlainTextFormatter
     {
 
         // required parameters
-        private PDPageContentStream contents;
+        private final PDAppearanceContentStream contents;
 
         // optional parameters
         private AppearanceStyle appearanceStyle;
@@ -98,7 +98,7 @@ class PlainTextFormatter
         private float horizontalOffset = 0f;
         private float verticalOffset = 0f;
 
-        Builder(PDPageContentStream contents)
+        Builder(PDAppearanceContentStream contents)
         {
             this.contents = contents;
         }
@@ -180,10 +180,10 @@ class PlainTextFormatter
                 if (wrapLines)
                 {
                     List<Line> lines = paragraph.getLines(
-                        appearanceStyle.getFont(),
-                        appearanceStyle.getFontSize(),
-                        width
-                    );
+                                appearanceStyle.getFont(),
+                                appearanceStyle.getFontSize(),
+                                width
+                            );
                     processLines(lines, isFirstParagraph);
                     isFirstParagraph = false;
                 }
@@ -193,21 +193,21 @@ class PlainTextFormatter
 
 
                     float lineWidth = appearanceStyle.getFont().getStringWidth(paragraph.getText()) *
-                        appearanceStyle.getFontSize() / FONTSCALE;
+                            appearanceStyle.getFontSize() / FONTSCALE;
 
                     if (lineWidth < width)
                     {
                         switch (textAlignment)
                         {
-                            case CENTER:
-                                startOffset = (width - lineWidth)/2;
-                                break;
-                            case RIGHT:
-                                startOffset = width - lineWidth;
-                                break;
-                            case JUSTIFY:
-                            default:
-                                startOffset = 0f;
+                        case CENTER:
+                            startOffset = (width - lineWidth)/2;
+                            break;
+                        case RIGHT:
+                            startOffset = width - lineWidth;
+                            break;
+                        case JUSTIFY:
+                        default:
+                            startOffset = 0f;
                         }
                     }
 
@@ -219,9 +219,9 @@ class PlainTextFormatter
     }
 
     /**
-     * Process lines for output. 
+     * Process lines for output.
      *
-     * Process lines for an individual paragraph and generate the 
+     * Process lines for an individual paragraph and generate the
      * commands for the content stream to show the text.
      *
      * @param lines the lines to process.
@@ -229,7 +229,7 @@ class PlainTextFormatter
      */
     private void processLines(List<Line> lines, boolean isFirstParagraph) throws IOException
     {
-        float wordWidth = 0f;
+        float wordWidth;
 
         float lastPos = 0f;
         float startOffset = 0f;
@@ -239,20 +239,20 @@ class PlainTextFormatter
         {
             switch (textAlignment)
             {
-                case CENTER:
-                    startOffset = (width - line.getWidth())/2;
-                    break;
-                case RIGHT:
-                    startOffset = width - line.getWidth();
-                    break;
-                case JUSTIFY:
-                    if (lines.indexOf(line) != lines.size() -1)
-                    {
-                        interWordSpacing = line.getInterWordSpacing(width);
-                    }
-                    break;
-                default:
-                    startOffset = 0f;
+            case CENTER:
+                startOffset = (width - line.getWidth())/2;
+                break;
+            case RIGHT:
+                startOffset = width - line.getWidth();
+                break;
+            case JUSTIFY:
+                if (lines.indexOf(line) != lines.size() -1)
+                {
+                    interWordSpacing = line.getInterWordSpacing(width);
+                }
+                break;
+            default:
+                startOffset = 0f;
             }
 
             float offset = -lastPos + startOffset + horizontalOffset;

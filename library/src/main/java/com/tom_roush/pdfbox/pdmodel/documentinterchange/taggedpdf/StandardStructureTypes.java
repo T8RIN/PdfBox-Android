@@ -16,13 +16,12 @@
  */
 package com.tom_roush.pdfbox.pdmodel.documentinterchange.taggedpdf;
 
-import android.util.Log;
-
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 /**
  * The standard structure types.
@@ -31,6 +30,11 @@ import java.util.List;
  */
 public class StandardStructureTypes
 {
+
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(StandardStructureTypes.class);
 
     // Grouping Elements
     /**
@@ -287,7 +291,7 @@ public class StandardStructureTypes
     /**
      * All standard structure types.
      */
-    public static List<String> types = new ArrayList<String>();
+    public static final List<String> types = new ArrayList<>();
 
     static
     {
@@ -300,13 +304,9 @@ public class StandardStructureTypes
                 {
                     types.add(field.get(null).toString());
                 }
-                catch (IllegalArgumentException e)
+                catch (IllegalArgumentException | IllegalAccessException e)
                 {
-                    Log.e("PdfBox-Android", e.getMessage(),e);
-                }
-                catch (IllegalAccessException e)
-                {
-                    Log.e("PdfBox-Android", e.getMessage(),e);
+                    LOG.error(e,e);
                 }
             }
         }

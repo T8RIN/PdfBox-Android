@@ -16,23 +16,20 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
-
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.pdmodel.PDFormContentStream;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject;
-import com.tom_roush.pdfbox.pdmodel.graphics.form.PDTransparencyGroupAttributes;
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationTextMarkup;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationHighlight;
+import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.graphics.form.PDTransparencyGroupAttributes;
 
 /**
  *
@@ -40,6 +37,8 @@ import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationTextMarku
  */
 public class PDHighlightAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDHighlightAppearanceHandler.class);
+
     public PDHighlightAppearanceHandler(PDAnnotation annotation)
     {
         super(annotation);
@@ -53,7 +52,8 @@ public class PDHighlightAppearanceHandler extends PDAbstractAppearanceHandler
     @Override
     public void generateNormalAppearance()
     {
-        PDAnnotationTextMarkup annotation = (PDAnnotationTextMarkup) getAnnotation();
+        PDAnnotationHighlight annotation = (PDAnnotationHighlight) getAnnotation();
+
         float[] pathsArray = annotation.getQuadPoints();
         if (pathsArray == null)
         {
@@ -97,7 +97,7 @@ public class PDHighlightAppearanceHandler extends PDAbstractAppearanceHandler
             // horizontal or vertical
             // if it is diagonal then... uh...
             float delta = Math.max((pathsArray[i + 0] - pathsArray[i + 4]) / 4,
-                (pathsArray[i + 1] - pathsArray[i + 5]) / 4);
+                                   (pathsArray[i + 1] - pathsArray[i + 5]) / 4);
             maxDelta = Math.max(delta, maxDelta);
         }
 
@@ -107,13 +107,8 @@ public class PDHighlightAppearanceHandler extends PDAbstractAppearanceHandler
         rect.setUpperRightY(Math.max(maxY + ab.width + maxDelta, rect.getUpperRightY()));
         annotation.setRectangle(rect);
 
-        PDAppearanceContentStream cs = null;
-
-        try
+        try (PDAppearanceContentStream cs = getNormalAppearanceAsContentStream())
         {
-
-            cs = getNormalAppearanceAsContentStream();
-
             PDExtendedGraphicsState r0 = new PDExtendedGraphicsState();
             PDExtendedGraphicsState r1 = new PDExtendedGraphicsState();
             r0.setAlphaSourceFlag(false);
@@ -126,27 +121,16 @@ public class PDHighlightAppearanceHandler extends PDAbstractAppearanceHandler
             PDFormXObject frm1 = new PDFormXObject(createCOSStream());
             PDFormXObject frm2 = new PDFormXObject(createCOSStream());
             frm1.setResources(new PDResources());
-
-            PDFormContentStream mwfofrmCS =null;
-            try
+            try (PDFormContentStream mwfofrmCS = new PDFormContentStream(frm1))
             {
-                mwfofrmCS = new PDFormContentStream(frm1);
                 mwfofrmCS.drawForm(frm2);
-            }
-            finally
-            {
-                IOUtils.closeQuietly(mwfofrmCS);
             }
             frm1.setBBox(annotation.getRectangle());
             frm1.setGroup(new PDTransparencyGroupAttributes());
             cs.drawForm(frm1);
             frm2.setBBox(annotation.getRectangle());
-
-            PDFormContentStream frm2CS = null;
-
-            try
+            try (PDFormContentStream frm2CS = new PDFormContentStream(frm2))
             {
-                frm2CS = new PDFormContentStream(frm2);
                 frm2CS.setNonStrokingColor(color);
                 int of = 0;
                 while (of + 7 < pathsArray.length)
@@ -167,9 +151,9 @@ public class PDHighlightAppearanceHandler extends PDAbstractAppearanceHandler
                         delta = (pathsArray[of + 1] - pathsArray[of + 5]) / 4;
                     }
                     else if (Float.compare(pathsArray[of + 1], pathsArray[of + 5]) == 0 &&
-                        Float.compare(pathsArray[of + 0], pathsArray[of + 2]) == 0 &&
-                        Float.compare(pathsArray[of + 3], pathsArray[of + 7]) == 0 &&
-                        Float.compare(pathsArray[of + 4], pathsArray[of + 6]) == 0)
+                             Float.compare(pathsArray[of + 0], pathsArray[of + 2]) == 0 &&
+                             Float.compare(pathsArray[of + 3], pathsArray[of + 7]) == 0 &&
+                             Float.compare(pathsArray[of + 4], pathsArray[of + 6]) == 0)
                     {
                         // vertical highlight
                         delta = (pathsArray[of + 0] - pathsArray[of + 4]) / 4;
@@ -181,15 +165,15 @@ public class PDHighlightAppearanceHandler extends PDAbstractAppearanceHandler
                     {
                         // horizontal highlight
                         frm2CS.curveTo(pathsArray[of + 4] - delta, pathsArray[of + 5] + delta,
-                            pathsArray[of + 0] - delta, pathsArray[of + 1] - delta,
-                            pathsArray[of + 0], pathsArray[of + 1]);
+                                       pathsArray[of + 0] - delta, pathsArray[of + 1] - delta,
+                                       pathsArray[of + 0], pathsArray[of + 1]);
                     }
                     else if (Float.compare(pathsArray[of + 5], pathsArray[of + 1]) == 0)
                     {
                         // vertical highlight
                         frm2CS.curveTo(pathsArray[of + 4] + delta, pathsArray[of + 5] + delta,
-                            pathsArray[of + 0] - delta, pathsArray[of + 1] + delta,
-                            pathsArray[of + 0], pathsArray[of + 1]);
+                                       pathsArray[of + 0] - delta, pathsArray[of + 1] + delta,
+                                       pathsArray[of + 0], pathsArray[of + 1]);
                     }
                     else
                     {
@@ -200,15 +184,15 @@ public class PDHighlightAppearanceHandler extends PDAbstractAppearanceHandler
                     {
                         // horizontal highlight
                         frm2CS.curveTo(pathsArray[of + 2] + delta, pathsArray[of + 3] - delta,
-                            pathsArray[of + 6] + delta, pathsArray[of + 7] + delta,
-                            pathsArray[of + 6], pathsArray[of + 7]);
+                                       pathsArray[of + 6] + delta, pathsArray[of + 7] + delta,
+                                       pathsArray[of + 6], pathsArray[of + 7]);
                     }
                     else if (Float.compare(pathsArray[of + 3], pathsArray[of + 7]) == 0)
                     {
                         // vertical highlight
                         frm2CS.curveTo(pathsArray[of + 2] - delta, pathsArray[of + 3] - delta,
-                            pathsArray[of + 6] + delta, pathsArray[of + 7] - delta,
-                            pathsArray[of + 6], pathsArray[of + 7]);
+                                       pathsArray[of + 6] + delta, pathsArray[of + 7] - delta,
+                                       pathsArray[of + 6], pathsArray[of + 7]);
                     }
                     else
                     {
@@ -219,18 +203,10 @@ public class PDHighlightAppearanceHandler extends PDAbstractAppearanceHandler
                     of += 8;
                 }
             }
-            finally
-            {
-                IOUtils.closeQuietly(frm2CS);
-            }
         }
         catch (IOException ex)
         {
-            Log.e("PdfBox-Android", ex.getMessage(), ex);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(cs);
+            LOG.error(ex);
         }
     }
 

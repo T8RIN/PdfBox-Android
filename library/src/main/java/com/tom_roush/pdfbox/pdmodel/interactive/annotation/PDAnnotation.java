@@ -16,11 +16,11 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.Calendar;
+import java.util.Objects;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -45,6 +45,11 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
  */
 public abstract class PDAnnotation implements COSObjectable
 {
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDAnnotation.class);
+
     /**
      * An annotation flag.
      */
@@ -99,75 +104,66 @@ public abstract class PDAnnotation implements COSObjectable
      */
     public static PDAnnotation createAnnotation(COSBase base) throws IOException
     {
-        PDAnnotation annot = null;
         if (base instanceof COSDictionary)
         {
             COSDictionary annotDic = (COSDictionary) base;
             String subtype = annotDic.getNameAsString(COSName.SUBTYPE);
-            if (PDAnnotationFileAttachment.SUB_TYPE.equals(subtype))
+            if (null == subtype)
             {
-                annot = new PDAnnotationFileAttachment(annotDic);
+                LOG.debug("Unknown annotation subtype");
+                return new PDAnnotationUnknown(annotDic);
             }
-            else if (PDAnnotationLine.SUB_TYPE.equals(subtype))
+            switch (subtype)
             {
-                annot = new PDAnnotationLine(annotDic);
-            }
-            else if (PDAnnotationLink.SUB_TYPE.equals(subtype))
-            {
-                annot = new PDAnnotationLink(annotDic);
-            }
-            else if (PDAnnotationPopup.SUB_TYPE.equals(subtype))
-            {
-                annot = new PDAnnotationPopup(annotDic);
-            }
-            else if (PDAnnotationRubberStamp.SUB_TYPE.equals(subtype))
-            {
-                annot = new PDAnnotationRubberStamp(annotDic);
-            }
-            else if (PDAnnotationSquareCircle.SUB_TYPE_SQUARE.equals(subtype)
-                || PDAnnotationSquareCircle.SUB_TYPE_CIRCLE.equals(subtype))
-            {
-                annot = new PDAnnotationSquareCircle(annotDic);
-            }
-            else if (PDAnnotationText.SUB_TYPE.equals(subtype))
-            {
-                annot = new PDAnnotationText(annotDic);
-            }
-            else if (PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT.equals(subtype)
-                || PDAnnotationTextMarkup.SUB_TYPE_UNDERLINE.equals(subtype)
-                || PDAnnotationTextMarkup.SUB_TYPE_SQUIGGLY.equals(subtype)
-                || PDAnnotationTextMarkup.SUB_TYPE_STRIKEOUT.equals(subtype))
-            {
-                // see 12.5.6.10 Text Markup Annotations
-                annot = new PDAnnotationTextMarkup(annotDic);
-            }
-            else if (PDAnnotationWidget.SUB_TYPE.equals(subtype))
-            {
-                annot = new PDAnnotationWidget(annotDic);
-            }
-            else if (PDAnnotationMarkup.SUB_TYPE_FREETEXT.equals(subtype)
-                || PDAnnotationMarkup.SUB_TYPE_POLYGON.equals(subtype)
-                || PDAnnotationMarkup.SUB_TYPE_POLYLINE.equals(subtype)
-                || PDAnnotationMarkup.SUB_TYPE_CARET.equals(subtype)
-                || PDAnnotationMarkup.SUB_TYPE_INK.equals(subtype)
-                || PDAnnotationMarkup.SUB_TYPE_SOUND.equals(subtype))
-            {
-                annot = new PDAnnotationMarkup(annotDic);
-            }
-            else
-            {
-                // TODO not yet implemented:
-                // Movie, Screen, PrinterMark, TrapNet, Watermark, 3D, Redact
-                annot = new PDAnnotationUnknown(annotDic);
-                Log.d("PdfBox-Android", "Unknown or unsupported annotation subtype " + subtype);
+                case PDAnnotationFileAttachment.SUB_TYPE:
+                    return new PDAnnotationFileAttachment(annotDic);
+                case PDAnnotationLine.SUB_TYPE:
+                    return new PDAnnotationLine(annotDic);
+                case PDAnnotationLink.SUB_TYPE:
+                    return new PDAnnotationLink(annotDic);
+                case PDAnnotationPopup.SUB_TYPE:
+                    return new PDAnnotationPopup(annotDic);
+                case PDAnnotationRubberStamp.SUB_TYPE:
+                    return new PDAnnotationRubberStamp(annotDic);
+                case PDAnnotationSquare.SUB_TYPE:
+                    return new PDAnnotationSquare(annotDic);
+                case PDAnnotationCircle.SUB_TYPE:
+                    return new PDAnnotationCircle(annotDic);
+                case PDAnnotationPolygon.SUB_TYPE:
+                    return new PDAnnotationPolygon(annotDic);
+                case PDAnnotationPolyline.SUB_TYPE:
+                    return new PDAnnotationPolyline(annotDic);
+                case PDAnnotationInk.SUB_TYPE:
+                    return new PDAnnotationInk(annotDic);
+                case PDAnnotationText.SUB_TYPE:
+                    return new PDAnnotationText(annotDic);
+                case PDAnnotationHighlight.SUB_TYPE:
+                    return new PDAnnotationHighlight(annotDic);
+                case PDAnnotationUnderline.SUB_TYPE:
+                    return new PDAnnotationUnderline(annotDic);
+                case PDAnnotationStrikeout.SUB_TYPE:
+                    return new PDAnnotationStrikeout(annotDic);
+                case PDAnnotationSquiggly.SUB_TYPE:
+                    return new PDAnnotationSquiggly(annotDic);
+                case PDAnnotationWidget.SUB_TYPE:
+                    return new PDAnnotationWidget(annotDic);
+                case PDAnnotationFreeText.SUB_TYPE:
+                    return new PDAnnotationFreeText(annotDic);
+                case PDAnnotationCaret.SUB_TYPE:
+                    return new PDAnnotationCaret(annotDic);
+                case PDAnnotationSound.SUB_TYPE:
+                    return new PDAnnotationSound(annotDic);
+                default:
+                    // TODO not yet implemented:
+                    // Movie, Screen, PrinterMark, TrapNet, Watermark, 3D, Redact
+                    LOG.debug("Unknown or unsupported annotation subtype " + subtype);
+                    return new PDAnnotationUnknown(annotDic);
             }
         }
         else
         {
             throw new IOException("Error: Unknown annotation type " + base);
         }
-
-        return annot;
     }
 
     /**
@@ -194,7 +190,7 @@ public abstract class PDAnnotation implements COSObjectable
         }
         else if (!COSName.ANNOT.equals(type))
         {
-            Log.w("PdfBox-Android", "Annotation has type " + type + ", further mayhem may follow");
+            LOG.warn("Annotation has type " + type + ", further mayhem may follow");
         }
     }
 
@@ -223,9 +219,30 @@ public abstract class PDAnnotation implements COSObjectable
     @Override
     public int hashCode()
     {
-        return dictionary.hashCode();
+        return Objects.hash(dictionary);
     }
 
+
+    /**
+     * This will set the sub type (and hence appearance, AP taking precedence) For this annotation. See the SUB_TYPE_XXX
+     * constants for valid values.
+     *
+     * @param subType The subtype of the annotation
+     */
+    protected final void setSubtype(String subType)
+    {
+        getCOSObject().setName(COSName.SUBTYPE, subType);
+    }
+
+    /**
+     * This will retrieve the subtype of the annotation.
+     *
+     * @return The subtype of this annotation, see the SUB_TYPE_XXX constants.
+     */
+    public final String getSubtype()
+    {
+        return getCOSObject().getNameAsString(COSName.SUBTYPE);
+    }
 
     /**
      * The annotation rectangle, defining the location of the annotation on the page in default user space units. This
@@ -241,15 +258,15 @@ public abstract class PDAnnotation implements COSObjectable
         if (rectArray != null)
         {
             if (rectArray.size() == 4 && rectArray.getObject(0) instanceof COSNumber
-                && rectArray.getObject(1) instanceof COSNumber
-                && rectArray.getObject(2) instanceof COSNumber
-                && rectArray.getObject(3) instanceof COSNumber)
+                    && rectArray.getObject(1) instanceof COSNumber
+                    && rectArray.getObject(2) instanceof COSNumber
+                    && rectArray.getObject(3) instanceof COSNumber)
             {
                 rectangle = new PDRectangle(rectArray);
             }
             else
             {
-                Log.w("PdfBox-Android", rectArray + " is not a rectangle array, returning null");
+                LOG.warn(rectArray + " is not a rectangle array, returning null");
             }
         }
         return rectangle;
@@ -299,6 +316,8 @@ public abstract class PDAnnotation implements COSObjectable
     /**
      * Returns the annotations appearance state, which selects the applicable appearance stream from an appearance
      * subdictionary.
+     *
+     * @return the annotations appearance state
      */
     public COSName getAppearanceState()
     {
@@ -336,12 +355,8 @@ public abstract class PDAnnotation implements COSObjectable
      */
     public PDAppearanceDictionary getAppearance()
     {
-        COSBase base = dictionary.getDictionaryObject(COSName.AP);
-        if (base instanceof COSDictionary)
-        {
-            return new PDAppearanceDictionary((COSDictionary) base);
-        }
-        return null;
+        COSDictionary appearance = dictionary.getCOSDictionary(COSName.AP);
+        return appearance != null ? new PDAppearanceDictionary(appearance) : null;
     }
 
     /**
@@ -357,6 +372,8 @@ public abstract class PDAnnotation implements COSObjectable
     /**
      * Returns the appearance stream for this annotation, if any. The annotation state is taken into account, if
      * present.
+     *
+     * @return the appearance stream
      */
     public PDAppearanceStream getNormalAppearanceStream()
     {
@@ -698,12 +715,8 @@ public abstract class PDAnnotation implements COSObjectable
      */
     public PDPropertyList getOptionalContent()
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.OC);
-        if (base instanceof COSDictionary)
-        {
-            return PDPropertyList.create((COSDictionary) base);
-        }
-        return null;
+        COSDictionary optionalContent = getCOSObject().getCOSDictionary(COSName.OC);
+        return optionalContent != null ? PDPropertyList.create(optionalContent) : null;
     }
 
     /**
@@ -728,11 +741,9 @@ public abstract class PDAnnotation implements COSObjectable
      */
     public COSArray getBorder()
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.BORDER);
-        COSArray border;
-        if (base instanceof COSArray)
+        COSArray border = getCOSObject().getCOSArray(COSName.BORDER);
+        if (border != null)
         {
-            border = (COSArray) base;
             if (border.size() < 3)
             {
                 // create a copy to avoid altering the PDF
@@ -798,37 +809,27 @@ public abstract class PDAnnotation implements COSObjectable
 
     protected PDColor getColor(COSName itemName)
     {
-        COSBase c = this.getCOSObject().getItem(itemName);
-        if (c instanceof COSArray)
+        COSArray cs = this.getCOSObject().getCOSArray(itemName);
+        if (cs != null)
         {
             PDColorSpace colorSpace = null;
-            switch (((COSArray) c).size())
+            switch (cs.size())
             {
-                case 1:
-                    colorSpace = PDDeviceGray.INSTANCE;
-                    break;
-                case 3:
-                    colorSpace = PDDeviceRGB.INSTANCE;
-                    break;
-                case 4:
-                    colorSpace = PDDeviceCMYK.INSTANCE;
-                    break;
-                default:
-                    break;
+            case 1:
+                colorSpace = PDDeviceGray.INSTANCE;
+                break;
+            case 3:
+                colorSpace = PDDeviceRGB.INSTANCE;
+                break;
+            case 4:
+                colorSpace = PDDeviceCMYK.INSTANCE;
+                break;
+            default:
+                break;
             }
-            return new PDColor((COSArray) c, colorSpace);
+            return new PDColor(cs, colorSpace);
         }
         return null;
-    }
-
-    /**
-     * This will retrieve the subtype of the annotation.
-     *
-     * @return the subtype
-     */
-    public String getSubtype()
-    {
-        return this.getCOSObject().getNameAsString(COSName.SUBTYPE);
     }
 
     /**
@@ -852,20 +853,15 @@ public abstract class PDAnnotation implements COSObjectable
      */
     public PDPage getPage()
     {
-        COSBase base = this.getCOSObject().getDictionaryObject(COSName.P);
-        if (base instanceof COSDictionary)
-        {
-            return new PDPage((COSDictionary) base);
-        }
-        return null;
+        COSDictionary page = getCOSObject().getCOSDictionary(COSName.P);
+        return page != null ? new PDPage(page) : null;
     }
 
     /**
-     * Create the appearance entry for this annotation. Not having it may prevent display in some
-     * viewers. This method is for overriding in subclasses, the default implementation does
-     * nothing.
+     * Create the appearance entry for this annotation. Not having it may prevent display in some viewers. This method
+     * is for overriding in subclasses, the default implementation does nothing.
      *
-     * @param document
+     * @param document the related document
      */
     public void constructAppearances(PDDocument document)
     {

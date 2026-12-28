@@ -16,8 +16,21 @@
  */
 package com.tom_roush.pdfbox.pdmodel.font;
 
-import android.util.Log;
-
+import com.tom_roush.fontbox.FontBoxFont;
+import com.tom_roush.fontbox.ttf.FontHeaders;
+import com.tom_roush.fontbox.ttf.OS2WindowsMetricsTable;
+import com.tom_roush.fontbox.ttf.OTFParser;
+import com.tom_roush.fontbox.ttf.OpenTypeFont;
+import com.tom_roush.fontbox.ttf.TTFParser;
+import com.tom_roush.fontbox.ttf.TrueTypeCollection;
+import com.tom_roush.fontbox.ttf.TrueTypeFont;
+import com.tom_roush.fontbox.type1.Type1Font;
+import com.tom_roush.fontbox.util.autodetect.FontFileFinder;
+import com.tom_roush.pdfbox.android.PDFBoxConfig;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.io.IOUtils;
+import com.tom_roush.pdfbox.io.RandomAccessReadBufferedFile;
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts.FontName;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -27,32 +40,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
-import java.util.zip.CRC32;
+import java.lang.ref.SoftReference;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.security.AccessControlException;
-import java.util.Locale;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
-import com.tom_roush.fontbox.FontBoxFont;
-import com.tom_roush.fontbox.cff.CFFCIDFont;
-import com.tom_roush.fontbox.cff.CFFFont;
-import com.tom_roush.fontbox.ttf.NamingTable;
-import com.tom_roush.fontbox.ttf.OS2WindowsMetricsTable;
-import com.tom_roush.fontbox.ttf.OTFParser;
-import com.tom_roush.fontbox.ttf.OpenTypeFont;
-import com.tom_roush.fontbox.ttf.TTFParser;
-import com.tom_roush.fontbox.ttf.TrueTypeCollection;
-import com.tom_roush.fontbox.ttf.TrueTypeCollection.TrueTypeFontProcessor;
-import com.tom_roush.fontbox.ttf.TrueTypeFont;
-import com.tom_roush.fontbox.type1.Type1Font;
-import com.tom_roush.fontbox.util.autodetect.FontFileFinder;
-import com.tom_roush.pdfbox.android.PDFBoxConfig;
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.util.Charsets;
-
+import java.util.zip.CRC32;
 
 /**
  * A FontProvider which searches for fonts on the local filesystem.
@@ -61,8 +58,60 @@ import com.tom_roush.pdfbox.util.Charsets;
  */
 final class FileSystemFontProvider extends FontProvider
 {
-    private final List<FSFontInfo> fontInfoList = new ArrayList<FSFontInfo>();
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FileSystemFontProvider.class);
+
+    /**
+     * This option changes publicly visible behaviour: ".pdfbox.cache" file will have hash="-" for all files.
+     * After implementing {@link FontHeaders}, parsing font headers is faster than checksumming anyway.
+     */
+    private static final boolean SKIP_CHECKSUMS = "true".equals(System.getProperty("pdfbox.fontcache.skipchecksums"));
+    private static final String CHECKSUM_PLACEHOLDER = "-";
+
+    private final List<FSFontInfo> fontInfoList = new ArrayList<>();
     private final FontCache cache;
+    private EnumMap<FontName, SoftReference<TrueTypeFont>> serifFonts;
+
+    // MINIMUM skips the system-wide scan. Only read the face requested by this document.
+    synchronized TrueTypeFont getSystemSerif(FontName name)
+    {
+        if (name == null || PDFBoxConfig.getFontLoadLevel() != PDFBoxConfig.FontLoadLevel.MINIMUM)
+        {
+            return null;
+        }
+        String style;
+        switch (name)
+        {
+            case TIMES_ROMAN: style = "Regular"; break;
+            case TIMES_BOLD: style = "Bold"; break;
+            case TIMES_ITALIC: style = "Italic"; break;
+            case TIMES_BOLD_ITALIC: style = "BoldItalic"; break;
+            default: return null;
+        }
+        if (serifFonts == null)
+        {
+            serifFonts = new EnumMap<>(FontName.class);
+        }
+        SoftReference<TrueTypeFont> cached = serifFonts.get(name);
+        TrueTypeFont font = cached != null ? cached.get() : null;
+        if (font != null)
+        {
+            return font;
+        }
+        File file = new File("/system/fonts", "NotoSerif-" + style + ".ttf");
+        try
+        {
+            if (file.isFile())
+            {
+                font = new TTFParser().parse(new RandomAccessReadBufferedFile(file));
+                serifFonts.put(name, new SoftReference<>(font));
+            }
+        }
+        catch (IOException | SecurityException ex)
+        {
+            LOG.warn("Could not load system font " + file, ex);
+        }
+        return font;
+    }
 
     private static class FSFontInfo extends FontInfo
     {
@@ -81,8 +130,8 @@ final class FileSystemFontProvider extends FontProvider
         private final long lastModified;
 
         private FSFontInfo(File file, FontFormat format, String postScriptName,
-            CIDSystemInfo cidSystemInfo, int usWeightClass, int sFamilyClass,
-            int ulCodePageRange1, int ulCodePageRange2, int macStyle, byte[] panose,
+                           CIDSystemInfo cidSystemInfo, int usWeightClass, int sFamilyClass,
+                           int ulCodePageRange1, int ulCodePageRange2, int macStyle, byte[] panose,
                            FileSystemFontProvider parent, String hash, long lastModified)
         {
             this.file = file;
@@ -95,7 +144,7 @@ final class FileSystemFontProvider extends FontProvider
             this.ulCodePageRange2 = ulCodePageRange2;
             this.macStyle = macStyle;
             this.panose = panose != null && panose.length >= PDPanoseClassification.LENGTH ?
-                new PDPanoseClassification(panose) : null;
+                    new PDPanoseClassification(panose) : null;
             this.parent = parent;
             this.hash = hash;
             this.lastModified = lastModified;
@@ -201,22 +250,22 @@ final class FileSystemFontProvider extends FontProvider
             {
                 TrueTypeFont ttf = readTrueTypeFont(postScriptName, file);
 
-                if (PDFBoxConfig.isDebugEnabled())
+                if (LOG.isDebugEnabled())
                 {
-                    Log.d("PdfBox-Android", "Loaded " + postScriptName + " from " + file);
+                    LOG.debug("Loaded " + postScriptName + " from " + file);
                 }
                 return ttf;
             }
             catch (IOException e)
             {
-                Log.w("PdfBox-Android", "Could not load font file: " + file, e);
+                LOG.warn("Could not load font file: " + file, e);
             }
             return null;
         }
 
         private TrueTypeFont readTrueTypeFont(String postScriptName, File file) throws IOException
         {
-            if (file.getName().toLowerCase(Locale.ROOT).endsWith(".ttc"))
+            if (file.getName().toLowerCase().endsWith(".ttc"))
             {
                 @SuppressWarnings("squid:S2095")
                 // ttc not closed here because it is needed later when ttf is accessed,
@@ -241,8 +290,8 @@ final class FileSystemFontProvider extends FontProvider
             }
             else
             {
-                TTFParser ttfParser = new TTFParser(false, true);
-                return ttfParser.parse(file);
+                TTFParser ttfParser = new TTFParser(false);
+                return ttfParser.parse(new RandomAccessReadBufferedFile(file));
             }
         }
 
@@ -250,7 +299,7 @@ final class FileSystemFontProvider extends FontProvider
         {
             try
             {
-                if (file.getName().toLowerCase(Locale.ROOT).endsWith(".ttc"))
+                if (file.getName().toLowerCase().endsWith(".ttc"))
                 {
                     @SuppressWarnings("squid:S2095")
                     // ttc not closed here because it is needed later when ttf is accessed,
@@ -263,7 +312,7 @@ final class FileSystemFontProvider extends FontProvider
                     }
                     catch (IOException ex)
                     {
-                        Log.e("PdfBox-Android", ex.getMessage(), ex);
+                        LOG.error(ex.getMessage(), ex);
                         ttc.close();
                         return null;
                     }
@@ -275,43 +324,37 @@ final class FileSystemFontProvider extends FontProvider
                     return (OpenTypeFont) ttf;
                 }
 
-                OTFParser parser = new OTFParser(false, true);
-                OpenTypeFont otf = parser.parse(file);
+                OTFParser parser = new OTFParser(false);
+                OpenTypeFont otf = parser.parse(new RandomAccessReadBufferedFile(file));
 
-                if (PDFBoxConfig.isDebugEnabled())
+                if (LOG.isDebugEnabled())
                 {
-                    Log.d("PdfBox-Android", "Loaded " + postScriptName + " from " + file);
+                    LOG.debug("Loaded " + postScriptName + " from " + file);
                 }
                 return otf;
             }
             catch (IOException e)
             {
-                Log.w("PdfBox-Android", "Could not load font file: " + file, e);
+                LOG.warn("Could not load font file: " + file, e);
             }
             return null;
         }
 
         private Type1Font getType1Font(String postScriptName, File file)
         {
-            InputStream input = null;
-            try
+            try (InputStream input = new FileInputStream(file))
             {
-                input = new FileInputStream(file);
                 Type1Font type1 = Type1Font.createWithPFB(input);
 
-                if (PDFBoxConfig.isDebugEnabled())
+                if (LOG.isDebugEnabled())
                 {
-                    Log.d("PdfBox-Android", "Loaded " + postScriptName + " from " + file);
+                    LOG.debug("Loaded " + postScriptName + " from " + file);
                 }
                 return type1;
             }
             catch (IOException e)
             {
-                Log.w("PdfBox-Android", "Could not load font file: " + file, e);
-            }
-            finally
-            {
-                IOUtils.closeQuietly(input);
+                LOG.warn("Could not load font file: " + file, e);
             }
             return null;
         }
@@ -322,7 +365,7 @@ final class FileSystemFontProvider extends FontProvider
         String hash;
         try
         {
-            hash = computeHash(file);
+            hash = SKIP_CHECKSUMS ? CHECKSUM_PLACEHOLDER : computeHash(new FileInputStream(file));
         }
         catch (IOException ex)
         {
@@ -337,49 +380,41 @@ final class FileSystemFontProvider extends FontProvider
     FileSystemFontProvider(FontCache cache)
     {
         this.cache = cache;
-
-        // XXX: load in background?
         if (PDFBoxConfig.getFontLoadLevel() == PDFBoxConfig.FontLoadLevel.NONE)
         {
             return;
         }
         if (PDFBoxConfig.getFontLoadLevel() == PDFBoxConfig.FontLoadLevel.MINIMUM)
         {
-            // If MINIMUM, load only Droid fonts
-            try
+            for (String name : new String[] { "DroidSans", "DroidSans-Bold", "DroidSansMono" })
             {
-                addTrueTypeFont(new File("/system/fonts/DroidSans.ttf"));
-                addTrueTypeFont(new File("/system/fonts/DroidSans-Bold.ttf"));
-                addTrueTypeFont(new File("/system/fonts/DroidSansMono.ttf"));
-//                addTrueTypeFont(new File("/system/fonts/DroidSansFallback.ttf"));
-                // XXX: list may need to be expanded for other character sets
-                return;
+                File file = new File("/system/fonts", name + ".ttf");
+                if (file.isFile())
+                {
+                    addTrueTypeFont(file);
+                }
             }
-            catch (IOException e)
-            {
-                e.printStackTrace();
-            }
+            return;
         }
-
         try
         {
-            if (PDFBoxConfig.isDebugEnabled())
+            if (LOG.isTraceEnabled())
             {
-                Log.d("PdfBox-Android", "Will search the local system for fonts");
+                LOG.trace("Will search the local system for fonts");
             }
 
             // scan the local system for font files
             FontFileFinder fontFileFinder = new FontFileFinder();
             List<URI> fonts = fontFileFinder.find();
-            List<File> files = new ArrayList<File>(fonts.size());
+            List<File> files = new ArrayList<>(fonts.size());
             for (URI font : fonts)
             {
                 files.add(new File(font));
             }
 
-            if (PDFBoxConfig.isDebugEnabled())
+            if (LOG.isTraceEnabled())
             {
-                Log.d("PdfBox-Android", "Found " + files.size() + " fonts on the local system");
+                LOG.trace("Found " + files.size() + " fonts on the local system");
             }
 
             if (!files.isEmpty())
@@ -392,43 +427,39 @@ final class FileSystemFontProvider extends FontProvider
                 }
                 else
                 {
-                    Log.i("PdfBox-Android", "Building on-disk font cache, this may take a while");
+                    LOG.info("Building on-disk font cache, this may take a while");
                     scanFonts(files);
                     saveDiskCache();
-                    Log.i("PdfBox-Android", "Finished building on-disk font cache, found " + fontInfoList.size()
-                        + " fonts");
+                    LOG.info("Finished building on-disk font cache, found " + fontInfoList.size()
+                            + " fonts");
                 }
             }
         }
         catch (AccessControlException e)
         {
-            Log.e("PdfBox-Android", "Error accessing the file system", e);
+            LOG.error("Error accessing the file system", e);
         }
     }
 
     private void scanFonts(List<File> files)
     {
+        // to force a specific font for debug, add code like this here:
+        // files = Collections.singletonList(new File("font filename"))
+
         for (File file : files)
         {
-            try
+            String filePath = file.getPath().toLowerCase();
+            if (filePath.endsWith(".ttf") || filePath.endsWith(".otf"))
             {
-                String filePath = file.getPath().toLowerCase(Locale.ROOT);
-                if (filePath.endsWith(".ttf") || filePath.endsWith(".otf"))
-                {
-                    addTrueTypeFont(file);
-                }
-                else if (filePath.endsWith(".ttc") || filePath.endsWith(".otc"))
-                {
-                    addTrueTypeCollection(file);
-                }
-                else if (filePath.endsWith(".pfb"))
-                {
-                    addType1Font(file);
-                }
+                addTrueTypeFont(file);
             }
-            catch (IOException e)
+            else if (filePath.endsWith(".ttc") || filePath.endsWith(".otc"))
             {
-                Log.w("PdfBox-Android", "Error parsing font " + file.getPath(), e);
+                addTrueTypeCollection(file);
+            }
+            else if (filePath.endsWith(".pfb"))
+            {
+                addType1Font(file);
             }
         }
     }
@@ -457,34 +488,28 @@ final class FileSystemFontProvider extends FontProvider
      */
     private void saveDiskCache()
     {
-        BufferedWriter writer = null;
         try
         {
-            try
-            {
-                File file = getDiskCacheFile();
-                writer = new BufferedWriter(
-                        new OutputStreamWriter(new FileOutputStream(file), Charsets.UTF_8));
-            }
-            catch (SecurityException e)
-            {
-                return;
-            }
+            File file = getDiskCacheFile();
 
-            for (FSFontInfo fontInfo : fontInfoList)
+            try (BufferedWriter writer = new BufferedWriter(
+                    new OutputStreamWriter(new FileOutputStream(file), StandardCharsets.UTF_8)))
             {
-                writeFontInfo(writer, fontInfo);
+                for (FSFontInfo fontInfo : fontInfoList)
+                {
+                    writeFontInfo(writer, fontInfo);
+                }
+            }
+            catch (IOException e)
+            {
+                LOG.warn("Could not write to font cache", e);
+                LOG.warn("Installed fonts information will have to be reloaded for each start");
+                LOG.warn("You can assign a directory to the 'pdfbox.fontcache' property");
             }
         }
-        catch (IOException e)
+        catch (SecurityException e)
         {
-            Log.w("PdfBox-Android", "Could not write to font cache", e);
-            Log.w("PdfBox-Android", "Installed fonts information will have to be reloaded for each start");
-            Log.w("PdfBox-Android", "You can assign a directory to the 'pdfbox.fontcache' property");
-        }
-        finally
-        {
-            IOUtils.closeQuietly(writer);
+            LOG.debug("Couldn't create writer for font cache file", e);
         }
     }
 
@@ -497,8 +522,8 @@ final class FileSystemFontProvider extends FontProvider
         if (fontInfo.cidSystemInfo != null)
         {
             writer.write(fontInfo.cidSystemInfo.getRegistry() + '-' +
-                fontInfo.cidSystemInfo.getOrdering() + '-' +
-                fontInfo.cidSystemInfo.getSupplement());
+                         fontInfo.cidSystemInfo.getOrdering() + '-' +
+                         fontInfo.cidSystemInfo.getSupplement());
         }
         writer.write("|");
         if (fontInfo.usWeightClass > -1)
@@ -547,13 +572,13 @@ final class FileSystemFontProvider extends FontProvider
      */
     private List<FSFontInfo> loadDiskCache(List<File> files)
     {
-        Set<String> pending = new HashSet<String>(files.size());
+        Set<String> pending = new HashSet<>(files.size());
         for (File file : files)
         {
             pending.add(file.getAbsolutePath());
         }
 
-        List<FSFontInfo> results = new ArrayList<FSFontInfo>();
+        List<FSFontInfo> results = new ArrayList<>();
 
         // Get the disk cache
         File diskCacheFile = null;
@@ -565,23 +590,26 @@ final class FileSystemFontProvider extends FontProvider
         }
         catch (SecurityException e)
         {
-            Log.d("PdfBox-Android", "Error checking for file existence", e);
+            LOG.debug("Error checking for file existence", e);
         }
 
         if (fileExists)
         {
-            BufferedReader reader = null;
-            try
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(new FileInputStream(diskCacheFile), StandardCharsets.UTF_8)))
             {
-                reader = new BufferedReader(
-                        new InputStreamReader(new FileInputStream(diskCacheFile), Charsets.UTF_8));
+                // consequent lines usually share the same font file (e.g. "Courier", "Courier-Bold", "Courier-Oblique").
+                // unused if SKIP_CHECKSUMS
+                File lastFile = null;
+                String lastHash = null;
+                //
                 String line;
                 while ((line = reader.readLine()) != null)
                 {
                     String[] parts = line.split("\\|", 12);
                     if (parts.length < 10)
                     {
-                        Log.w("PdfBox-Android", "Incorrect line '" + line + "' in font disk cache is skipped");
+                        LOG.warn("Incorrect line '" + line + "' in font disk cache is skipped");
                         continue;
                     }
 
@@ -637,58 +665,67 @@ final class FileSystemFontProvider extends FontProvider
                     }
                     if (fontFile.exists())
                     {
-                        boolean keep = false;
                         // if the file exists, find out whether it's the same file.
                         // first check whether time is different and if yes, whether hash is different
-                        if (fontFile.lastModified() != lastModified)
+                        boolean keep = fontFile.lastModified() == lastModified;
+                        if (!keep && !SKIP_CHECKSUMS)
                         {
-                            String newHash = computeHash(fontFile);
-                            if (newHash.equals(hash))
+                            String newHash;
+                            if (hash.equals(lastHash) && fontFile.equals(lastFile))
+                            {
+                                newHash = lastHash; // already computed
+                            }
+                            else
+                            {
+                                try
+                                {
+                                    newHash = computeHash(new FileInputStream(fontFile));
+                                    lastFile = fontFile;
+                                    lastHash = newHash;
+                                }
+                                catch (IOException ex)
+                                {
+                                    LOG.debug("Error reading font file " + fontFile.getAbsolutePath(), ex);
+                                    newHash = "<err>";
+                                }
+                            }
+                            if (hash.equals(newHash))
                             {
                                 keep = true;
                                 lastModified = fontFile.lastModified();
-                                hash = newHash;
                             }
-                        }
-                        else
-                        {
-                            keep = true;
                         }
                         if (keep)
                         {
                             FSFontInfo info = new FSFontInfo(fontFile, format, postScriptName,
-                            cidSystemInfo, usWeightClass, sFamilyClass, ulCodePageRange1,
+                                    cidSystemInfo, usWeightClass, sFamilyClass, ulCodePageRange1,
                                     ulCodePageRange2, macStyle, panose, this, hash, lastModified);
                             results.add(info);
                         }
                         else
                         {
-                            Log.d("PdfBox-Android", "Font file " + fontFile.getAbsolutePath() + " is different");
+                            LOG.debug("Font file " + fontFile.getAbsolutePath() + " is different");
                             continue; // don't remove from "pending"
                         }
                     }
                     else
                     {
-                        Log.d("PdfBox-Android", "Font file " + fontFile.getAbsolutePath() + " not found, skipped");
+                        LOG.debug("Font file " + fontFile.getAbsolutePath() + " not found, skipped");
                     }
                     pending.remove(fontFile.getAbsolutePath());
                 }
             }
             catch (IOException e)
             {
-                Log.w("PdfBox-Android", "Error loading font cache, will be re-built", e);
+                LOG.warn("Error loading font cache, will be re-built", e);
                 return null;
-            }
-            finally
-            {
-                IOUtils.closeQuietly(reader);
             }
         }
 
         if (!pending.isEmpty())
         {
             // re-build the entire cache if we encounter un-cached fonts (could be optimised)
-            Log.i("PdfBox-Android", pending.size() + " new font files found, font cache will be re-built");
+            LOG.info(pending.size() + " new font files found, font cache will be re-built");
             return null;
         }
 
@@ -698,61 +735,47 @@ final class FileSystemFontProvider extends FontProvider
     /**
      * Adds a TTC or OTC to the file cache. To reduce memory, the parsed font is not cached.
      */
-    private void addTrueTypeCollection(final File ttcFile) throws IOException
+    private void addTrueTypeCollection(final File ttcFile)
     {
-        TrueTypeCollection ttc = null;
         try
         {
-            ttc = new TrueTypeCollection(ttcFile);
-            ttc.processAllFonts(new TrueTypeFontProcessor()
-            {
-                @Override
-                public void process(TrueTypeFont ttf) throws IOException
-                {
-                    addTrueTypeFontImpl(ttf, ttcFile);
-                }
-            });
+            String hash = SKIP_CHECKSUMS ? CHECKSUM_PLACEHOLDER : computeHash(new FileInputStream(ttcFile));
+            TrueTypeCollection.processAllFontHeaders(ttcFile,
+                    fontHeaders -> addTrueTypeFontImpl(fontHeaders, ttcFile, hash));
         }
         catch (IOException e)
         {
-            Log.w("PdfBox-Android", "Could not load font file: " + ttcFile, e);
+            LOG.warn("Could not load font file: " + ttcFile, e);
             fontInfoList.add(createFSIgnored(ttcFile, FontFormat.TTF, "*skipexception*"));
-        }
-        finally
-        {
-            if (ttc != null)
-            {
-                ttc.close();
-            }
         }
     }
 
     /**
      * Adds an OTF or TTF font to the file cache. To reduce memory, the parsed font is not cached.
      */
-    private void addTrueTypeFont(File ttfFile) throws IOException
+    private void addTrueTypeFont(File ttfFile)
     {
         FontFormat fontFormat = null;
         try
         {
-            if (ttfFile.getPath().toLowerCase(Locale.ROOT).endsWith(".otf"))
+            TTFParser parser;
+            if (ttfFile.getPath().toLowerCase().endsWith(".otf"))
             {
                 fontFormat = FontFormat.OTF;
-                OTFParser parser = new OTFParser(false, true);
-                OpenTypeFont otf = parser.parse(ttfFile);
-                addTrueTypeFontImpl(otf, ttfFile);
+                parser = new OTFParser(false);
             }
             else
             {
                 fontFormat = FontFormat.TTF;
-                TTFParser parser = new TTFParser(false, true);
-                TrueTypeFont ttf = parser.parse(ttfFile);
-                addTrueTypeFontImpl(ttf, ttfFile);
+                parser = new TTFParser(false);
             }
+            FontHeaders headers = parser.parseTableHeaders(new RandomAccessReadBufferedFile(ttfFile));
+            addTrueTypeFontImpl(headers, ttfFile,
+                    SKIP_CHECKSUMS ? CHECKSUM_PLACEHOLDER : computeHash(new FileInputStream(ttfFile)));
         }
         catch (IOException e)
         {
-            Log.w("PdfBox-Android", "Could not load font file: " + ttfFile, e);
+            LOG.warn("Could not load font file: " + ttfFile, e);
             fontInfoList.add(createFSIgnored(ttfFile, fontFormat, "*skipexception*"));
         }
     }
@@ -760,32 +783,34 @@ final class FileSystemFontProvider extends FontProvider
     /**
      * Adds an OTF or TTF font to the file cache. To reduce memory, the parsed font is not cached.
      */
-    private void addTrueTypeFontImpl(TrueTypeFont ttf, File file) throws IOException
+    private void addTrueTypeFontImpl(FontHeaders fontHeaders, File file, String hash)
     {
-        try
+        final String error = fontHeaders.getError();
+        if (error == null)
         {
             // read PostScript name, if any
-            if (ttf.getName() != null && ttf.getName().contains("|"))
+            final String name = fontHeaders.getName();
+            if (name != null && name.contains("|"))
             {
                 fontInfoList.add(createFSIgnored(file, FontFormat.TTF, "*skippipeinname*"));
-                Log.w("PdfBox-Android", "Skipping font with '|' in name " + ttf.getName() + " in file " + file);
+                LOG.warn("Skipping font with '|' in name " + name + " in file " + file);
             }
-            else if (ttf.getName() != null)
+            else if (name != null)
             {
                 // ignore bitmap fonts
-                if (ttf.getHeader() == null)
+                Integer macStyle = fontHeaders.getHeaderMacStyle();
+                if (macStyle == null)
                 {
-                    fontInfoList.add(createFSIgnored(file, FontFormat.TTF, ttf.getName()));
+                    fontInfoList.add(createFSIgnored(file, FontFormat.TTF, name));
                     return;
                 }
-                int macStyle = ttf.getHeader().getMacStyle();
 
                 int sFamilyClass = -1;
                 int usWeightClass = -1;
                 int ulCodePageRange1 = 0;
                 int ulCodePageRange2 = 0;
                 byte[] panose = null;
-                OS2WindowsMetricsTable os2WindowsMetricsTable = ttf.getOS2Windows();
+                OS2WindowsMetricsTable os2WindowsMetricsTable = fontHeaders.getOS2Windows();
                 // Apple's AAT fonts don't have an OS/2 table
                 if (os2WindowsMetricsTable != null)
                 {
@@ -796,120 +821,91 @@ final class FileSystemFontProvider extends FontProvider
                     panose = os2WindowsMetricsTable.getPanose();
                 }
 
-                InputStream is = ttf.getOriginalData();
-                String hash = computeHash(is);
-                is.close();
-
-                String format;
-                if (ttf instanceof OpenTypeFont && ((OpenTypeFont) ttf).isPostScript())
+                FontFormat format;
+                CIDSystemInfo ros = null;
+                if (fontHeaders.isOpenTypePostScript())
                 {
-                    format = "OTF";
-                    CIDSystemInfo ros = null;
-                    OpenTypeFont otf = (OpenTypeFont) ttf;
-                    if (otf.isSupportedOTF() && otf.getCFF() != null)
+                    format = FontFormat.OTF;
+                    String registry = fontHeaders.getOtfRegistry();
+                    String ordering = fontHeaders.getOtfOrdering();
+                    if (registry != null || ordering != null)
                     {
-                        CFFFont cff = otf.getCFF().getFont();
-                        if (cff instanceof CFFCIDFont)
-                        {
-                            CFFCIDFont cidFont = (CFFCIDFont) cff;
-                            String registry = cidFont.getRegistry();
-                            String ordering = cidFont.getOrdering();
-                            int supplement = cidFont.getSupplement();
-                            ros = new CIDSystemInfo(registry, ordering, supplement);
-                        }
+                        ros = new CIDSystemInfo(registry, ordering, fontHeaders.getOtfSupplement());
                     }
-                    fontInfoList.add(new FSFontInfo(file, FontFormat.OTF, ttf.getName(), ros,
-                        usWeightClass, sFamilyClass, ulCodePageRange1, ulCodePageRange2,
-                            macStyle, panose, this, hash, file.lastModified()));
                 }
                 else
                 {
-                    CIDSystemInfo ros = null;
-                    if (ttf.getTableMap().containsKey("gcid"))
+                    byte[] bytes = fontHeaders.getNonOtfTableGCID142();
+                    if (bytes != null)
                     {
                         // Apple's AAT fonts have a "gcid" table with CID info
-                        byte[] bytes = ttf.getTableBytes(ttf.getTableMap().get("gcid"));
-                        String reg = new String(bytes, 10, 64, Charsets.US_ASCII);
+                        String reg = new String(bytes, 10, 64, StandardCharsets.US_ASCII);
                         String registryName = reg.substring(0, reg.indexOf('\0'));
-                        String ord = new String(bytes, 76, 64, Charsets.US_ASCII);
+                        String ord = new String(bytes, 76, 64, StandardCharsets.US_ASCII);
                         String orderName = ord.substring(0, ord.indexOf('\0'));
                         int supplementVersion = bytes[140] << 8 & (bytes[141] & 0xFF);
                         ros = new CIDSystemInfo(registryName, orderName, supplementVersion);
                     }
-
-                    format = "TTF";
-                    fontInfoList.add(new FSFontInfo(file, FontFormat.TTF, ttf.getName(), ros,
-                        usWeightClass, sFamilyClass, ulCodePageRange1, ulCodePageRange2,
-                            macStyle, panose, this, hash, file.lastModified()));
+                    format = FontFormat.TTF;
                 }
+                fontInfoList.add(new FSFontInfo(file, format, name, ros,
+                        usWeightClass, sFamilyClass, ulCodePageRange1, ulCodePageRange2,
+                        macStyle, panose, this, hash, file.lastModified()));
 
-                if (PDFBoxConfig.isDebugEnabled())
+                if (LOG.isTraceEnabled())
                 {
-                    NamingTable name = ttf.getNaming();
-                    if (name != null)
-                    {
-                        Log.d("PdfBox-Android", format +": '" + name.getPostScriptName() + "' / '" +
-                            name.getFontFamily() + "' / '" +
-                            name.getFontSubFamily() + "'");
-                    }
+                    LOG.trace(format.name() +": '" + name + "' / '" +
+                              fontHeaders.getFontFamily() + "' / '" +
+                              fontHeaders.getFontSubFamily() + "'");
                 }
             }
             else
             {
                 fontInfoList.add(createFSIgnored(file, FontFormat.TTF, "*skipnoname*"));
-                Log.w("PdfBox-Android", "Missing 'name' entry for PostScript name in font " + file);
+                LOG.warn("Missing 'name' entry for PostScript name in font " + file);
             }
         }
-        catch (IOException e)
+        else
         {
             fontInfoList.add(createFSIgnored(file, FontFormat.TTF, "*skipexception*"));
-            Log.w("PdfBox-Android", "Could not load font file: " + file, e);
-        }
-        finally
-        {
-            ttf.close();
+            LOG.warn("Could not load font file '" + file + "': " + error);
         }
     }
 
     /**
      * Adds a Type 1 font to the file cache. To reduce memory, the parsed font is not cached.
      */
-    private void addType1Font(File pfbFile) throws IOException
+    private void addType1Font(File pfbFile)
     {
-        InputStream input = new FileInputStream(pfbFile);
-        try
+        try (InputStream input = new FileInputStream(pfbFile))
         {
             Type1Font type1 = Type1Font.createWithPFB(input);
             if (type1.getName() == null)
             {
                 fontInfoList.add(createFSIgnored(pfbFile, FontFormat.PFB, "*skipnoname*"));
-                Log.w("PdfBox-Android", "Missing 'name' entry for PostScript name in font " + pfbFile);
+                LOG.warn("Missing 'name' entry for PostScript name in font " + pfbFile);
                 return;
             }
             if (type1.getName().contains("|"))
             {
                 fontInfoList.add(createFSIgnored(pfbFile, FontFormat.PFB, "*skippipeinname*"));
-                Log.w("PdfBox-Android", "Skipping font with '|' in name " + type1.getName() + " in file " + pfbFile);
+                LOG.warn("Skipping font with '|' in name " + type1.getName() + " in file " + pfbFile);
                 return;
             }
-            String hash = computeHash(pfbFile);
+            String hash = SKIP_CHECKSUMS ? CHECKSUM_PLACEHOLDER : computeHash(new FileInputStream(pfbFile));
             fontInfoList.add(new FSFontInfo(pfbFile, FontFormat.PFB, type1.getName(),
                                             null, -1, -1, 0, 0, -1, null, this, hash, pfbFile.lastModified()));
 
-            if (PDFBoxConfig.isDebugEnabled())
+            if (LOG.isTraceEnabled())
             {
-                Log.v("PdfBox-Android", "PFB: '" + type1.getName() + "' / '" + type1.getFamilyName() + "' / '" +
-                    type1.getWeight() + "'");
+                LOG.trace("PFB: '" + type1.getName() + "' / '" + type1.getFamilyName() + "' / '" +
+                        type1.getWeight() + "'");
             }
         }
         catch (IOException e)
         {
             fontInfoList.add(createFSIgnored(pfbFile, FontFormat.PFB, "*skipexception*"));
-            Log.w("PdfBox-Android", "Could not load font file: " + pfbFile, e);
-        }
-        finally
-        {
-            input.close();
+            LOG.warn("Could not load font file: " + pfbFile, e);
         }
     }
 
@@ -935,32 +931,25 @@ final class FileSystemFontProvider extends FontProvider
         return fontInfoList;
     }
 
-    private static String computeHash(File file) throws IOException
+    private static String computeHash(InputStream is) throws IOException
     {
-        InputStream is = null;
+        CRC32 crc = new CRC32();
+
         try
         {
-            is = new FileInputStream(file);
-            return computeHash(is);
+            byte[] buffer = new byte[4096];
+            int readBytes;
+            while ((readBytes = is.read(buffer)) != -1)
+            {
+                crc.update(buffer, 0, readBytes);
+            }
+
+            long hash = crc.getValue();
+            return Long.toHexString(hash);
         }
         finally
         {
             IOUtils.closeQuietly(is);
         }
-    }
-
-    private static String computeHash(InputStream is) throws IOException
-    {
-        CRC32 crc = new CRC32();
-
-        byte[] buffer = new byte[4096];
-        int readBytes;
-        while ((readBytes = is.read(buffer)) != -1)
-        {
-            crc.update(buffer, 0, readBytes);
-        }
-
-        long l = crc.getValue();
-        return Long.toHexString(l);
     }
 }

@@ -16,12 +16,12 @@
  */
 package com.tom_roush.pdfbox.multipdf;
 
-import android.util.Log;
+import android.content.Context;
+import android.net.Uri;
 
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,6 +33,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -42,7 +44,10 @@ import com.tom_roush.pdfbox.cos.COSNumber;
 import com.tom_roush.pdfbox.cos.COSObject;
 import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.io.MemoryUsageSetting;
+import com.tom_roush.pdfbox.io.RandomAccessRead;
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.io.RandomAccessStreamCache.StreamCacheCreateFunction;
+import com.tom_roush.pdfbox.pdfwriter.compress.CompressParameters;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentCatalog;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentInformation;
@@ -68,7 +73,6 @@ import com.tom_roush.pdfbox.pdmodel.interactive.action.PDAction;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionFactory;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDDestination;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageDestination;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline;
@@ -76,6 +80,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOut
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDField;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDNonTerminalField;
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField;
 import com.tom_roush.pdfbox.pdmodel.interactive.viewerpreferences.PDViewerPreferences;
 
 /**
@@ -86,7 +91,17 @@ import com.tom_roush.pdfbox.pdmodel.interactive.viewerpreferences.PDViewerPrefer
  */
 public class PDFMergerUtility
 {
-    private final List<Object> sources;
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDFMergerUtility.class);
+
+    private interface Source
+    {
+        PDDocument open(StreamCacheCreateFunction cache) throws IOException;
+    }
+
+    private final List<Source> sources;
     private String destinationFileName;
     private OutputStream destinationStream;
     private boolean ignoreAcroFormErrors = false;
@@ -105,10 +120,9 @@ public class PDFMergerUtility
      *      the PDFBOX_LEGACY_MODE. Currently supported are:
      *      <ul>
      *          <li>Page content and resources
-     *      </ul>  
-     * <li>{@link DocumentMergeMode#PDFBOX_LEGACY_MODE} Keeps all files open until the
-     *      merge has been completed. This is  currently necessary to merge documents
-     *      containing a Structure Tree. <br>This is the standard mode for PDFBox 2.0.
+     *      </ul>
+     * <li>{@link DocumentMergeMode#PDFBOX_LEGACY_MODE} Also merges document-level
+     *      features such as the structure tree, outlines and interactive forms.
      * </ul>
      */
     public enum DocumentMergeMode
@@ -121,12 +135,9 @@ public class PDFMergerUtility
      * The mode to use when merging AcroForm between documents:
      *
      * <ul>
-     * <li>{@link AcroFormMergeMode#JOIN_FORM_FIELDS_MODE} fields with the same fully qualified name
-     *      will be merged into one with the widget annotations of the merged fields 
-     *      becoming part of the same field.<br>
-     *      <strong>Although the API is finalized processing of different form field types is still in
-     *      development.</strong> Currently only (nested) text fields do work with intermediate nodes
-     *      being existent.
+     * <li>{@link AcroFormMergeMode#JOIN_FORM_FIELDS_MODE} text fields with the same fully qualified name
+     *      will be merged into one with the widget annotations of the merged fields
+     *      becoming part of the same field.
      * <li>{@link AcroFormMergeMode#PDFBOX_LEGACY_MODE} fields with the same fully qualified name
      *      will be renamed and treated as independent. This mode was used in versions
      *      of PDFBox up to 2.x.
@@ -143,13 +154,15 @@ public class PDFMergerUtility
      */
     public PDFMergerUtility()
     {
-        sources = new ArrayList<Object>();
+        sources = new ArrayList<>();
     }
 
     /**
      * Get the merge mode to be used for merging AcroForms between documents
      *
      * {@link AcroFormMergeMode}
+     *
+     * @return the current AcroFormMergeMode
      */
     public AcroFormMergeMode getAcroFormMergeMode()
     {
@@ -160,6 +173,9 @@ public class PDFMergerUtility
      * Set the merge mode to be used for merging AcroForms between documents
      *
      * {@link AcroFormMergeMode}
+     *
+     * @param theAcroFormMergeMode AcroFormMergeMode to be used
+     *
      */
     public void setAcroFormMergeMode(AcroFormMergeMode theAcroFormMergeMode)
     {
@@ -167,23 +183,27 @@ public class PDFMergerUtility
     }
 
     /**
-     * Set the merge mode to be used for merging documents
-     *
-     * {@link DocumentMergeMode}
-     */
-    public void setDocumentMergeMode(DocumentMergeMode theDocumentMergeMode)
-    {
-        this.documentMergeMode = theDocumentMergeMode;
-    }
-
-    /**
      * Get the merge mode to be used for merging documents
      *
      * {@link DocumentMergeMode}
+     *
+     * @return the current DocumentMergeMode
      */
     public DocumentMergeMode getDocumentMergeMode()
     {
         return documentMergeMode;
+    }
+
+    /**
+     * Set the merge mode to be used for merging documents
+     *
+     * {@link DocumentMergeMode}
+     *
+     * @param theDocumentMergeMode DocumentMergeMode to be used
+     */
+    public void setDocumentMergeMode(DocumentMergeMode theDocumentMergeMode)
+    {
+        this.documentMergeMode = theDocumentMergeMode;
     }
 
     /**
@@ -227,8 +247,9 @@ public class PDFMergerUtility
     }
 
     /**
-     * Get the destination document information that is to be set in {@link #mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting)
-     * }. The default is null, which means that it is ignored.
+     * Get the destination document information that is to be set in
+     * {@link #mergeDocuments(com.tom_roush.pdfbox.io.RandomAccessStreamCache.StreamCacheCreateFunction) }.
+     * The default is null, which means that it is ignored.
      *
      * @return The destination document information.
      */
@@ -238,8 +259,9 @@ public class PDFMergerUtility
     }
 
     /**
-     * Set the destination document information that is to be set in {@link #mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting)
-     * }. The default is null, which means that it is ignored.
+     * Set the destination document information that is to be set in
+     * {@link #mergeDocuments(com.tom_roush.pdfbox.io.RandomAccessStreamCache.StreamCacheCreateFunction) }.
+     * The default is null, which means that it is ignored.
      *
      * @param info The destination document information.
      */
@@ -249,8 +271,9 @@ public class PDFMergerUtility
     }
 
     /**
-     * Set the destination metadata that is to be set in {@link #mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting)
-     * }. The default is null, which means that it is ignored.
+     * Set the destination metadata that is to be set in
+     * {@link #mergeDocuments(com.tom_roush.pdfbox.io.RandomAccessStreamCache.StreamCacheCreateFunction) }.
+     * The default is null, which means that it is ignored.
      *
      * @return The destination metadata.
      */
@@ -260,8 +283,9 @@ public class PDFMergerUtility
     }
 
     /**
-     * Set the destination metadata that is to be set in {@link #mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting)
-     * }. The default is null, which means that it is ignored.
+     * Set the destination metadata that is to be set in
+     * {@link #mergeDocuments(com.tom_roush.pdfbox.io.RandomAccessStreamCache.StreamCacheCreateFunction) }.
+     * The default is null, which means that it is ignored.
      *
      * @param meta The destination metadata.
      */
@@ -291,40 +315,42 @@ public class PDFMergerUtility
      */
     public void addSource(File source) throws FileNotFoundException
     {
-        sources.add(source);
+        sources.add(cache -> Loader.loadPDF(source, cache));
+    }
+
+    /**
+     * Queues a URI without opening it. The read permission must remain valid until the merge.
+     * Each provider stream is opened and released while processing its own document.
+     */
+    public void addSource(Context context, Uri uri)
+    {
+        Context application = context.getApplicationContext();
+        Context sourceContext = application != null ? application : context;
+        sources.add(cache -> Loader.loadPDF(sourceContext, uri, cache));
     }
 
     /**
      * Add a source to the list of documents to merge.
      *
-     * @param source InputStream representing source document
+     * @param source RandomAccessRead representing source document. To pass an InputStream, wrap it
+     * into a {@link RandomAccessReadBuffer}.
      */
-    public void addSource(InputStream source)
+    public void addSource(RandomAccessRead source)
     {
-        sources.add(source);
+        sources.add(cache -> Loader.loadPDF(source, cache));
     }
 
     /**
      * Add a list of sources to the list of documents to merge.
      *
-     * @param sourcesList List of InputStream objects representing source
-     * documents
+     * @param sourcesList List of RandomAccessRead objects representing source documents
      */
-    public void addSources(List<InputStream> sourcesList)
+    public void addSources(List<RandomAccessRead> sourcesList)
     {
-        sources.addAll(sourcesList);
-    }
-
-    /**
-     * Merge the list of source documents, saving the result in the destination file.
-     *
-     * @throws IOException If there is an error saving the document.
-     * @deprecated use {@link #mergeDocuments(com.tom_roush.pdfbox.io.MemoryUsageSetting) }
-     */
-    @Deprecated
-    public void mergeDocuments() throws IOException
-    {
-        mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly());
+        for (RandomAccessRead source : sourcesList)
+        {
+            addSource(source);
+        }
     }
 
     /**
@@ -333,57 +359,67 @@ public class PDFMergerUtility
      * to use
      * {@link #appendDocument(com.tom_roush.pdfbox.pdmodel.PDDocument, com.tom_roush.pdfbox.pdmodel.PDDocument)}.
      *
-     * @param memUsageSetting defines how memory is used for buffering PDF streams;
-     *                        in case of <code>null</code> unrestricted main memory is used 
+     * @param streamCacheCreateFunction a function to create an instance of a stream cache; in case of <code>null</code>
+     * unrestricted main memory is used
      *
      * @throws IOException If there is an error saving the document.
      */
-    public void mergeDocuments(MemoryUsageSetting memUsageSetting) throws IOException
+    public void mergeDocuments(StreamCacheCreateFunction streamCacheCreateFunction) throws IOException
+    {
+        mergeDocuments(streamCacheCreateFunction, CompressParameters.DEFAULT_COMPRESSION);
+    }
+
+    /**
+     * Merge the list of source documents, saving the result in the destination file. The source
+     * list is not reset after merge. If you want to merge one document at a time, then it's better
+     * to use
+     * {@link #appendDocument(com.tom_roush.pdfbox.pdmodel.PDDocument, com.tom_roush.pdfbox.pdmodel.PDDocument)}.
+     *
+     * @param streamCacheCreateFunction a function to create an instance of a stream cache; in case of <code>null</code>
+     * unrestricted main memory is used
+     * @param compressParameters defines if compressed object streams are enabled
+     *
+     * @throws IOException If there is an error saving the document.
+     */
+    public void mergeDocuments(StreamCacheCreateFunction streamCacheCreateFunction,
+            CompressParameters compressParameters) throws IOException
     {
         if (documentMergeMode == DocumentMergeMode.PDFBOX_LEGACY_MODE)
         {
-            legacyMergeDocuments(memUsageSetting);
+            legacyMergeDocuments(streamCacheCreateFunction, compressParameters);
         }
         else if (documentMergeMode == DocumentMergeMode.OPTIMIZE_RESOURCES_MODE)
         {
-            optimizedMergeDocuments(memUsageSetting);
+            optimizedMergeDocuments(streamCacheCreateFunction, compressParameters);
         }
     }
 
-    private void optimizedMergeDocuments(MemoryUsageSetting memUsageSetting) throws IOException
+    private void optimizedMergeDocuments(StreamCacheCreateFunction streamCacheCreateFunction,
+            CompressParameters compressParameters) throws IOException
     {
-        PDDocument destination = null;
-        try
+        StreamCacheCreateFunction strmCacheFunc = streamCacheCreateFunction != null ? streamCacheCreateFunction
+                : IOUtils.createMemoryOnlyStreamCache();
+        try (PDDocument destination = new PDDocument(strmCacheFunc))
         {
-            destination = new PDDocument(memUsageSetting);
             PDFCloneUtility cloner = new PDFCloneUtility(destination);
             PDPageTree destinationPageTree = destination.getPages(); // cache PageTree
-
-            for (Object sourceObject : sources)
+            for (Source source : sources)
             {
-                PDDocument sourceDoc = null;
-                try
+                try (PDDocument sourceDoc = source.open(strmCacheFunc))
                 {
-                    if (sourceObject instanceof File)
-                    {
-                        sourceDoc = PDDocument.load((File) sourceObject, memUsageSetting);
-                    }
-                    else
-                    {
-                        sourceDoc = PDDocument.load((InputStream) sourceObject, memUsageSetting);
-                    }
-
                     for (PDPage page : sourceDoc.getPages())
                     {
-                        PDPage newPage = new PDPage((COSDictionary) cloner.cloneForNewDocument(page.getCOSObject()));
+                        PDPage newPage = new PDPage(cloner.cloneForNewDocument(page.getCOSObject()));
                         newPage.setCropBox(page.getCropBox());
                         newPage.setMediaBox(page.getMediaBox());
                         newPage.setRotation(page.getRotation());
                         PDResources resources = page.getResources();
                         if (resources != null)
                         {
-                            // this is smart enough to just create references for resources that are used on multiple pages
-                            newPage.setResources(new PDResources((COSDictionary) cloner.cloneForNewDocument(resources)));
+                            // this is smart enough to just create references for resources that are used on multiple
+                            // pages
+                            newPage.setResources(new PDResources(
+                                    cloner.cloneForNewDocument(resources.getCOSObject())));
                         }
                         else
                         {
@@ -392,73 +428,47 @@ public class PDFMergerUtility
                         destinationPageTree.add(newPage);
                     }
                 }
-                finally
-                {
-                    IOUtils.closeQuietly(sourceDoc);
-                }
             }
 
             if (destinationStream == null)
             {
-                destination.save(destinationFileName);
+                destination.save(destinationFileName, compressParameters);
             }
             else
             {
-                destination.save(destinationStream);
+                destination.save(destinationStream, compressParameters);
             }
-        }
-        finally
-        {
-            IOUtils.closeQuietly(destination);
         }
     }
 
+
     /**
-     * Merge the list of source documents, saving the result in the destination
-     * file.
+     * Merge the list of source documents, saving the result in the destination file.
      *
-     * @param memUsageSetting defines how memory is used for buffering PDF streams;
-     *                        in case of <code>null</code> unrestricted main memory is used 
+     * @param streamCacheCreateFunction a function to create an instance of a stream cache; in case of <code>null</code>
+     * unrestricted main memory is used
      *
      * @throws IOException If there is an error saving the document.
      */
-    private void legacyMergeDocuments(MemoryUsageSetting memUsageSetting) throws IOException
+    private void legacyMergeDocuments(StreamCacheCreateFunction streamCacheCreateFunction,
+            CompressParameters compressParameters) throws IOException
     {
-        PDDocument destination = null;
         if (!sources.isEmpty())
         {
             // Make sure that:
             // - first Exception is kept
-            // - destination is closed
             // - all PDDocuments are closed
             // - all FileInputStreams are closed
             // - there's a way to see which errors occurred
-            try
+            StreamCacheCreateFunction strmCacheFunc = streamCacheCreateFunction != null ? streamCacheCreateFunction
+                    : IOUtils.createMemoryOnlyStreamCache();
+            try (PDDocument destination = new PDDocument(strmCacheFunc))
             {
-                MemoryUsageSetting partitionedMemSetting = memUsageSetting != null ?
-                    memUsageSetting.getPartitionedCopy(sources.size()+1) :
-                    MemoryUsageSetting.setupMainMemoryOnly();
-                destination = new PDDocument(partitionedMemSetting);
-
-                for (Object sourceObject : sources)
+                for (Source source : sources)
                 {
-                    PDDocument sourceDoc;
-                    if (sourceObject instanceof File)
-                    {
-                        sourceDoc = PDDocument.load((File) sourceObject, partitionedMemSetting);
-                    }
-                    else
-                    {
-                        sourceDoc = PDDocument.load((InputStream) sourceObject,
-                            partitionedMemSetting);
-                    }
-                    try
+                    try (PDDocument sourceDoc = source.open(strmCacheFunc))
                     {
                         appendDocument(destination, sourceDoc);
-                    }
-                    finally
-                    {
-                        IOUtils.closeAndLogException(sourceDoc, "PDDocument", null);
                     }
                 }
 
@@ -474,18 +484,11 @@ public class PDFMergerUtility
 
                 if (destinationStream == null)
                 {
-                    destination.save(destinationFileName);
+                    destination.save(destinationFileName, compressParameters);
                 }
                 else
                 {
-                    destination.save(destinationStream);
-                }
-            }
-            finally
-            {
-                if (destination != null)
-                {
-                    IOUtils.closeAndLogException(destination, "PDDocument", null);
+                    destination.save(destinationStream, compressParameters);
                 }
             }
         }
@@ -520,7 +523,7 @@ public class PDFMergerUtility
 
         PDDocumentInformation destInfo = destination.getDocumentInformation();
         PDDocumentInformation srcInfo = source.getDocumentInformation();
-        mergeInto(srcInfo.getCOSObject(), destInfo.getCOSObject(), cloner, Collections.<COSName>emptySet());
+        mergeInto(srcInfo.getCOSObject(), destInfo.getCOSObject(), cloner, Collections.emptySet());
 
         // use the highest version number for the resulting pdf
         float destVersion = destination.getVersion();
@@ -535,8 +538,8 @@ public class PDFMergerUtility
         mergeAcroForm(cloner, destCatalog, srcCatalog);
 
         COSArray destThreads = destCatalog.getCOSObject().getCOSArray(COSName.THREADS);
-        COSArray srcThreads = (COSArray) cloner.cloneForNewDocument(destCatalog.getCOSObject().getCOSArray(
-            COSName.THREADS));
+        COSArray srcThreads = cloner.cloneForNewDocument(destCatalog.getCOSObject().getCOSArray(
+                COSName.THREADS));
         if (destThreads == null)
         {
             destCatalog.getCOSObject().setItem(COSName.THREADS, srcThreads);
@@ -552,7 +555,8 @@ public class PDFMergerUtility
         {
             if (destNames == null)
             {
-                destCatalog.getCOSObject().setItem(COSName.NAMES, cloner.cloneForNewDocument(srcNames));
+                destCatalog.getCOSObject().setItem(COSName.NAMES,
+                        cloner.cloneForNewDocument(srcNames.getCOSObject()));
             }
             else
             {
@@ -564,7 +568,7 @@ public class PDFMergerUtility
         {
             // found in 001031.pdf from PDFBOX-4417 and doesn't belong there
             destNames.getCOSObject().removeItem(COSName.ID_TREE);
-            Log.w("PdfBox-Android", "Removed /IDTree from /Names dictionary, doesn't belong there");
+            LOG.warn("Removed /IDTree from /Names dictionary, doesn't belong there");
         }
 
         PDDocumentNameDestinationDictionary srcDests = srcCatalog.getDests();
@@ -573,7 +577,8 @@ public class PDFMergerUtility
             PDDocumentNameDestinationDictionary destDests = destCatalog.getDests();
             if (destDests == null)
             {
-                destCatalog.getCOSObject().setItem(COSName.DESTS, cloner.cloneForNewDocument(srcDests));
+                destCatalog.getCOSObject().setItem(COSName.DESTS,
+                        cloner.cloneForNewDocument(srcDests.getCOSObject()));
             }
             else
             {
@@ -587,19 +592,20 @@ public class PDFMergerUtility
             PDDocumentOutline destOutline = destCatalog.getDocumentOutline();
             if (destOutline == null || destOutline.getFirstChild() == null)
             {
-                PDDocumentOutline cloned = new PDDocumentOutline((COSDictionary) cloner.cloneForNewDocument(srcOutline));
+                PDDocumentOutline cloned = new PDDocumentOutline(
+                        cloner.cloneForNewDocument(srcOutline.getCOSObject()));
                 destCatalog.setDocumentOutline(cloned);
             }
             else
             {
                 // search last sibling for dest, because /Last entry is sometimes wrong
-                Set<COSDictionary> visited = new HashSet<COSDictionary>();
+                Set<COSDictionary> visited = new HashSet<>();
                 PDOutlineItem destLastOutlineItem = destOutline.getFirstChild();
                 while (true)
                 {
                     if (!visited.add(destLastOutlineItem.getCOSObject()))
                     {
-                        Log.w("PdfBox-Android", "Outline ignored: " + destLastOutlineItem.getCOSObject());
+                        LOG.warn("Outline ignored: " + destLastOutlineItem.getCOSObject());
                         break; // Cycle detected
                     }
                     PDOutlineItem outlineItem = destLastOutlineItem.getNextSibling();
@@ -613,7 +619,7 @@ public class PDFMergerUtility
                 {
                     // get each child, clone its dictionary, remove siblings info,
                     // append outline item created from there
-                    COSDictionary clonedDict = (COSDictionary) cloner.cloneForNewDocument(item);
+                    COSDictionary clonedDict = cloner.cloneForNewDocument(item.getCOSObject());
                     clonedDict.removeItem(COSName.PREV);
                     clonedDict.removeItem(COSName.NEXT);
                     PDOutlineItem clonedItem = new PDOutlineItem(clonedDict);
@@ -656,7 +662,7 @@ public class PDFMergerUtility
                     COSBase base = srcNums.getObject(i);
                     if (!(base instanceof COSNumber))
                     {
-                        Log.e("PdfBox-Android", "page labels ignored, index " + i + " should be a number, but is " + base);
+                        LOG.error("page labels ignored, index " + i + " should be a number, but is " + base);
                         // remove what we added
                         while (destNums.size() > startSize)
                         {
@@ -680,13 +686,13 @@ public class PDFMergerUtility
             {
                 PDStream newStream = new PDStream(destination, srcMetadata.createInputStream(), (COSName) null);
                 mergeInto(srcMetadata, newStream.getCOSObject(), cloner,
-                    new HashSet<COSName>(Arrays.asList(COSName.FILTER, COSName.LENGTH)));
+                        new HashSet<>(Arrays.asList(COSName.FILTER, COSName.LENGTH)));
                 destCatalog.getCOSObject().setItem(COSName.METADATA, newStream);
             }
             catch (IOException ex)
             {
-                // PDFBOX-4227 cleartext XMP stream with /Flate 
-                Log.e("PdfBox-Android", "Metadata skipped because it could not be read", ex);
+                // PDFBOX-4227 cleartext XMP stream with /Flate
+                LOG.error("Metadata skipped because it could not be read", ex);
             }
         }
 
@@ -760,11 +766,11 @@ public class PDFMergerUtility
             }
         }
 
-        Map<COSDictionary, COSDictionary> objMapping = new HashMap<COSDictionary, COSDictionary>();
+        Map<COSDictionary, COSDictionary> objMapping = new HashMap<>();
         PDPageTree destinationPageTree = destination.getPages(); // cache PageTree
         for (PDPage page : srcCatalog.getPages())
         {
-            PDPage newPage = new PDPage((COSDictionary) cloner.cloneForNewDocument(page.getCOSObject()));
+            PDPage newPage = new PDPage(cloner.cloneForNewDocument(page.getCOSObject()));
             if (!mergeStructTree)
             {
                 // PDFBOX-4429: remove bogus StructParent(s)
@@ -781,7 +787,8 @@ public class PDFMergerUtility
             if (resources != null)
             {
                 // this is smart enough to just create references for resources that are used on multiple pages
-                newPage.setResources(new PDResources((COSDictionary) cloner.cloneForNewDocument(resources)));
+                newPage.setResources(new PDResources(
+                        cloner.cloneForNewDocument(resources.getCOSObject())));
             }
             else
             {
@@ -789,7 +796,7 @@ public class PDFMergerUtility
             }
             if (mergeStructTree)
             {
-                // add the value of the destination ParentTreeNextKey to every source element 
+                // add the value of the destination ParentTreeNextKey to every source element
                 // StructParent(s) value so that these don't overlap with the existing values
                 updateStructParentEntries(newPage, destParentTreeNextKey);
                 objMapping.put(page.getCOSObject(), newPage.getCOSObject());
@@ -853,7 +860,7 @@ public class PDFMergerUtility
         catch (IOException ex)
         {
             // PDFBOX-4223
-            Log.e("PdfBox-Android", "Invalid OpenAction ignored", ex);
+            LOG.error("Invalid OpenAction ignored", ex);
         }
         if (dstOpenAction == null && srcOpenAction != null)
         {
@@ -878,7 +885,7 @@ public class PDFMergerUtility
                 PDPage page = ((PDPageDestination) openActionDestination).getPage();
                 if (page != null && dstCatalog.getPages().indexOf(page) == -1)
                 {
-                    Log.w("PdfBox-Android", "OpenAction entry ignored because destination page doesn't exist");
+                    LOG.warn("OpenAction entry ignored because destination page doesn't exist");
                     dstCatalog.setOpenAction(null);
                 }
             }
@@ -899,8 +906,8 @@ public class PDFMergerUtility
             destViewerPreferences = new PDViewerPreferences();
             destCatalog.setViewerPreferences(destViewerPreferences);
         }
-        mergeInto(srcViewerPreferences.getCOSObject(), destViewerPreferences.getCOSObject(),
-                  cloner, Collections.<COSName>emptySet());
+        mergeInto(srcViewerPreferences.getCOSObject(), destViewerPreferences.getCOSObject(), cloner,
+                  Collections.emptySet());
 
         // check the booleans - set to true if one is set and true
         if (srcViewerPreferences.hideToolbar() || destViewerPreferences.hideToolbar())
@@ -960,8 +967,8 @@ public class PDFMergerUtility
     }
 
     private void mergeKEntries(PDFCloneUtility cloner,
-        PDStructureTreeRoot srcStructTree,
-        PDStructureTreeRoot destStructTree) throws IOException
+                      PDStructureTreeRoot srcStructTree,
+                      PDStructureTreeRoot destStructTree) throws IOException
     {
         COSBase srcKEntry = srcStructTree.getK();
         COSArray srcKArray = new COSArray();
@@ -1076,8 +1083,8 @@ public class PDFMergerUtility
     }
 
     private void mergeIDTree(PDFCloneUtility cloner,
-        PDStructureTreeRoot srcStructTree,
-        PDStructureTreeRoot destStructTree) throws IOException
+            PDStructureTreeRoot srcStructTree,
+            PDStructureTreeRoot destStructTree) throws IOException
     {
         if (srcStructTree == null)
         {
@@ -1099,14 +1106,14 @@ public class PDFMergerUtility
         {
             if (destNames.containsKey(entry.getKey()))
             {
-                Log.w("PdfBox-Android", "key '" + entry.getKey() + "' already exists in destination IDTree");
+                LOG.warn("key '" + entry.getKey() + "' already exists in destination IDTree");
             }
             else
             {
                 if (entry.getValue() != null)
                 {
                     PDStructureElement structureElement = new PDStructureElement(
-                            (COSDictionary) cloner.cloneForNewDocument(entry.getValue().getCOSObject()));
+                            cloner.cloneForNewDocument(entry.getValue().getCOSObject()));
                     destNames.put(entry.getKey(), structureElement);
                 }
             }
@@ -1123,21 +1130,21 @@ public class PDFMergerUtility
     // PDNameTreeNode.getNames() only brings one level, this is why we need this
     // might be made public at a later time, or integrated into PDNameTreeNode with template.
     static Map<String, PDStructureElement> getIDTreeAsMap(PDNameTreeNode<PDStructureElement> idTree)
-        throws IOException
+            throws IOException
     {
         if (idTree == null)
         {
-            return new LinkedHashMap<String, PDStructureElement>();
+            return new LinkedHashMap<>();
         }
         Map<String, PDStructureElement> names = idTree.getNames();
         if (names == null)
         {
-            names = new LinkedHashMap<String, PDStructureElement>();
+            names = new LinkedHashMap<>();
         }
         else
         {
             // must copy because the map is read only
-            names = new LinkedHashMap<String, PDStructureElement>(names);
+            names = new LinkedHashMap<>(names);
         }
         List<PDNameTreeNode<PDStructureElement>> kids = idTree.getKids();
         if (kids != null)
@@ -1153,21 +1160,21 @@ public class PDFMergerUtility
     // PDNumberTreeNode.getNumbers() only brings one level, this is why we need this
     // might be made public at a later time, or integrated into PDNumberTreeNode.
     static Map<Integer, COSObjectable> getNumberTreeAsMap(PDNumberTreeNode tree)
-        throws IOException
+            throws IOException
     {
         if (tree == null)
         {
-            return new LinkedHashMap<Integer, COSObjectable>();
+            return new LinkedHashMap<>();
         }
         Map<Integer, COSObjectable> numbers = tree.getNumbers();
         if (numbers == null)
         {
-            numbers = new LinkedHashMap<Integer, COSObjectable>();
+            numbers = new LinkedHashMap<>();
         }
         else
         {
             // must copy because the map is read only
-            numbers = new LinkedHashMap<Integer, COSObjectable>(numbers);
+            numbers = new LinkedHashMap<>(numbers);
         }
         List<PDNumberTreeNode> kids = tree.getKids();
         if (kids != null)
@@ -1204,7 +1211,7 @@ public class PDFMergerUtility
             }
             if (destDict.containsKey(entry.getKey()))
             {
-                Log.w("PdfBox-Android", "key '" + entry.getKey().getName() + "' already exists in destination RoleMap");
+                LOG.warn("key '" + entry.getKey() + "' already exists in destination RoleMap");
             }
             else
             {
@@ -1213,48 +1220,8 @@ public class PDFMergerUtility
         }
     }
 
-    // copy outputIntents to destination, but avoid duplicate OutputConditionIdentifier,
-    // except when it is missing or is named "Custom".
-    private void mergeOutputIntents(PDDocumentCatalog srcCatalog, PDDocumentCatalog destCatalog, PDFCloneUtility cloner) throws IOException
-    {
-        List<PDOutputIntent> srcOutputIntents = srcCatalog.getOutputIntents();
-        List<PDOutputIntent> dstOutputIntents = destCatalog.getOutputIntents();
-        for (PDOutputIntent srcOI : srcOutputIntents)
-        {
-            String srcOCI = srcOI.getOutputConditionIdentifier();
-            if (srcOCI != null && !"Custom".equals(srcOCI))
-            {
-                // is that identifier already there?
-                boolean skip = false;
-                for (PDOutputIntent dstOI : dstOutputIntents)
-                {
-                    if (srcOCI.equals(dstOI.getOutputConditionIdentifier()))
-                    {
-                        skip = true;
-                        break;
-                    }
-                }
-                if (skip)
-                {
-                    continue;
-                }
-            }
-            destCatalog.addOutputIntent(new PDOutputIntent((COSDictionary) cloner.cloneForNewDocument(srcOI)));
-            dstOutputIntents.add(srcOI);
-        }
-    }
-
-    /**
-     * Merge the contents of the source form into the destination form for the
-     * destination file.
-     *
-     * @param cloner the object cloner for the destination document
-     * @param destAcroForm the destination form
-     * @param srcAcroForm the source form
-     * @throws IOException If an error occurs while adding the field.
-     */
     private void mergeAcroForm(PDFCloneUtility cloner, PDDocumentCatalog destCatalog,
-        PDDocumentCatalog srcCatalog ) throws IOException
+            PDDocumentCatalog srcCatalog ) throws IOException
     {
         try
         {
@@ -1264,7 +1231,7 @@ public class PDFMergerUtility
             if (destAcroForm == null && srcAcroForm != null)
             {
                 destCatalog.getCOSObject().setItem(COSName.ACRO_FORM,
-                    cloner.cloneForNewDocument(srcAcroForm.getCOSObject()));
+                        cloner.cloneForNewDocument(srcAcroForm.getCOSObject()));
 
             }
             else
@@ -1302,138 +1269,118 @@ public class PDFMergerUtility
      * @throws IOException If an error occurs while adding the field.
      */
     private void acroFormJoinFieldsMode(PDFCloneUtility cloner, PDAcroForm destAcroForm, PDAcroForm srcAcroForm)
-        throws IOException
+            throws IOException
     {
-        List<PDField> srcFields = srcAcroForm.getFields();
-        COSArray destFields;
-
-        if (!srcFields.isEmpty())
+        Map<PDField, PDField> parents = new HashMap<>();
+        for (PDField source : srcAcroForm.getFieldTree())
         {
-            // get the destinations root fields. Could be that the entry doesn't exist
-            // or is of wrong type
-            COSBase base = destAcroForm.getCOSObject().getItem(COSName.FIELDS);
-            if (base instanceof COSArray)
+            PDField parent = parents.get(source.getParent());
+            if (source.getParent() != null && parent == null)
             {
-                destFields = (COSArray) base;
+                // A newly imported parent already includes its entire subtree.
+                continue;
+            }
+
+            String name = source.getFullyQualifiedName();
+            PDField target = name == null ? null : destAcroForm.getField(name);
+            if (source instanceof PDNonTerminalField && target instanceof PDNonTerminalField)
+            {
+                parents.put(source, target);
+                continue;
+            }
+            COSDictionary container = parent == null ? destAcroForm.getCOSObject() : parent.getCOSObject();
+            COSName key = parent == null ? COSName.FIELDS : COSName.KIDS;
+            COSArray fields = container.getCOSArray(key);
+            if (fields == null)
+            {
+                fields = new COSArray();
+                container.setItem(key, fields);
+            }
+            COSDictionary imported = cloner.cloneForNewDocument(source.getCOSObject());
+            if (source instanceof PDTextField && target instanceof PDTextField)
+            {
+                joinTextFields(fields, target.getCOSObject(), imported);
             }
             else
             {
-                destFields = new COSArray();
-            }
-
-            for (PDField srcField : srcAcroForm.getFieldTree())
-            {
-                // if the form already has a field with this name then we need to rename this field
-                // to prevent merge conflicts.
-                PDField destinationField = destAcroForm.getField(srcField.getFullyQualifiedName());
-                if (destinationField == null)
+                if (target != null)
                 {
-                    // field doesn't exist - can safely add it
-                    COSDictionary importedField = (COSDictionary) cloner.cloneForNewDocument(srcField.getCOSObject());
-                    destFields.add(importedField);
+                    // Incompatible field types must retain their separate values and widgets.
+                    String prefix = parent == null ? "" : parent.getFullyQualifiedName() + ".";
+                    String partialName;
+                    do
+                    {
+                        partialName = "dummyFieldName" + nextFieldNum++;
+                    }
+                    while (destAcroForm.getField(prefix + partialName) != null);
+                    imported.setString(COSName.T, partialName);
                 }
-                else
-                {
-                    mergeFields(cloner, destinationField, srcField);
-                }
+                imported.setItem(COSName.PARENT, parent);
+                fields.add(imported);
             }
-            destAcroForm.getCOSObject().setItem(COSName.FIELDS,destFields);
+        }
+        if (destAcroForm.isCachingFields())
+        {
+            destAcroForm.setCacheFields(true);
         }
     }
 
-    private void mergeFields(PDFCloneUtility cloner, PDField destField, PDField srcField)
+    private static final COSName[] TEXT_FIELD_KEYS = {
+        COSName.FT, COSName.PARENT, COSName.T, COSName.TU, COSName.TM, COSName.FF, COSName.V,
+        COSName.DV, COSName.DA, COSName.Q, COSName.DS, COSName.RV, COSName.MAX_LEN
+    };
+
+    private void joinTextFields(COSArray fields, COSDictionary target, COSDictionary imported)
+            throws IOException
     {
-        if (destField instanceof PDNonTerminalField && srcField instanceof PDNonTerminalField)
+        COSArray widgets = target.getCOSArray(COSName.KIDS);
+        if (widgets == null)
         {
-            Log.i("PdfBox-Android", "Skipping non terminal field " + srcField.getFullyQualifiedName());
-            return;
+            // The original dictionary is also the annotation in the page's /Annots array.
+            // Keep that identity and move the field entries up to a new parent.
+            int index = fields.indexOfObject(target);
+            if (index < 0)
+            {
+                throw new IOException("Missing text field in its parent's field array");
+            }
+            COSDictionary widget = target;
+            target = new COSDictionary();
+            for (COSName key : TEXT_FIELD_KEYS)
+            {
+                target.setItem(key, widget.getItem(key));
+                widget.removeItem(key);
+            }
+            fields.set(index, target);
+            widgets = new COSArray();
+            target.setItem(COSName.KIDS, widgets);
+            widget.setItem(COSName.PARENT, target);
+            widgets.add(widget);
         }
-
-        if ("Tx".equals(srcField.getFieldType()) && "Tx".equals(destField.getFieldType()))
+        COSArray children = imported.getCOSArray(COSName.KIDS);
+        if (children == null)
         {
-            // if the field already has multiple widgets we can add to the array
-            if (destField.getCOSObject().containsKey(COSName.KIDS))
+            for (COSName key : TEXT_FIELD_KEYS)
             {
-                COSArray widgets = destField.getCOSObject().getCOSArray(COSName.KIDS);
-                for (PDAnnotationWidget srcWidget : srcField.getWidgets())
+                if (!COSName.DA.equals(key))
                 {
-                    try
-                    {
-                        widgets.add(cloner.cloneForNewDocument(srcWidget.getCOSObject()));
-                    }
-                    catch (IOException ioe)
-                    {
-                        Log.w("PdfBox-Android", "Unable to clone widget for source field " + srcField.getFullyQualifiedName());
-                    }
-
+                    imported.removeItem(key);
                 }
             }
-            else
-            {
-                COSArray widgets = new COSArray();
-                try
-                {
-                    COSDictionary widgetAsCOS = (COSDictionary) cloner.cloneForNewDocument(destField.getWidgets().get(0));
-                    cleanupWidgetCOSDictionary(widgetAsCOS, true);
-                    widgetAsCOS.setItem(COSName.PARENT, destField);
-                    widgets.add(widgetAsCOS);
-                    for (PDAnnotationWidget srcWidget : srcField.getWidgets())
-                    {
-                        try
-                        {
-                            widgetAsCOS = (COSDictionary) cloner.cloneForNewDocument(srcWidget.getCOSObject());
-                            cleanupWidgetCOSDictionary(widgetAsCOS, false);
-                            widgetAsCOS.setItem(COSName.PARENT, destField);
-                            widgets.add(widgetAsCOS);
-                        }
-                        catch (IOException ioe)
-                        {
-                            Log.w("PdfBox-Android", "Unable to clone widget for source field " + srcField.getFullyQualifiedName());
-                        }
-
-                    }
-                    destField.getCOSObject().setItem(COSName.KIDS, widgets);
-                    cleanupFieldCOSDictionary(destField.getCOSObject());
-                }
-                catch (IOException ioe)
-                {
-                    Log.w("PdfBox-Android", "Unable to clone widget for destination field " + destField.getFullyQualifiedName());
-                }
-            }
+            imported.setItem(COSName.PARENT, target);
+            widgets.add(imported);
         }
         else
         {
-            Log.i("PdfBox-Android", "Only merging two text fields is currently supported");
-            Log.i("PdfBox-Android", "Skipping merging of " + srcField.getFullyQualifiedName() + " into " + destField.getFullyQualifiedName());
+            for (int i = 0; i < children.size(); i++)
+            {
+                COSBase child = children.getObject(i);
+                if (child instanceof COSDictionary)
+                {
+                    ((COSDictionary) child).setItem(COSName.PARENT, target);
+                    widgets.add(child);
+                }
+            }
         }
-    }
-
-    // Remove entries from field dictionary which belong to a widget
-    // Needed when splitting a joint field/widget dictionary
-    private void cleanupFieldCOSDictionary(COSDictionary fieldCos)
-    {
-        //TODO: align that list with the PDF spec. Vurrently only based on sample forms
-        fieldCos.removeItem(COSName.F);
-        fieldCos.removeItem(COSName.MK);
-        fieldCos.removeItem(COSName.P);
-        fieldCos.removeItem(COSName.RECT);
-        fieldCos.removeItem(COSName.SUBTYPE);
-        fieldCos.removeItem(COSName.TYPE);
-    }
-
-    // remove entries from widget dictionary which belong to fields
-    // Needed when splitting a joint field/widget dictionary
-    private void cleanupWidgetCOSDictionary(COSDictionary widgetCos, boolean removeDAEntry)
-    {
-        //TODO: align that list with the PDF spec. Vurrently only based on sample forms
-        // Acrobat removes the DA entry only for the first widget
-        if (removeDAEntry)
-        {
-            widgetCos.removeItem(COSName.DA);
-        }
-        widgetCos.removeItem(COSName.FT);
-        widgetCos.removeItem(COSName.T);
-        widgetCos.removeItem(COSName.V);
     }
 
     /*
@@ -1446,15 +1393,14 @@ public class PDFMergerUtility
      * @throws IOException If an error occurs while adding the field.
      */
     private void acroFormLegacyMode(PDFCloneUtility cloner, PDAcroForm destAcroForm, PDAcroForm srcAcroForm)
-        throws IOException
+            throws IOException
     {
         List<PDField> srcFields = srcAcroForm.getFields();
-        COSArray destFields;
 
         if (!srcFields.isEmpty())
         {
             // if a form is merged multiple times using PDFBox the newly generated
-            // fields starting with dummyFieldName may already exist. We need to determine the last unique 
+            // fields starting with dummyFieldName may already exist. We need to determine the last unique
             // number used and increment that.
             final String prefix = "dummyFieldName";
             final int prefixLength = prefix.length();
@@ -1474,19 +1420,15 @@ public class PDFMergerUtility
 
             // get the destinations root fields. Could be that the entry doesn't exist
             // or is of wrong type
-            COSBase base = destAcroForm.getCOSObject().getItem(COSName.FIELDS);
-            if (base instanceof COSArray)
-            {
-                destFields = (COSArray) base;
-            }
-            else
+            COSArray destFields = destAcroForm.getCOSObject().getCOSArray(COSName.FIELDS);
+            if (destFields == null)
             {
                 destFields = new COSArray();
             }
 
-            for (PDField srcField : srcAcroForm.getFields())
+            for (PDField srcField : srcFields)
             {
-                COSDictionary dstField = (COSDictionary) cloner.cloneForNewDocument(srcField.getCOSObject());
+                COSDictionary dstField = cloner.cloneForNewDocument(srcField.getCOSObject());
                 // if the form already has a field with this name then we need to rename this field
                 // to prevent merge conflicts.
                 if (destAcroForm.getField(srcField.getFullyQualifiedName()) != null)
@@ -1499,7 +1441,40 @@ public class PDFMergerUtility
         }
     }
 
+    // copy outputIntents to destination, but avoid duplicate OutputConditionIdentifier,
+    // except when it is missing or is named "Custom".
+    private void mergeOutputIntents(PDDocumentCatalog srcCatalog, PDDocumentCatalog destCatalog, PDFCloneUtility cloner) throws IOException
+    {
+        List<PDOutputIntent> srcOutputIntents = srcCatalog.getOutputIntents();
+        List<PDOutputIntent> dstOutputIntents = destCatalog.getOutputIntents();
+        for (PDOutputIntent srcOI : srcOutputIntents)
+        {
+            String srcOCI = srcOI.getOutputConditionIdentifier();
+            if (srcOCI != null && !"Custom".equals(srcOCI))
+            {
+                // is that identifier already there?
+                boolean skip = false;
+                for (PDOutputIntent dstOI : dstOutputIntents)
+                {
+                    if (srcOCI.equals(dstOI.getOutputConditionIdentifier()))
+                    {
+                        skip = true;
+                        break;
+                    }
+                }
+                if (skip)
+                {
+                    continue;
+                }
+            }
+            destCatalog.addOutputIntent(new PDOutputIntent(
+                    cloner.cloneForNewDocument(srcOI.getCOSObject())));
+            dstOutputIntents.add(srcOI);
+        }
+    }
+
     private int nextFieldNum = 1;
+
 
     /**
      * Indicates if acroform errors are ignored or not.
@@ -1526,8 +1501,8 @@ public class PDFMergerUtility
      * Update the Pg and Obj references to the new (merged) page.
      */
     private void updatePageReferences(PDFCloneUtility cloner,
-        Map<Integer, COSObjectable> numberTreeAsMap,
-        Map<COSDictionary, COSDictionary> objMapping) throws IOException
+            Map<Integer, COSObjectable> numberTreeAsMap,
+            Map<COSDictionary, COSDictionary> objMapping) throws IOException
     {
         for (COSObjectable obj : numberTreeAsMap.values())
         {
@@ -1555,18 +1530,17 @@ public class PDFMergerUtility
      * @param objMapping mapping between old and new references
      */
     private void updatePageReferences(PDFCloneUtility cloner,
-        COSDictionary parentTreeEntry, Map<COSDictionary, COSDictionary> objMapping)
-        throws IOException
+            COSDictionary parentTreeEntry, Map<COSDictionary, COSDictionary> objMapping)
+            throws IOException
     {
         COSDictionary pageDict = parentTreeEntry.getCOSDictionary(COSName.PG);
         if (objMapping.containsKey(pageDict))
         {
             parentTreeEntry.setItem(COSName.PG, objMapping.get(pageDict));
         }
-        COSBase obj = parentTreeEntry.getDictionaryObject(COSName.OBJ);
-        if (obj instanceof COSDictionary)
+        COSDictionary objDict = parentTreeEntry.getCOSDictionary(COSName.OBJ);
+        if (objDict != null)
         {
-            COSDictionary objDict = (COSDictionary) obj;
             if (objMapping.containsKey(objDict))
             {
                 parentTreeEntry.setItem(COSName.OBJ, objMapping.get(objDict));
@@ -1578,20 +1552,20 @@ public class PDFMergerUtility
                 COSBase item = parentTreeEntry.getItem(COSName.OBJ);
                 if (item instanceof COSObject)
                 {
-                    Log.d("PdfBox-Android", "clone potential orphan object in structure tree: " + item +
-                        ", Type: " + objDict.getNameAsString(COSName.TYPE) +
-                        ", Subtype: " + objDict.getNameAsString(COSName.SUBTYPE) +
-                        ", T: " + objDict.getNameAsString(COSName.T));
+                    LOG.debug("clone potential orphan object in structure tree: " + item +
+                            ", Type: " + objDict.getNameAsString(COSName.TYPE) +
+                            ", Subtype: " + objDict.getNameAsString(COSName.SUBTYPE) +
+                            ", T: " + objDict.getNameAsString(COSName.T));
                 }
                 else
                 {
                     // don't display in full because of stack overflow
-                    Log.d("PdfBox-Android", "clone potential orphan object in structure tree" +
-                        ", Type: " + objDict.getNameAsString(COSName.TYPE) +
-                        ", Subtype: " + objDict.getNameAsString(COSName.SUBTYPE) +
-                        ", T: " + objDict.getNameAsString(COSName.T));
+                    LOG.debug("clone potential orphan object in structure tree" +
+                            ", Type: " + objDict.getNameAsString(COSName.TYPE) +
+                            ", Subtype: " + objDict.getNameAsString(COSName.SUBTYPE) +
+                            ", T: " + objDict.getNameAsString(COSName.T));
                 }
-                parentTreeEntry.setItem(COSName.OBJ, cloner.cloneForNewDocument(obj));
+                parentTreeEntry.setItem(COSName.OBJ, cloner.cloneForNewDocument(objDict));
             }
         }
         COSBase kSubEntry = parentTreeEntry.getDictionaryObject(COSName.K);
@@ -1606,8 +1580,8 @@ public class PDFMergerUtility
     }
 
     private void updatePageReferences(PDFCloneUtility cloner,
-        COSArray parentTreeEntry, Map<COSDictionary, COSDictionary> objMapping)
-        throws IOException
+            COSArray parentTreeEntry, Map<COSDictionary, COSDictionary> objMapping)
+            throws IOException
     {
         for (int i = 0; i < parentTreeEntry.size(); i++)
         {
@@ -1637,8 +1611,8 @@ public class PDFMergerUtility
             page.setStructParents(structParents + structParentOffset);
         }
         List<PDAnnotation> annots = page.getAnnotations();
-        List<PDAnnotation> newannots = new ArrayList<PDAnnotation>(annots.size());
-        for (PDAnnotation annot : annots)
+        List<PDAnnotation> newannots = new ArrayList<>(annots.size());
+        annots.forEach(annot ->
         {
             int structParent = annot.getStructParent();
             if (structParent >= 0)
@@ -1646,7 +1620,7 @@ public class PDFMergerUtility
                 annot.setStructParent(structParent + structParentOffset);
             }
             newannots.add(annot);
-        }
+        });
         page.setAnnotations(newannots);
     }
 

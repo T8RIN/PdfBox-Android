@@ -16,14 +16,16 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.color;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 /**
  * A DeviceN Process Dictionary
@@ -32,88 +34,94 @@ import com.tom_roush.pdfbox.cos.COSName;
  */
 public class PDDeviceNProcess
 {
-   private final COSDictionary dictionary;
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDDeviceNProcess.class);
 
-   /**
-    * Creates a new DeviceN Process Dictionary.
-    */
-   public PDDeviceNProcess()
-   {
-      dictionary = new COSDictionary();
-   }
+    private final COSDictionary dictionary;
 
-   /**
-    * Creates a new  DeviceN Process Dictionary from the given attributes.
-    * @param attributes a DeviceN attributes dictionary
-    */
-   public PDDeviceNProcess(COSDictionary attributes)
-   {
-      dictionary = attributes;
-   }
+    /**
+     * Creates a new DeviceN Process Dictionary.
+     */
+    public PDDeviceNProcess()
+    {
+        dictionary = new COSDictionary();
+    }
 
-   /**
-    * Returns the underlying COS dictionary.
-    * @return the underlying COS dictionary.
-    */
-   public COSDictionary getCOSDictionary()
-   {
-      return dictionary;
-   }
+    /**
+     * Creates a new  DeviceN Process Dictionary from the given attributes.
+     * @param attributes a DeviceN attributes dictionary
+     */
+    public PDDeviceNProcess(COSDictionary attributes)
+    {
+        dictionary = attributes;
+    }
 
-   /**
-    * Returns the process color space
-    * @return the process color space
-    * @throws IOException if the color space cannot be read
-    */
-   public PDColorSpace getColorSpace() throws IOException
-   {
-      COSBase cosColorSpace = dictionary.getDictionaryObject(COSName.COLORSPACE);
-      if (cosColorSpace == null)
-      {
-         return null; // TODO: return a default?
-      }
-      return PDColorSpace.create(cosColorSpace);
-   }
+    /**
+     * Returns the underlying COS dictionary.
+     * @return the underlying COS dictionary.
+     */
+    public COSDictionary getCOSDictionary()
+    {
+        return dictionary;
+    }
 
-   /**
-    * Returns the names of the color components.
-    * @return the names of the color components
-    */
-   public List<String> getComponents()
-   {
-      COSArray cosComponents = dictionary.getCOSArray(COSName.COMPONENTS);
-      if (cosComponents == null)
-      {
-         return new ArrayList<String>(0);
-      }
-      List<String> components = new ArrayList<String>(cosComponents.size());
-      for (COSBase name : cosComponents)
-      {
-         components.add(((COSName)name).getName());
-      }
-      return components;
-   }
+    /**
+     * Returns the process color space
+     * @return the process color space
+     * @throws IOException if the color space cannot be read
+     */
+    public PDColorSpace getColorSpace() throws IOException
+    {
+        COSBase cosColorSpace = dictionary.getDictionaryObject(COSName.COLORSPACE);
+        if (cosColorSpace == null)
+        {
+            return null; // TODO: return a default?
+        }
+        return PDColorSpace.create(cosColorSpace);
+    }
 
-   @Override
-   public String toString()
-   {
-      StringBuilder sb = new StringBuilder("Process{");
-      try
-      {
-         sb.append(getColorSpace());
-         for (String component : getComponents())
-         {
-            sb.append(" \"");
-            sb.append(component);
-            sb.append('\"');
-         }
-      }
-      catch (IOException e)
-      {
-         sb.append("ERROR");
-      }
-      sb.append('}');
-      return sb.toString();
-   }
+    /**
+     * Returns the names of the color components.
+     * @return the names of the color components
+     */
+    public List<String> getComponents()
+    {
+        COSArray cosComponents = dictionary.getCOSArray(COSName.COMPONENTS);
+        if (cosComponents == null)
+        {
+            return new ArrayList<>(0);
+        }
+        List<String> components = new ArrayList<>(cosComponents.size());
+        for (COSBase name : cosComponents)
+        {
+            components.add(((COSName)name).getName());
+        }
+        return components;
+    }
+
+    @Override
+    public String toString()
+    {
+        StringBuilder sb = new StringBuilder("Process{");
+        try
+        {
+            sb.append(getColorSpace());
+            for (String component : getComponents())
+            {
+                sb.append(" \"");
+                sb.append(component);
+                sb.append('\"');
+            }
+        }
+        catch (IOException e)
+        {
+            LOG.debug("Couldn't get the colorants information - returning 'ERROR' instead'", e);
+            sb.append("ERROR");
+        }
+        sb.append('}');
+        return sb.toString();
+    }
 
 }

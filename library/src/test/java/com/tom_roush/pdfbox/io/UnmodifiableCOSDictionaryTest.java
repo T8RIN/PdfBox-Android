@@ -16,15 +16,14 @@
  */
 package com.tom_roush.pdfbox.io;
 
+import static org.junit.Assert.assertThrows;
+
 import java.util.Calendar;
 
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.Encoding;
-
 import org.junit.Test;
-
-import static org.junit.Assert.fail;
 
 public class UnmodifiableCOSDictionaryTest
 {
@@ -32,360 +31,157 @@ public class UnmodifiableCOSDictionaryTest
     public void testUnmodifiableCOSDictionary()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.clear();
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.removeItem(COSName.A);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class, unmodifiableCOSDictionary::clear);
 
-        try
-        {
-            unmodifiableCOSDictionary.addAll(new COSDictionary());
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.removeItem(COSName.A));
 
-        try
-        {
-            unmodifiableCOSDictionary.mergeInto(new COSDictionary());
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        COSDictionary cosDictionary = new COSDictionary();
 
-        try
-        {
-            unmodifiableCOSDictionary.setFlag(COSName.A, 0, true);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.addAll(cosDictionary));
 
-        try
-        {
-            unmodifiableCOSDictionary.setNeedToBeUpdated(true);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setFlag(COSName.A, 0, true));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setNeedToBeUpdated(true));
     }
 
     @Test
     public void testSetItem()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setItem(COSName.A, COSName.A);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.setItem(COSName.A,
-                Encoding.getInstance(COSName.STANDARD_ENCODING));
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setItem(COSName.A, COSName.A));
 
-        try
-        {
-            unmodifiableCOSDictionary.setItem("A", COSName.A);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
-        try
-        {
-            unmodifiableCOSDictionary.setItem("A", Encoding.getInstance(COSName.STANDARD_ENCODING));
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        Encoding standardEncoding = Encoding.getInstance(COSName.STANDARD_ENCODING);
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setItem(COSName.A, standardEncoding));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setItem("A", COSName.A));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setItem("A", standardEncoding));
     }
 
     @Test
     public void testSetBoolean()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setBoolean(COSName.A, true);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.setBoolean("A", true);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setBoolean(COSName.A, true));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setBoolean("A", true));
     }
 
     @Test
     public void testSetName()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setName(COSName.A, "A");
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.setName("A", "A");
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setName(COSName.A, "A"));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setName("A", "A"));
     }
 
     @Test
     public void testSetDate()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setDate(COSName.A, Calendar.getInstance());
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        Calendar calendar = Calendar.getInstance();
 
-        try
-        {
-            unmodifiableCOSDictionary.setDate("A", Calendar.getInstance());
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setDate(COSName.A, calendar));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setDate("A", calendar));
     }
 
     @Test
     public void testSetEmbeddedDate()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setEmbeddedDate("Embedded", COSName.A,
-                Calendar.getInstance());
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        Calendar calendar = Calendar.getInstance();
 
-        try
-        {
-            unmodifiableCOSDictionary.setEmbeddedDate("Embedded", "A", Calendar.getInstance());
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setEmbeddedDate(
+                        COSName.PARAMS, COSName.A, calendar));
     }
 
     @Test
     public void testSetString()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setString(COSName.A, "A");
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.setString("A", "A");
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setString(COSName.A, "A"));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setString("A", "A"));
     }
 
     @Test
     public void testSetEmbeddedString()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setEmbeddedString("Embedded", COSName.A, "A");
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.setEmbeddedString("Embedded", "A", "A");
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setEmbeddedString(
+                        COSName.PARAMS, COSName.A, "A"));
     }
 
     @Test
     public void testSetInt()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setInt(COSName.A, 0);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.setInt("A", 0);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setInt(COSName.A, 0));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setInt("A", 0));
     }
 
     @Test
     public void testSetEmbeddedInt()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setEmbeddedInt("Embedded", COSName.A, 0);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.setEmbeddedInt("Embedded", "A", 0);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setEmbeddedInt(
+                        COSName.PARAMS, COSName.A, 0));
     }
 
     @Test
     public void testSetLong()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setLong(COSName.A, 0);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.setLong("A", 0);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setLong(COSName.A, 0));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setLong("A", 0));
     }
 
     @Test
     public void testSetFloat()
     {
         COSDictionary unmodifiableCOSDictionary = new COSDictionary().asUnmodifiableDictionary();
-        try
-        {
-            unmodifiableCOSDictionary.setFloat(COSName.A, 0);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
 
-        try
-        {
-            unmodifiableCOSDictionary.setFloat("A", 0);
-            fail("An UnsupportedOperationException should have been thrown");
-        }
-        catch (UnsupportedOperationException exception)
-        {
-            // nothing to do
-        }
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setFloat(COSName.A, 0));
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> unmodifiableCOSDictionary.setFloat("A", 0));
     }
 }

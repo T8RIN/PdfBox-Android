@@ -32,7 +32,10 @@ public class DecodeOptions
     public static final DecodeOptions DEFAULT = new FinalDecodeOptions(true);
 
     private Rect sourceRegion = null;
-    private int subsamplingX = 1, subsamplingY = 1, subsamplingOffsetX = 0, subsamplingOffsetY = 0;
+    private int subsamplingX = 1;
+    private int subsamplingY = 1;
+    private int subsamplingOffsetX = 0;
+    private int subsamplingOffsetY = 0;
     private boolean filterSubsampled = false;
 
     /**
@@ -65,7 +68,7 @@ public class DecodeOptions
      */
     public DecodeOptions(int x, int y, int width, int height)
     {
-        this(new Rect(x, y, width, height));
+        this(new Rect(x, y, x + width, y + height));
     }
 
     /**

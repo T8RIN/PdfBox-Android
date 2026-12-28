@@ -16,27 +16,26 @@
  */
 package com.tom_roush.pdfbox.pdmodel.common;
 
+import com.tom_roush.pdfbox.cos.COSArray;
+import com.tom_roush.pdfbox.cos.COSBase;
+import com.tom_roush.pdfbox.cos.COSDictionary;
+import com.tom_roush.pdfbox.cos.COSInteger;
+import com.tom_roush.pdfbox.cos.COSFloat;
+import com.tom_roush.pdfbox.cos.COSString;
+import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.cos.COSNull;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.ListIterator;
 
-import com.tom_roush.pdfbox.cos.COSArray;
-import com.tom_roush.pdfbox.cos.COSBase;
-import com.tom_roush.pdfbox.cos.COSDictionary;
-import com.tom_roush.pdfbox.cos.COSFloat;
-import com.tom_roush.pdfbox.cos.COSInteger;
-import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.cos.COSNull;
-import com.tom_roush.pdfbox.cos.COSNumber;
-import com.tom_roush.pdfbox.cos.COSObject;
-import com.tom_roush.pdfbox.cos.COSString;
-
 /**
  * This is an implementation of a List that will sync its contents to a COSArray.
  *
  * @author Ben Litchfield
+ * @param <E> Element type.
  */
 public class COSArrayList<E> implements List<E>
 {
@@ -44,7 +43,7 @@ public class COSArrayList<E> implements List<E>
     private final List<E> actual;
 
     // indicates that the list has been filtered
-    // i.e. the number of entries in array and actual differ 
+    // i.e. the number of entries in array and actual differ
     private boolean isFiltered = false;
 
     private COSDictionary parentDict;
@@ -56,7 +55,7 @@ public class COSArrayList<E> implements List<E>
     public COSArrayList()
     {
         array = new COSArray();
-        actual = new ArrayList<E>();
+        actual = new ArrayList<>();
     }
 
     /**
@@ -79,7 +78,7 @@ public class COSArrayList<E> implements List<E>
         array = cosArray;
 
         // if the number of entries differs this may come from a filter being
-        // applied at the PDModel level 
+        // applied at the PDModel level
         if (actual.size() != array.size()) {
             isFiltered = true;
         }
@@ -96,7 +95,7 @@ public class COSArrayList<E> implements List<E>
     public COSArrayList(COSDictionary dictionary, COSName dictionaryKey)
     {
         array = new COSArray();
-        actual = new ArrayList<E>();
+        actual = new ArrayList<>();
         parentDict = dictionary;
         dictKey = dictionaryKey;
     }
@@ -120,7 +119,7 @@ public class COSArrayList<E> implements List<E>
     {
         array = new COSArray();
         array.add( item );
-        actual = new ArrayList<E>(1);
+        actual = new ArrayList<>(1);
         actual.add( actualObject );
 
         parentDict = dictionary;
@@ -275,7 +274,6 @@ public class COSArrayList<E> implements List<E>
     @Override
     public boolean addAll(int index, Collection<? extends E> c)
     {
-
         if (isFiltered) {
             throw new UnsupportedOperationException("Inserting to a filtered List is not permitted");
         }
@@ -295,151 +293,6 @@ public class COSArrayList<E> implements List<E>
     }
 
     /**
-     * This will take an array of COSNumbers and return a COSArrayList of
-     * java.lang.Integer values.
-     *
-     * @param intArray The existing integer Array.
-     *
-     * @return A list that is part of the core Java collections.
-     */
-    public static List<Integer> convertIntegerCOSArrayToList(COSArray intArray)
-    {
-        List<Integer> retval = null;
-        if (intArray != null)
-        {
-            List<Integer> numbers = new ArrayList<Integer>();
-            for (int i = 0; i < intArray.size(); i++)
-            {
-                COSNumber num;
-                if (intArray.get(i) instanceof COSObject)
-                {
-                    num = (COSNumber) ((COSObject) intArray.get(i)).getObject();
-                }
-                else
-                {
-                    num = (COSNumber) intArray.get(i);
-                }
-                numbers.add(num.intValue());
-            }
-            retval = new COSArrayList<Integer>(numbers, intArray);
-        }
-        return retval;
-    }
-
-    /**
-     * This will take an array of COSNumbers and return a COSArrayList of
-     * java.lang.Float values.
-     *
-     * @param floatArray The existing float Array.
-     *
-     * @return The list of Float objects.
-     */
-    public static List<Float> convertFloatCOSArrayToList( COSArray floatArray )
-    {
-        List<Float> retval = null;
-        if( floatArray != null )
-        {
-            List<Float> numbers = new ArrayList<Float>(floatArray.size());
-            for( int i=0; i<floatArray.size(); i++ )
-            {
-                COSBase base = floatArray.getObject(i);
-                if (base instanceof COSNumber)
-                {
-                    numbers.add(((COSNumber) base).floatValue());
-                }
-                else
-                {
-                    numbers.add(null);
-                }
-            }
-            retval = new COSArrayList<Float>( numbers, floatArray );
-        }
-        return retval;
-    }
-
-    /**
-     * This will take an array of COSName and return a COSArrayList of
-     * java.lang.String values.
-     *
-     * @param nameArray The existing name Array.
-     *
-     * @return The list of String objects.
-     */
-    public static List<String> convertCOSNameCOSArrayToList( COSArray nameArray )
-    {
-        List<String> retval = null;
-        if( nameArray != null )
-        {
-            List<String>names = new ArrayList<String>();
-            for( int i=0; i<nameArray.size(); i++ )
-            {
-                names.add( ((COSName)nameArray.getObject( i )).getName() );
-            }
-            retval = new COSArrayList<String>( names, nameArray );
-        }
-        return retval;
-    }
-
-    /**
-     * This will take an array of COSString and return a COSArrayList of
-     * java.lang.String values.
-     *
-     * @param stringArray The existing name Array.
-     *
-     * @return The list of String objects.
-     */
-    public static List<String> convertCOSStringCOSArrayToList( COSArray stringArray )
-    {
-        List<String> retval = null;
-        if( stringArray != null )
-        {
-            List<String> string = new ArrayList<String>();
-            for( int i=0; i<stringArray.size(); i++ )
-            {
-                string.add( ((COSString)stringArray.getObject( i )).getString() );
-            }
-            retval = new COSArrayList<String>( string, stringArray );
-        }
-        return retval;
-    }
-
-    /**
-     * This will take an list of string objects and return a COSArray of COSName
-     * objects.
-     *
-     * @param strings A list of strings
-     *
-     * @return An array of COSName objects
-     */
-    public static COSArray convertStringListToCOSNameCOSArray( List<String> strings )
-    {
-        COSArray retval = new COSArray();
-        for (String string : strings)
-        {
-            retval.add(COSName.getPDFName(string));
-        }
-        return retval;
-    }
-
-    /**
-     * This will take an list of string objects and return a COSArray of COSName
-     * objects.
-     *
-     * @param strings A list of strings
-     *
-     * @return An array of COSName objects
-     */
-    public static COSArray convertStringListToCOSStringCOSArray( List<String> strings )
-    {
-        COSArray retval = new COSArray();
-        for (String string : strings)
-        {
-            retval.add(new COSString(string));
-        }
-        return retval;
-    }
-
-    /**
      * This will convert a list of COSObjectables to an array list of COSBase objects.
      *
      * @param cosObjectableList A list of COSObjectable.
@@ -448,7 +301,7 @@ public class COSArrayList<E> implements List<E>
      * @throws IllegalArgumentException if an object type is not supported for conversion to a
      * COSBase object.
      */
-    public static COSArray converterToCOSArray( List<?> cosObjectableList )
+    public static COSArray converterToCOSArray(List<?> cosObjectableList)
     {
         COSArray array = null;
         if( cosObjectableList != null )
@@ -487,7 +340,7 @@ public class COSArrayList<E> implements List<E>
                     else
                     {
                         throw new IllegalArgumentException( "Error: Don't know how to convert type to COSBase '" +
-                            next.getClass().getName() + "'" );
+                        next.getClass().getName() + "'" );
                     }
                 }
             }
@@ -497,8 +350,8 @@ public class COSArrayList<E> implements List<E>
 
     private List<COSBase> toCOSObjectList( Collection<?> list )
     {
-        List<COSBase> cosObjects = new ArrayList<COSBase>(list.size());
-        for (Object next : list)
+        List<COSBase> cosObjects = new ArrayList<>(list.size());
+        list.forEach(next ->
         {
             if( next instanceof String )
             {
@@ -509,7 +362,7 @@ public class COSArrayList<E> implements List<E>
                 COSObjectable cos = (COSObjectable)next;
                 cosObjects.add( cos.getCOSObject() );
             }
-        }
+        });
         return cosObjects;
     }
 
@@ -519,9 +372,8 @@ public class COSArrayList<E> implements List<E>
     @Override
     public boolean removeAll(Collection<?> c)
     {
-        for (Iterator iterator = c.iterator(); iterator.hasNext();)
-        {
-            COSBase itemCOSBase = ((COSObjectable)iterator.next()).getCOSObject();
+        c.forEach(item -> {
+            COSBase itemCOSBase = ((COSObjectable)item).getCOSObject();
             // remove all indirect objects too by dereferencing them
             // before doing the comparison
             for (int i=array.size()-1; i>=0; i--)
@@ -531,7 +383,8 @@ public class COSArrayList<E> implements List<E>
                     array.remove(i);
                 }
             }
-        }
+        });
+
         return actual.removeAll( c );
     }
 
@@ -541,9 +394,8 @@ public class COSArrayList<E> implements List<E>
     @Override
     public boolean retainAll(Collection<?> c)
     {
-        for (Iterator iterator = c.iterator(); iterator.hasNext();)
-        {
-            COSBase itemCOSBase = ((COSObjectable)iterator.next()).getCOSObject();
+        c.forEach(item -> {
+            COSBase itemCOSBase = ((COSObjectable)item).getCOSObject();
             // remove all indirect objects too by dereferencing them
             // before doing the comparison
             for (int i=array.size()-1; i>=0; i--)
@@ -553,7 +405,8 @@ public class COSArrayList<E> implements List<E>
                     array.remove(i);
                 }
             }
-        }
+        });
+
         return actual.retainAll( c );
     }
 
@@ -607,7 +460,6 @@ public class COSArrayList<E> implements List<E>
     @Override
     public E set(int index, E element)
     {
-
         if (isFiltered) {
             throw new UnsupportedOperationException("Replacing an element in a filtered List is not permitted");
         }
@@ -673,8 +525,8 @@ public class COSArrayList<E> implements List<E>
             throw new UnsupportedOperationException("removing entries from a filtered List is not permitted");
         }
 
-        array.remove(index);
-        return actual.remove(index);
+        array.remove( index );
+        return actual.remove( index );
     }
 
     /**
@@ -693,6 +545,7 @@ public class COSArrayList<E> implements List<E>
     public int lastIndexOf(Object o)
     {
         return actual.lastIndexOf( o );
+
     }
 
     /**
@@ -732,22 +585,10 @@ public class COSArrayList<E> implements List<E>
     }
 
     /**
-     * This will return the underlying COSArray.
+     * This will return then underlying COSArray.
      *
      * @return the COSArray
      */
-    public COSArray getCOSArray()
-    {
-        return array;
-    }
-
-    /**
-     * This will return the underlying COSArray.
-     *
-     * @deprecated use {@link #getCOSArray()} instead.
-     * @return the COSArray
-     */
-    @Deprecated
     public COSArray toList()
     {
         return array;

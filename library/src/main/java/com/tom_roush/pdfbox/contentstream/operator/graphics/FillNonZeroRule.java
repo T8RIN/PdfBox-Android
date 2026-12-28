@@ -16,14 +16,13 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.graphics;
 
-import android.graphics.Path;
-
 import java.io.IOException;
 import java.util.List;
 
+import com.tom_roush.pdfbox.cos.COSBase;
+import com.tom_roush.pdfbox.contentstream.PDFGraphicsStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
-import com.tom_roush.pdfbox.cos.COSBase;
 
 /**
  * f Fill path using non zero winding rule.
@@ -32,10 +31,15 @@ import com.tom_roush.pdfbox.cos.COSBase;
  */
 public class FillNonZeroRule extends GraphicsOperatorProcessor
 {
+    public FillNonZeroRule(PDFGraphicsStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public final void process(Operator operator, List<COSBase> operands) throws IOException
     {
-        context.fillPath(Path.FillType.WINDING);
+        getGraphicsContext().fillPath(PDFGraphicsStreamEngine.WIND_NON_ZERO);
     }
 
     @Override

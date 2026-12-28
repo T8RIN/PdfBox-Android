@@ -16,23 +16,22 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
-
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationTextMarkup;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationStrikeout;
+import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
 
 /**
  *
  */
 public class PDStrikeoutAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDStrikeoutAppearanceHandler.class);
+
     public PDStrikeoutAppearanceHandler(PDAnnotation annotation)
     {
         super(annotation);
@@ -46,7 +45,7 @@ public class PDStrikeoutAppearanceHandler extends PDAbstractAppearanceHandler
     @Override
     public void generateNormalAppearance()
     {
-        PDAnnotationTextMarkup annotation = (PDAnnotationTextMarkup) getAnnotation();
+        PDAnnotationStrikeout annotation = (PDAnnotationStrikeout) getAnnotation();
         PDRectangle rect = annotation.getRectangle();
         if (rect == null)
         {
@@ -91,12 +90,8 @@ public class PDStrikeoutAppearanceHandler extends PDAbstractAppearanceHandler
         rect.setUpperRightY(Math.max(maxY + ab.width / 2, rect.getUpperRightY()));
         annotation.setRectangle(rect);
 
-        PDAppearanceContentStream cs = null;
-
-        try
+        try (PDAppearanceContentStream cs = getNormalAppearanceAsContentStream())
         {
-            cs = getNormalAppearanceAsContentStream();
-
             setOpacity(cs, annotation.getConstantOpacity());
 
             cs.setStrokingColor(color);
@@ -116,7 +111,7 @@ public class PDStrikeoutAppearanceHandler extends PDAbstractAppearanceHandler
                 // do the math for diagonal annotations with this weird old trick:
                 // https://stackoverflow.com/questions/7740507/extend-a-line-segment-a-specific-distance
                 float len0 = (float) (Math.sqrt(Math.pow(pathsArray[i * 8] - pathsArray[i * 8 + 4], 2) +
-                    Math.pow(pathsArray[i * 8 + 1] - pathsArray[i * 8 + 5], 2)));
+                                      Math.pow(pathsArray[i * 8 + 1] - pathsArray[i * 8 + 5], 2)));
                 float x0 = pathsArray[i * 8 + 4];
                 float y0 = pathsArray[i * 8 + 5];
                 if (Float.compare(len0, 0) != 0)
@@ -126,7 +121,7 @@ public class PDStrikeoutAppearanceHandler extends PDAbstractAppearanceHandler
                     y0 += (pathsArray[i * 8 + 1] - pathsArray[i * 8 + 5]) / len0 * (len0 / 2 - ab.width);
                 }
                 float len1 = (float) (Math.sqrt(Math.pow(pathsArray[i * 8 + 2] - pathsArray[i * 8 + 6], 2) +
-                    Math.pow(pathsArray[i * 8 + 3] - pathsArray[i * 8 + 7], 2)));
+                                      Math.pow(pathsArray[i * 8 + 3] - pathsArray[i * 8 + 7], 2)));
                 float x1 = pathsArray[i * 8 + 6];
                 float y1 = pathsArray[i * 8 + 7];
                 if (Float.compare(len1, 0) != 0)
@@ -142,11 +137,7 @@ public class PDStrikeoutAppearanceHandler extends PDAbstractAppearanceHandler
         }
         catch (IOException ex)
         {
-            Log.e("PdfBox-Android", ex.getMessage(), ex);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(cs);
+            LOG.error(ex);
         }
     }
 

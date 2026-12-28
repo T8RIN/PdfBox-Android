@@ -58,7 +58,7 @@ public class PDNumberFormatDictionary implements COSObjectable
      */
     public static final String FRACTIONAL_DISPLAY_TRUNCATE = "T";
 
-    private COSDictionary numberFormatDictionary;
+    private final COSDictionary numberFormatDictionary;
 
     /**
      * Constructor.
@@ -294,7 +294,7 @@ public class PDNumberFormatDictionary implements COSObjectable
     /**
      * This will return a value indicating the ordering of the label specified by U to the calculated unit value.
      *
-     * @return label position 
+     * @return label position
      */
     public String getLabelPositionToValue()
     {
@@ -305,7 +305,7 @@ public class PDNumberFormatDictionary implements COSObjectable
      * This will set the value indicating the ordering of the label specified by U to the calculated
      * unit value. Possible values are "S", "P" and null.
      *
-     * @param labelPositionToValue label position 
+     * @param labelPositionToValue label position
      */
     public void setLabelPositionToValue(String labelPositionToValue)
     {

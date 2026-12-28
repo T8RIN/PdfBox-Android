@@ -31,19 +31,13 @@ final class ASCII85Filter extends Filter
 {
     @Override
     public DecodeResult decode(InputStream encoded, OutputStream decoded,
-        COSDictionary parameters, int index) throws IOException
+                                         COSDictionary parameters, int index) throws IOException
     {
-        ASCII85InputStream is = null;
-        try
+        try (ASCII85InputStream is = new ASCII85InputStream(encoded))
         {
-            is = new ASCII85InputStream(encoded);
             IOUtils.copy(is, decoded);
-            decoded.flush();
         }
-        finally
-        {
-            IOUtils.closeQuietly(is);
-        }
+        decoded.flush();
         return new DecodeResult(parameters);
     }
 
@@ -51,9 +45,10 @@ final class ASCII85Filter extends Filter
     protected void encode(InputStream input, OutputStream encoded, COSDictionary parameters)
         throws IOException
     {
-        ASCII85OutputStream os = new ASCII85OutputStream(encoded);
-        IOUtils.copy(input, os);
-        os.close();
+        try (ASCII85OutputStream os = new ASCII85OutputStream(encoded))
+        {
+            IOUtils.copy(input, os);
+        }
         encoded.flush();
     }
 }

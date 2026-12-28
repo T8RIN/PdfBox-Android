@@ -20,10 +20,10 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument;
 
 public abstract class AbstractFixup implements PDDocumentFixup
 {
-   protected PDDocument document;
+    protected final PDDocument document;
 
-   protected AbstractFixup(PDDocument document)
-   {
-      this.document = document;
-   }
+    protected AbstractFixup(PDDocument document)
+    {
+        this.document = document;
+    }
 }

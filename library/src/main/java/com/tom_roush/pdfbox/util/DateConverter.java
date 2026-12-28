@@ -25,6 +25,8 @@ import java.util.Locale;
 import java.util.SimpleTimeZone;
 import java.util.TimeZone;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+
 import com.tom_roush.pdfbox.cos.COSString;
 
 /*
@@ -48,7 +50,7 @@ import com.tom_roush.pdfbox.cos.COSString;
  * When _parsing_ a PDF date, the statement talks about "the rest of the date"
  * being local time, thus explicitly excluding the use of the local time
  * for the time zone.
- */
+*/
 
 /**
  * Converts dates to strings and back using the PDF date standard
@@ -61,6 +63,8 @@ import com.tom_roush.pdfbox.cos.COSString;
  */
 public final class DateConverter
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(DateConverter.class);
+
     private DateConverter()
     {
     }
@@ -101,33 +105,33 @@ public final class DateConverter
      *      [thisyear-79...thisyear+20]
      */
     private static final String[] ALPHA_START_FORMATS =
-        {
-            "EEEE, dd MMM yy hh:mm:ss a",
-            "EEEE, MMM dd, yy hh:mm:ss a",
-            "EEEE, MMM dd, yy 'at' hh:mma", // Acrobat Net Distiller 1.0 for Windows
-            "EEEE, MMM dd, yy", // Acrobat Distiller 1.0.2 for Macintosh  && PDFBOX-465
-            "EEEE MMM dd, yy HH:mm:ss", // ECMP5
-            "EEEE MMM dd HH:mm:ss z yy", // GNU Ghostscript 7.0.7
-            "EEEE MMM dd HH:mm:ss yy", // GNU Ghostscript 7.0.7 variant
-        };
+    {
+        "EEEE, dd MMM yy hh:mm:ss a",
+        "EEEE, MMM dd, yy hh:mm:ss a",
+        "EEEE, MMM dd, yy 'at' hh:mma", // Acrobat Net Distiller 1.0 for Windows
+        "EEEE, MMM dd, yy", // Acrobat Distiller 1.0.2 for Macintosh  && PDFBOX-465
+        "EEEE MMM dd, yy HH:mm:ss", // ECMP5
+        "EEEE MMM dd HH:mm:ss z yy", // GNU Ghostscript 7.0.7
+        "EEEE MMM dd HH:mm:ss yy", // GNU Ghostscript 7.0.7 variant
+    };
 
     private static final String[] DIGIT_START_FORMATS =
-        {
-            "dd MMM yy HH:mm:ss",  // for 26 May 2000 11:25:00
-            "dd MMM yy HH:mm",  // for 26 May 2000 11:25
-            "yyyy MMM d",   // ambiguity resolved only by omitting time
-            "yyyymmddhh:mm:ss", // test case "200712172:2:3"
-            "H:m M/d/yy", // test case "9:47 5/12/2008"
-            "M/d/yy HH:mm:ss",
-            "M/d/yy HH:mm",
-            "M/d/yy",
+    {
+        "dd MMM yy HH:mm:ss",  // for 26 May 2000 11:25:00
+        "dd MMM yy HH:mm",  // for 26 May 2000 11:25
+        "yyyy MMM d",   // ambiguity resolved only by omitting time
+        "yyyymmddhh:mm:ss", // test case "200712172:2:3"
+        "H:m M/d/yy", // test case "9:47 5/12/2008"
+        "M/d/yy HH:mm:ss",
+        "M/d/yy HH:mm",
+        "M/d/yy",
 
-            // proposed rule that is unreachable due to "dd MMM yy HH:mm:ss" 
-            //     "yyyy MMM d HH:mm:ss", 
+        // proposed rule that is unreachable due to "dd MMM yy HH:mm:ss"
+        //     "yyyy MMM d HH:mm:ss",
 
-            // rules made unreachable by "M/d/yy HH:mm:ss" "M/d/yy HH:mm"  "M/d/yy",
-            // (incoming digit strings do not mark themselves as y, m, or d!)
-            // "d/MM/yyyy HH:mm:ss", // PDFBOX-164 and PDFBOX-170 
+        // rules made unreachable by "M/d/yy HH:mm:ss" "M/d/yy HH:mm"  "M/d/yy",
+        // (incoming digit strings do not mark themselves as y, m, or d!)
+            // "d/MM/yyyy HH:mm:ss", // PDFBOX-164 and PDFBOX-170
             // "M/dd/yyyy hh:mm:ss",
             // "MM/d/yyyy hh:mm:ss",
             // "M/d/yyyy HH:mm:ss",
@@ -136,16 +140,16 @@ public final class DateConverter
             // "M/d/yyyy",
             // "M/d/yyyy HH:mm:ss",
             // "M/d/yy HH:mm:ss",
-            // subsumed by big-endian parse
+        // subsumed by big-endian parse
             // "yyyy-MM-dd'T'HH:mm:ss",
             // "yyyy-MM-dd'T'HH:mm:ss",
-            // "yyyymmdd hh:mm:ss", 
-            // "yyyymmdd", 
-            // "yyyymmddX''00''",  // covers 24 cases 
-            //    (originally the above ended with '+00''00'''; 
-            //      the first apostrophe quoted the plus, 
+            // "yyyymmdd hh:mm:ss",
+            // "yyyymmdd",
+            // "yyyymmddX''00''",  // covers 24 cases
+            //    (originally the above ended with '+00''00''';
+            //      the first apostrophe quoted the plus,
             //      '' mapped to a single ', and the ''' was invalid)
-        };
+    };
 
     /**
      * Converts a Calendar to a string formatted as:
@@ -154,7 +158,7 @@ public final class DateConverter
      * @param cal The date to convert to a string. May be null.
      * The DST_OFFSET is included when computing the output time zone.
      *
-     * @return The date as a String to be used in a PDF document, 
+     * @return The date as a String to be used in a PDF document,
      *      or null if the cal value is null
      */
     public static String toString(Calendar cal)
@@ -164,10 +168,10 @@ public final class DateConverter
             return null;
         }
         String offset = formatTZoffset(cal.get(Calendar.ZONE_OFFSET) +
-            cal.get(Calendar.DST_OFFSET), "'");
+                                       cal.get(Calendar.DST_OFFSET), "'");
         return String.format(Locale.US, "D:"
-                + "%1$4tY%1$2tm%1$2td"   // yyyyMMdd 
-                + "%1$2tH%1$2tM%1$2tS"   // HHmmss 
+                + "%1$4tY%1$2tm%1$2td"   // yyyyMMdd
+                + "%1$2tH%1$2tM%1$2tS"   // HHmmss
                 + "%2$s"                 // time zone
                 + "'",                   // trailing apostrophe
             cal, offset);
@@ -185,9 +189,9 @@ public final class DateConverter
     public static String toISO8601(Calendar cal)
     {
         String offset = formatTZoffset(cal.get(Calendar.ZONE_OFFSET) +
-            cal.get(Calendar.DST_OFFSET), ":");
+                                       cal.get(Calendar.DST_OFFSET), ":");
         return String.format(Locale.US,
-            "%1$4tY"                  // yyyy
+                "%1$4tY"                  // yyyy
                 + "-%1$2tm"               // -mm  (%tm adds one to cal month value)
                 + "-%1$2td"               // -dd  (%tm adds one to cal month value)
                 + "T"                     // T
@@ -220,7 +224,7 @@ public final class DateConverter
         return (int)proposedOffset;
     }
 
-    /**
+    /*
      * Formats a time zone offset as #hh^mm
      * where # is + or -, hh is hours, ^ is a separator, and mm is minutes.
      * Any separator may be specified by the second argument;
@@ -280,13 +284,13 @@ public final class DateConverter
      */
     static String formatTZoffset(long millis, String sep)
     {
-        SimpleDateFormat sdf = new SimpleDateFormat("Z", Locale.ROOT); // #hhmm
+        SimpleDateFormat sdf = new SimpleDateFormat("Z", Locale.ENGLISH); // #hhmm
         sdf.setTimeZone(new SimpleTimeZone(restrainTZoffset(millis),"unknown"));
         String tz = sdf.format(new Date());
         return tz.substring(0,3) + sep + tz.substring(3);
     }
 
-    /*
+     /*
      * Parses an integer from a string, starting at and advancing a ParsePosition.
      * Returns The integer that was at the given parse position, or the remedy value
      * if no digits were found.
@@ -346,7 +350,7 @@ public final class DateConverter
         char retval = ' ';
         char currch;
         while (where.getIndex() < text.length() &&
-            optionals.indexOf((currch = text.charAt(where.getIndex()))) >= 0)
+               optionals.indexOf((currch = text.charAt(where.getIndex()))) >= 0)
         {
             retval = (currch != ' ') ? currch : retval;
             where.setIndex(where.getIndex() + 1);
@@ -382,8 +386,7 @@ public final class DateConverter
      */
     static GregorianCalendar newGreg()
     {
-        GregorianCalendar retCal = new GregorianCalendar(Locale.ENGLISH);
-        retCal.setTimeZone(new SimpleTimeZone(0, "UTC"));
+        GregorianCalendar retCal = new GregorianCalendar(new SimpleTimeZone(0, "UTC"), Locale.ENGLISH);
         retCal.setLenient(false);
         retCal.set(Calendar.MILLISECOND, 0);
         return retCal;
@@ -399,7 +402,7 @@ public final class DateConverter
     {
         cal.setTimeZone(tz);
         int offset = (cal.get(Calendar.ZONE_OFFSET) + cal.get(Calendar.DST_OFFSET)) /
-            MILLIS_PER_MINUTE;
+                MILLIS_PER_MINUTE;
         cal.add(Calendar.MINUTE, -offset);
     }
 
@@ -423,14 +426,14 @@ public final class DateConverter
      * package-private for testing
      */
     static boolean parseTZoffset(String text, GregorianCalendar cal,
-        ParsePosition initialWhere)
+                                        ParsePosition initialWhere)
     {
         ParsePosition where = new ParsePosition(initialWhere.getIndex());
         TimeZone tz = new SimpleTimeZone(0, "GMT");
         int tzHours, tzMin;
         char sign = skipOptionals(text, where, "Z+- ");
         boolean hadGMT = (sign == 'Z' || skipString(text, "GMT", where) ||
-            skipString(text, "UTC", where));
+                         skipString(text, "UTC", where));
         sign = (!hadGMT) ? sign : skipOptionals(text, where, "+- ");
 
         tzHours = parseTimeField(text, where, 2, -999);
@@ -443,7 +446,7 @@ public final class DateConverter
             // we parsed a time zone in default format
             int hrSign = (sign == '-' ? -1 : 1);
             tz.setRawOffset(restrainTZoffset(hrSign * (tzHours * (long) MILLIS_PER_HOUR +
-                tzMin * (long) MILLIS_PER_MINUTE)));
+                                                       tzMin * (long) MILLIS_PER_MINUTE)));
             updateZoneId(tz);
         }
         else if ( ! hadGMT)
@@ -520,7 +523,7 @@ public final class DateConverter
      * The error index is ignored and unchanged.
      */
     private static GregorianCalendar parseBigEndianDate(String text,
-        ParsePosition initialWhere)
+            ParsePosition initialWhere)
     {
         ParsePosition where = new ParsePosition(initialWhere.getIndex());
         int year = parseTimeField(text, where, 4, 0);
@@ -554,6 +557,7 @@ public final class DateConverter
         }
         catch (IllegalArgumentException ill)
         {
+            LOG.debug("Couldn't parse arguments text:" + text + " initialWhere:" + initialWhere, ill);
             return  null;
         }
         initialWhere.setIndex(where.getIndex());
@@ -577,7 +581,7 @@ public final class DateConverter
      * part of the format, the time zone will be GMT+0
      */
     private static GregorianCalendar parseSimpleDate(String text, String[] fmts,
-        ParsePosition initialWhere)
+            ParsePosition initialWhere)
     {
         for(String fmt : fmts)
         {
@@ -637,7 +641,7 @@ public final class DateConverter
         GregorianCalendar retCal = parseBigEndianDate(text, where);
         // check for success and a timezone
         if (retCal != null && (where.getIndex() == text.length() ||
-            parseTZoffset(text, retCal, where)))
+                               parseTZoffset(text, retCal, where)))
         {
             // if text is fully consumed, return the date else remember it and its length
             whereLen = where.getIndex();
@@ -653,14 +657,14 @@ public final class DateConverter
         // try one of the sets of standard formats
         where.setIndex(startPosition);
         String [] formats
-            = Character.isDigit(text.charAt(startPosition))
-            ? DIGIT_START_FORMATS
-            : ALPHA_START_FORMATS;
+                = Character.isDigit(text.charAt(startPosition))
+                ? DIGIT_START_FORMATS
+                : ALPHA_START_FORMATS;
         retCal = parseSimpleDate(text, formats, where);
         // check for success and a timezone
         if (retCal != null &&
-            (where.getIndex() == text.length() ||
-                parseTZoffset(text, retCal, where)))
+                (where.getIndex() == text.length() ||
+                 parseTZoffset(text, retCal, where)))
         {
             // if text is fully consumed, return the date else remember it and its length
             whereLen = where.getIndex();

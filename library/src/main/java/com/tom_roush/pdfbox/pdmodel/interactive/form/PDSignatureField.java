@@ -16,13 +16,11 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.Set;
 
-import com.tom_roush.pdfbox.cos.COSBase;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
@@ -38,14 +36,14 @@ import com.tom_roush.pdfbox.pdmodel.interactive.digitalsignature.PDSignature;
  */
 public class PDSignatureField extends PDTerminalField
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDSignatureField.class);
+
     /**
      * @see PDTerminalField#PDTerminalField(PDAcroForm)
      *
      * @param acroForm The acroForm for this field.
-     * @throws IOException If there is an error while resolving partial name for the signature field
-     *         or getting the widget object.
      */
-    public PDSignatureField(PDAcroForm acroForm) throws IOException
+    public PDSignatureField(PDAcroForm acroForm)
     {
         super(acroForm);
         getCOSObject().setItem(COSName.FT, COSName.SIG);
@@ -75,29 +73,14 @@ public class PDSignatureField extends PDTerminalField
     private String generatePartialName()
     {
         String fieldName = "Signature";
-        Set<String> nameSet = new HashSet<String>();
-        for (PDField field : getAcroForm().getFieldTree())
-        {
-            nameSet.add(field.getPartialName());
-        }
+        Set<String> nameSet = new HashSet<>();
+        getAcroForm().getFieldTree().forEach(field -> nameSet.add(field.getPartialName()));
         int i = 1;
         while (nameSet.contains(fieldName + i))
         {
             ++i;
         }
         return fieldName+i;
-    }
-
-    /**
-     * Add a signature dictionary to the signature field.
-     *
-     * @param value is the PDSignatureField
-     * @deprecated Use {@link #setValue(PDSignature)} instead.
-     */
-    @Deprecated
-    public void setSignature(PDSignature value) throws IOException
-    {
-        setValue(value);
     }
 
     /**
@@ -115,6 +98,8 @@ public class PDSignatureField extends PDTerminalField
      * Sets the value of this field to be the given signature.
      *
      * @param value is the PDSignatureField
+     *
+     * @throws IOException if the new value could not be applied
      */
     public void setValue(PDSignature value) throws IOException
     {
@@ -123,8 +108,8 @@ public class PDSignatureField extends PDTerminalField
     }
 
     /**
-     * <b>This will throw an UnsupportedOperationException if used as the signature fields value
-     * can't be set using a String</b>
+     * <b>This will throw an UnsupportedOperationException if used as the signature fields
+     * value can't be set using a String</b>
      *
      * @param value the plain text value.
      *
@@ -134,7 +119,7 @@ public class PDSignatureField extends PDTerminalField
     public void setValue(String value)
     {
         throw new UnsupportedOperationException("Signature fields don't support setting the value as String "
-            + "- use setValue(PDSignature value) instead");
+                + "- use setValue(PDSignature value) instead");
     }
 
 
@@ -143,7 +128,7 @@ public class PDSignatureField extends PDTerminalField
      *
      * @param value is the PDSignatureField
      */
-    public void setDefaultValue(PDSignature value) throws IOException
+    public void setDefaultValue(PDSignature value)
     {
         getCOSObject().setItem(COSName.DV, value);
     }
@@ -155,12 +140,8 @@ public class PDSignatureField extends PDTerminalField
      */
     public PDSignature getValue()
     {
-        COSBase value = getCOSObject().getDictionaryObject(COSName.V);
-        if (value instanceof COSDictionary)
-        {
-            return new PDSignature((COSDictionary) value);
-        }
-        return null;
+        COSDictionary value = getCOSObject().getCOSDictionary(COSName.V);
+        return value != null ? new PDSignature(value) : null;
     }
 
     /**
@@ -170,12 +151,8 @@ public class PDSignatureField extends PDTerminalField
      */
     public PDSignature getDefaultValue()
     {
-        COSBase value = getCOSObject().getDictionaryObject(COSName.DV);
-        if (value == null)
-        {
-            return null;
-        }
-        return new PDSignature((COSDictionary)value);
+        COSDictionary value = getCOSObject().getCOSDictionary(COSName.DV);
+        return value != null ? new PDSignature(value) : null;
     }
 
     @Override
@@ -195,12 +172,7 @@ public class PDSignatureField extends PDTerminalField
     public PDSeedValue getSeedValue()
     {
         COSDictionary dict = getCOSObject().getCOSDictionary(COSName.SV);
-        PDSeedValue sv = null;
-        if (dict != null)
-        {
-            sv = new PDSeedValue(dict);
-        }
-        return sv;
+        return dict != null ? new PDSeedValue(dict) : null;
     }
 
     /**
@@ -226,17 +198,18 @@ public class PDSignatureField extends PDTerminalField
         {
             PDRectangle rectangle = widget.getRectangle();
             // check if the signature is visible
-            if (rectangle == null || rectangle.getHeight() == 0 && rectangle.getWidth() == 0 ||
+            if (rectangle == null ||
+                Float.compare(rectangle.getHeight(), 0) == 0 && Float.compare(rectangle.getWidth(), 0) == 0 ||
                 widget.isNoView() || widget.isHidden())
             {
                 return;
             }
 
             // TODO: implement appearance generation for signatures (PDFBOX-3524)
-            Log.w("PdfBox-Android", "Appearance generation for signature fields not implemented here. "
-                + "You need to generate/update that manually, see the "
-                + "CreateVisibleSignature*.java files in the examples subproject "
-                + "of the source code download");
+            LOG.warn("Appearance generation for signature fields not implemented here. "
+                    + "You need to generate/update that manually, see the "
+                    + "CreateVisibleSignature*.java files in the examples subproject "
+                    + "of the source code download");
         }
     }
 }

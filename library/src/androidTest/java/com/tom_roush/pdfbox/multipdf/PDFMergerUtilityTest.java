@@ -20,18 +20,17 @@ import android.graphics.Bitmap;
 
 import androidx.test.platform.app.InstrumentationRegistry;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.android.TestResourceGenerator;
 import com.tom_roush.pdfbox.cos.COSArray;
@@ -79,6 +78,11 @@ public class PDFMergerUtilityTest
     private static File TARGETPDFDIR;
     final int DPI = 96;
     private Context testContext;
+
+    private RandomAccessReadBuffer openAsset(String name) throws IOException
+    {
+        return RandomAccessReadBuffer.createBufferFromStream(testContext.getAssets().open(SRCDIR + "/" + name));
+    }
 
     @Before
     public void setUp() throws Exception
@@ -190,9 +194,9 @@ public class PDFMergerUtilityTest
         pdfMergerUtility.addSource(new File(TARGETTESTDIR, "MergerOpenActionTest1.pdf"));
         pdfMergerUtility.addSource(new File(TARGETTESTDIR, "MergerOpenActionTest2.pdf"));
         pdfMergerUtility.setDestinationFileName(TARGETTESTDIR + "MergerOpenActionTestResult.pdf");
-        pdfMergerUtility.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly());
+        pdfMergerUtility.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly().streamCache);
 
-        PDDocument mergedDoc = PDDocument.load(new File(TARGETTESTDIR, "MergerOpenActionTestResult.pdf"));
+        PDDocument mergedDoc = Loader.loadPDF(new File(TARGETTESTDIR, "MergerOpenActionTestResult.pdf"));
         PDDocumentCatalog documentCatalog = mergedDoc.getDocumentCatalog();
         dest = (PDPageDestination) documentCatalog.getOpenAction();
         assertEquals(4, documentCatalog.getPages().indexOf(dest.getPage()));
@@ -212,7 +216,7 @@ public class PDFMergerUtilityTest
         assumeTrue(inputPdf.exists());
 
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument src = PDDocument.load(new File(TARGETPDFDIR, "PDFBOX-3999-GeneralForbearance.pdf"));
+        PDDocument src = Loader.loadPDF(new File(TARGETPDFDIR, "PDFBOX-3999-GeneralForbearance.pdf"));
 
         ElementCounter elementCounter = new ElementCounter();
         elementCounter.walk(src.getDocumentCatalog().getStructureTreeRoot().getK());
@@ -221,13 +225,13 @@ public class PDFMergerUtilityTest
         assertEquals(134, singleCnt);
         assertEquals(134, singleSetSize);
 
-        PDDocument dst = PDDocument.load(new File(TARGETPDFDIR, "PDFBOX-3999-GeneralForbearance.pdf"));
+        PDDocument dst = Loader.loadPDF(new File(TARGETPDFDIR, "PDFBOX-3999-GeneralForbearance.pdf"));
         pdfMergerUtility.appendDocument(dst, src);
         src.close();
         dst.save(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-merged.pdf"));
         dst.close();
 
-        PDDocument doc = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-merged.pdf"));
+        PDDocument doc = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-merged.pdf"));
 
         // Assume that the merged tree has double element count
         elementCounter = new ElementCounter();
@@ -252,7 +256,7 @@ public class PDFMergerUtilityTest
         assumeTrue(inputPdf.exists());
 
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument doc = PDDocument.load(inputPdf);
+        PDDocument doc = Loader.loadPDF(inputPdf);
         doc.getDocumentCatalog().getAcroForm().flatten();
         doc.save(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-flattened.pdf"));
 
@@ -265,8 +269,8 @@ public class PDFMergerUtilityTest
 
         doc.close();
 
-        PDDocument src = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-flattened.pdf"));
-        PDDocument dst = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-flattened.pdf"));
+        PDDocument src = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-flattened.pdf"));
+        PDDocument dst = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-flattened.pdf"));
         pdfMergerUtility.appendDocument(dst, src);
         // before solving PDFBOX-3999, the close() below brought
         // IOException: COSStream has been closed and cannot be read.
@@ -274,7 +278,7 @@ public class PDFMergerUtilityTest
         dst.save(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-flattened-merged.pdf"));
         dst.close();
 
-        doc = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-flattened-merged.pdf"));
+        doc = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-3999-GeneralForbearance-flattened-merged.pdf"));
 
         checkForPageOrphans(doc);
 
@@ -300,7 +304,7 @@ public class PDFMergerUtilityTest
         assumeTrue(inputPdf.exists());
 
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument src = PDDocument.load(inputPdf);
+        PDDocument src = Loader.loadPDF(inputPdf);
 
         ElementCounter elementCounter = new ElementCounter();
         elementCounter.walk(src.getDocumentCatalog().getStructureTreeRoot().getK());
@@ -309,13 +313,13 @@ public class PDFMergerUtilityTest
         assertEquals(25, singleCnt);
         assertEquals(25, singleSetSize);
 
-        PDDocument dst = PDDocument.load(inputPdf);
+        PDDocument dst = Loader.loadPDF(inputPdf);
         pdfMergerUtility.appendDocument(dst, src);
         src.close();
         dst.save(new File(TARGETTESTDIR, "PDFBOX-4408-merged.pdf"));
         dst.close();
 
-        dst = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-4408-merged.pdf"));
+        dst = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-4408-merged.pdf"));
 
         // Assume that the merged tree has double element count
         elementCounter = new ElementCounter();
@@ -339,7 +343,7 @@ public class PDFMergerUtilityTest
     public void testStructureTreeMerge4() throws IOException
     {
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument src = PDDocument.load(testContext.getAssets().open(SRCDIR + "/" + "PDFBOX-4417-001031.pdf"));
+        PDDocument src = Loader.loadPDF(openAsset("PDFBOX-4417-001031.pdf"));
 
         ElementCounter elementCounter = new ElementCounter();
         elementCounter.walk(src.getDocumentCatalog().getStructureTreeRoot().getK());
@@ -348,12 +352,12 @@ public class PDFMergerUtilityTest
         assertEquals(104, singleCnt);
         assertEquals(104, singleSetSize);
 
-        PDDocument dst = PDDocument.load(testContext.getAssets().open(SRCDIR + "/" + "PDFBOX-4417-001031.pdf"));
+        PDDocument dst = Loader.loadPDF(openAsset("PDFBOX-4417-001031.pdf"));
         pdfMergerUtility.appendDocument(dst, src);
         src.close();
         dst.save(new File(TARGETTESTDIR, "PDFBOX-4417-001031-merged.pdf"));
         dst.close();
-        dst = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-4417-001031-merged.pdf"));
+        dst = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-4417-001031-merged.pdf"));
 
         // Assume that the merged tree has double element count
         elementCounter = new ElementCounter();
@@ -377,19 +381,19 @@ public class PDFMergerUtilityTest
     public void testStructureTreeMerge5() throws IOException
     {
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument src = PDDocument.load(testContext.getAssets().open(SRCDIR + "/" + "PDFBOX-4417-054080.pdf"));
+        PDDocument src = Loader.loadPDF(openAsset("PDFBOX-4417-054080.pdf"));
 
         ElementCounter elementCounter = new ElementCounter();
         elementCounter.walk(src.getDocumentCatalog().getStructureTreeRoot().getK());
         int singleCnt = elementCounter.cnt;
         int singleSetSize = elementCounter.set.size();
 
-        PDDocument dst = PDDocument.load(testContext.getAssets().open(SRCDIR + "/" + "PDFBOX-4417-054080.pdf"));
+        PDDocument dst = Loader.loadPDF(openAsset("PDFBOX-4417-054080.pdf"));
         pdfMergerUtility.appendDocument(dst, src);
         src.close();
         dst.save(new File(TARGETTESTDIR, "PDFBOX-4417-054080-merged.pdf"));
         dst.close();
-        dst = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-4417-054080-merged.pdf"));
+        dst = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-4417-054080-merged.pdf"));
         checkWithNumberTree(dst);
         checkForPageOrphans(dst);
 
@@ -416,7 +420,7 @@ public class PDFMergerUtilityTest
         assumeTrue(srcPdf.exists());
 
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument src = PDDocument.load(srcPdf);
+        PDDocument src = Loader.loadPDF(srcPdf);
 
         PDStructureTreeRoot structureTreeRoot = src.getDocumentCatalog().getStructureTreeRoot();
         PDNumberTreeNode parentTree = structureTreeRoot.getParentTree();
@@ -429,7 +433,7 @@ public class PDFMergerUtilityTest
         File dstPdf = TestResourceGenerator.downloadTestResource(TARGETPDFDIR, "PDFBOX-4418-000314.pdf", "https://issues.apache.org/jira/secure/attachment/12953423/000314.pdf");
         assumeTrue(dstPdf.exists());
 
-        PDDocument dst = PDDocument.load(dstPdf);
+        PDDocument dst = Loader.loadPDF(dstPdf);
 
         structureTreeRoot = dst.getDocumentCatalog().getStructureTreeRoot();
         parentTree = structureTreeRoot.getParentTree();
@@ -445,7 +449,7 @@ public class PDFMergerUtilityTest
         dst.save(new File(TARGETTESTDIR, "PDFBOX-4418-merged.pdf"));
         dst.close();
 
-        dst = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-4418-merged.pdf"));
+        dst = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-4418-merged.pdf"));
         checkWithNumberTree(dst);
         checkForPageOrphans(dst);
 
@@ -473,7 +477,7 @@ public class PDFMergerUtilityTest
         assumeTrue(inputPdf.exists());
 
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument src = PDDocument.load(inputPdf);
+        PDDocument src = Loader.loadPDF(inputPdf);
 
         PDStructureTreeRoot structureTreeRoot = src.getDocumentCatalog().getStructureTreeRoot();
         PDNumberTreeNode parentTree = structureTreeRoot.getParentTree();
@@ -490,7 +494,7 @@ public class PDFMergerUtilityTest
         dst.save(new File(TARGETTESTDIR, "PDFBOX-4423-merged.pdf"));
         dst.close();
 
-        dst = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-4423-merged.pdf"));
+        dst = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-4423-merged.pdf"));
         checkWithNumberTree(dst);
         checkForPageOrphans(dst);
 
@@ -516,8 +520,8 @@ public class PDFMergerUtilityTest
         File inputPdf = TestResourceGenerator.downloadTestResource(TARGETPDFDIR, "PDFBOX-4418-000314.pdf", "https://issues.apache.org/jira/secure/attachment/12953423/000314.pdf");
         assumeTrue(inputPdf.exists());
 
-        PDDocument src = PDDocument.load(inputPdf);
-        PDDocument dst = PDDocument.load(inputPdf);
+        PDDocument src = Loader.loadPDF(inputPdf);
+        PDDocument dst = Loader.loadPDF(inputPdf);
         // existing numbers are 321..327; ParentTreeNextKey is 408. 
         // After deletion, it is recalculated in the merge 328.
         // That value is added to all numbers of the destination,
@@ -528,7 +532,7 @@ public class PDFMergerUtilityTest
         src.close();
         dst.save(new File(TARGETTESTDIR, "PDFBOX-4418-000314-merged.pdf"));
         dst.close();
-        dst = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-4418-000314-merged.pdf"));
+        dst = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-4418-000314-merged.pdf"));
         assertEquals(656, dst.getDocumentCatalog().getStructureTreeRoot().getParentTreeNextKey());
         dst.close();
     }
@@ -544,8 +548,8 @@ public class PDFMergerUtilityTest
     public void testStructureTreeMergeIDTree() throws IOException
     {
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument src = PDDocument.load(testContext.getAssets().open(SRCDIR + "/" + "PDFBOX-4417-001031.pdf"));
-        PDDocument dst = PDDocument.load(testContext.getAssets().open(SRCDIR + "/" + "PDFBOX-4417-054080.pdf"));
+        PDDocument src = Loader.loadPDF(openAsset("PDFBOX-4417-001031.pdf"));
+        PDDocument dst = Loader.loadPDF(openAsset("PDFBOX-4417-054080.pdf"));
 
         PDNameTreeNode<PDStructureElement> srcIDTree = src.getDocumentCatalog().getStructureTreeRoot().getIDTree();
         Map<String, PDStructureElement> srcIDTreeMap = PDFMergerUtility.getIDTreeAsMap(srcIDTree);
@@ -566,7 +570,7 @@ public class PDFMergerUtilityTest
         src.close();
         dst.save(new File(TARGETTESTDIR, "PDFBOX-4416-IDTree-merged.pdf"));
         dst.close();
-        dst = PDDocument.load(new File(TARGETTESTDIR, "PDFBOX-4416-IDTree-merged.pdf"));
+        dst = Loader.loadPDF(new File(TARGETTESTDIR, "PDFBOX-4416-IDTree-merged.pdf"));
         checkWithNumberTree(dst);
         checkForPageOrphans(dst);
 
@@ -591,8 +595,8 @@ public class PDFMergerUtilityTest
         assumeTrue(inputPdf.exists());
 
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument src = PDDocument.load(inputPdf);
-        PDDocument dst = PDDocument.load(inputPdf);
+        PDDocument src = Loader.loadPDF(inputPdf);
+        PDDocument dst = Loader.loadPDF(inputPdf);
         dst.getDocumentCatalog().setStructureTreeRoot(null);
         dst.getPage(0).setStructParents(9999);
         dst.getPage(0).getAnnotations().get(0).setStructParent(9998);
@@ -616,8 +620,8 @@ public class PDFMergerUtilityTest
         assumeTrue(inputPdf.exists());
 
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        PDDocument src = PDDocument.load(inputPdf);
-        PDDocument dst = PDDocument.load(inputPdf);
+        PDDocument src = Loader.loadPDF(inputPdf);
+        PDDocument dst = Loader.loadPDF(inputPdf);
         src.getDocumentCatalog().setStructureTreeRoot(null);
         src.getPage(0).setStructParents(9999);
         src.getPage(0).getAnnotations().get(0).setStructParent(9998);
@@ -640,7 +644,7 @@ public class PDFMergerUtilityTest
         File inputPdf = TestResourceGenerator.downloadTestResource(TARGETPDFDIR, "PDFBOX-3999-GeneralForbearance.pdf", "https://issues.apache.org/jira/secure/attachment/12896905/GeneralForbearance.pdf");
         assumeTrue(inputPdf.exists());
 
-        PDDocument doc = PDDocument.load(inputPdf);
+        PDDocument doc = Loader.loadPDF(inputPdf);
         PDStructureTreeRoot structureTreeRoot = doc.getDocumentCatalog().getStructureTreeRoot();
         PDNumberTreeNode parentTree = structureTreeRoot.getParentTree();
         parentTree.getValue(0);
@@ -656,18 +660,11 @@ public class PDFMergerUtilityTest
     // incorrect merging of /K entries
     private void checkStructTreeRootCount(File file) throws IOException
     {
-        int count = 0;
-        BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(file)));
-        String line;
-        while ((line = br.readLine()) != null)
+        try (PDDocument pdf = Loader.loadPDF(file))
         {
-            if (line.equals("/Type /StructTreeRoot"))
-            {
-                ++count;
-            }
+            assertEquals(file.getPath(), 1,
+                pdf.getDocument().getObjectsByType(COSName.STRUCT_TREE_ROOT).size());
         }
-        br.close();
-        assertEquals(file.getPath(), 1, count);
     }
 
     /**
@@ -738,7 +735,7 @@ public class PDFMergerUtilityTest
         merger.setDestinationStream(out);
         merger.addSource(inFile1);
         merger.addSource(inFile2);
-        merger.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly());
+        merger.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly().streamCache);
         out.close();
 
         assertTrue(inFile1.delete());
@@ -755,10 +752,10 @@ public class PDFMergerUtilityTest
     public void testPDFBox5198_2() throws IOException
     {
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        pdfMergerUtility.addSource(testContext.getAssets().open(SRCDIR + "/" + "PDFA3A.pdf"));
-        pdfMergerUtility.addSource(testContext.getAssets().open(SRCDIR + "/" + "PDFA3A.pdf"));
+        pdfMergerUtility.addSource(openAsset("PDFA3A.pdf"));
+        pdfMergerUtility.addSource(openAsset("PDFA3A.pdf"));
         pdfMergerUtility.setDestinationFileName(TARGETTESTDIR + "PDFA3A-merged2.pdf");
-        pdfMergerUtility.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly());
+        pdfMergerUtility.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly().streamCache);
 
         checkParts(new File(TARGETTESTDIR + "PDFA3A-merged2.pdf"));
     }
@@ -771,11 +768,11 @@ public class PDFMergerUtilityTest
     public void testPDFBox5198_3() throws IOException
     {
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        pdfMergerUtility.addSource(testContext.getAssets().open(SRCDIR + "/" + "PDFA3A.pdf"));
-        pdfMergerUtility.addSource(testContext.getAssets().open(SRCDIR + "/" + "PDFA3A.pdf"));
-        pdfMergerUtility.addSource(testContext.getAssets().open(SRCDIR + "/" + "PDFA3A.pdf"));
+        pdfMergerUtility.addSource(openAsset("PDFA3A.pdf"));
+        pdfMergerUtility.addSource(openAsset("PDFA3A.pdf"));
+        pdfMergerUtility.addSource(openAsset("PDFA3A.pdf"));
         pdfMergerUtility.setDestinationFileName(TARGETTESTDIR + "PDFA3A-merged3.pdf");
-        pdfMergerUtility.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly());
+        pdfMergerUtility.mergeDocuments(MemoryUsageSetting.setupMainMemoryOnly().streamCache);
 
         checkParts(new File(TARGETTESTDIR + "PDFA3A-merged3.pdf"));
     }
@@ -787,7 +784,7 @@ public class PDFMergerUtilityTest
      */
     private void checkParts(File file) throws IOException
     {
-        PDDocument doc = PDDocument.load(file);
+        PDDocument doc = Loader.loadPDF(file);
         PDStructureTreeRoot structureTreeRoot = doc.getDocumentCatalog().getStructureTreeRoot();
         COSDictionary topDict = (COSDictionary) structureTreeRoot.getK();
         assertEquals(COSName.DOCUMENT, topDict.getItem(COSName.S));
@@ -964,7 +961,7 @@ public class PDFMergerUtilityTest
         MemoryUsageSetting memUsageSetting)
         throws IOException
     {
-        PDDocument srcDoc1 = PDDocument.load(testContext.getAssets().open(SRCDIR + "/" + filename1), (String)null);
+        PDDocument srcDoc1 = Loader.loadPDF(openAsset(filename1));
         int src1PageCount = srcDoc1.getNumberOfPages();
         PDFRenderer src1PdfRenderer = new PDFRenderer(srcDoc1);
         Bitmap[] src1ImageTab = new Bitmap[src1PageCount];
@@ -974,7 +971,7 @@ public class PDFMergerUtilityTest
         }
         srcDoc1.close();
 
-        PDDocument srcDoc2 = PDDocument.load(testContext.getAssets().open(SRCDIR + "/" + filename2), (String)null);
+        PDDocument srcDoc2 = Loader.loadPDF(openAsset(filename2));
         int src2PageCount = srcDoc2.getNumberOfPages();
         PDFRenderer src2PdfRenderer = new PDFRenderer(srcDoc2);
         Bitmap[] src2ImageTab = new Bitmap[src2PageCount];
@@ -985,13 +982,13 @@ public class PDFMergerUtilityTest
         srcDoc2.close();
 
         PDFMergerUtility pdfMergerUtility = new PDFMergerUtility();
-        pdfMergerUtility.addSource(testContext.getAssets().open(SRCDIR + "/" + filename1));
-        pdfMergerUtility.addSource(testContext.getAssets().open(SRCDIR + "/" + filename2));
+        pdfMergerUtility.addSource(openAsset(filename1));
+        pdfMergerUtility.addSource(openAsset(filename2));
         pdfMergerUtility.setDestinationFileName(TARGETTESTDIR + mergeFilename);
-        pdfMergerUtility.mergeDocuments(memUsageSetting);
+        pdfMergerUtility.mergeDocuments(memUsageSetting.streamCache);
 
         PDDocument mergedDoc
-            = PDDocument.load(new File(TARGETTESTDIR, mergeFilename), (String)null);
+            = Loader.loadPDF(new File(TARGETTESTDIR, mergeFilename), (String)null);
         PDFRenderer mergePdfRenderer = new PDFRenderer(mergedDoc);
         int mergePageCount = mergedDoc.getNumberOfPages();
         assertEquals(src1PageCount + src2PageCount, mergePageCount);

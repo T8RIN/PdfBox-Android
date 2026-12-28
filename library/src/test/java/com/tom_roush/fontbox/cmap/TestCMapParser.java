@@ -16,10 +16,11 @@
  */
 package com.tom_roush.fontbox.cmap;
 
-import java.io.File;
+import com.tom_roush.pdfbox.io.RandomAccessReadBufferedFile;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
-
+import java.nio.charset.StandardCharsets;
 import junit.framework.TestCase;
 
 import static com.tom_roush.fontbox.cmap.CMap.toInt;
@@ -31,6 +32,15 @@ import static com.tom_roush.fontbox.cmap.CMap.toInt;
 public class TestCMapParser extends TestCase
 {
 
+    private CMap parse(String name, boolean strict) throws IOException
+    {
+        try (RandomAccessReadBufferedFile input = new RandomAccessReadBufferedFile(
+            "src/test/resources/fontbox/cmap/" + name))
+        {
+            return new CMapParser(strict).parse(input);
+        }
+    }
+
     /**
      * Check whether the parser and the resulting mapping is working correct.
      *
@@ -38,35 +48,35 @@ public class TestCMapParser extends TestCase
      */
     public void testLookup() throws IOException
     {
-        CMap cMap = new CMapParser().parse(new File("src/test/resources/fontbox/cmap", "CMapTest"));
+        CMap cMap = parse("CMapTest", false);
 
         // char mappings
         byte[] bytes1 = {0, 1};
         assertEquals("bytes 00 01 from bfrange <0001> <0005> <0041>", "A",
-            cMap.toUnicode(toInt(bytes1, bytes1.length)));
+            cMap.toUnicode(toInt(bytes1)));
 
         byte[] bytes2 = {1, 00};
         String str2 = "0";
         assertEquals("bytes 01 00 from bfrange <0100> <0109> <0030>", str2,
-            cMap.toUnicode(toInt(bytes2, bytes2.length)));
+            cMap.toUnicode(toInt(bytes2)));
 
         byte[] bytes3 = { 1, 32 };
         assertEquals("bytes 01 00 from bfrange <0100> <0109> <0030>", "P",
-            cMap.toUnicode(toInt(bytes3, bytes3.length)));
+            cMap.toUnicode(toInt(bytes3)));
 
         byte[] bytes4 = { 1, 33 };
         assertEquals("bytes 01 00 from bfrange <0100> <0109> <0030>", "R",
-            cMap.toUnicode(toInt(bytes4, bytes4.length)));
+            cMap.toUnicode(toInt(bytes4)));
 
         byte[] bytes5 = { 0, 10 };
         String str5 = "*";
         assertEquals("bytes 00 0A from bfchar <000A> <002A>", str5,
-            cMap.toUnicode(toInt(bytes5, bytes5.length)));
+            cMap.toUnicode(toInt(bytes5)));
 
         byte[] bytes6 = { 1, 10 };
         String str6 = "+";
         assertEquals("bytes 01 0A from bfchar <010A> <002B>", str6,
-            cMap.toUnicode(toInt(bytes6, bytes6.length)));
+            cMap.toUnicode(toInt(bytes6)));
 
         // CID mappings
         int cid1 = 65;
@@ -101,37 +111,63 @@ public class TestCMapParser extends TestCase
         assertEquals("UniJIS-UCS2-H CID 65 -> 34", 34, cMap.toCID(65));
     }
 
+    public void testUniJISVariants() throws IOException
+    {
+        Charset utf32 = Charset.forName("UTF-32BE");
+        checkUniJIS("UniJIS-UTF8", StandardCharsets.UTF_8, 720, 1863);
+        checkUniJIS("UniJIS-UTF32", utf32, 720, 1863);
+        checkUniJIS("UniJIS2004-UTF8", StandardCharsets.UTF_8, 720, 7674);
+        checkUniJIS("UniJIS2004-UTF16", StandardCharsets.UTF_16BE, 720, 7674);
+        checkUniJIS("UniJIS2004-UTF32", utf32, 720, 7674);
+        checkUniJIS("UniJISX0213-UTF32", utf32, 106, 1863);
+        checkUniJIS("UniJISX02132004-UTF32", utf32, 106, 7674);
+    }
+
+    private void checkUniJIS(String name, Charset charset, int section, int kanji) throws IOException
+    {
+        CMap horizontal = new CMapParser().parsePredefined(name + "-H");
+        CMap vertical = new CMapParser().parsePredefined(name + "-V");
+        assertEquals(0, horizontal.getWMode());
+        assertEquals(1, vertical.getWMode());
+        assertEquals(section, horizontal.toCID("§".getBytes(charset)));
+        assertEquals(kanji, horizontal.toCID("倦".getBytes(charset)));
+        assertEquals(634, horizontal.toCID("、".getBytes(charset)));
+        // A vertical cidrange replaces its horizontal counterpart, even through nested usecmap.
+        assertEquals(7887, vertical.toCID("、".getBytes(charset)));
+        byte[] supplementary = new String(Character.toChars(0x2000b)).getBytes(charset);
+        int code = vertical.readCode(new ByteArrayInputStream(supplementary));
+        assertEquals(13839, vertical.toCID(code, supplementary.length));
+    }
+
     /**
      * Test the parser against a valid, but poorly formatted CMap file.
      * @throws IOException If something went wrong
      */
     public void testParserWithPoorWhitespace() throws IOException
     {
-        CMap cMap = new CMapParser().parse(new File("src/test/resources/fontbox/cmap", "CMapNoWhitespace"));
+        CMap cMap = parse("CMapNoWhitespace", false);
 
         assertNotNull("Failed to parse nasty CMap file", cMap);
     }
 
     public void testParserWithMalformedbfrange1() throws IOException
     {
-        CMap cMap = new CMapParser()
-            .parse(new File("src/test/resources/fontbox/cmap", "CMapMalformedbfrange1"));
+        CMap cMap = parse("CMapMalformedbfrange1", false);
 
         assertNotNull("Failed to parse malformed CMap file", cMap);
 
         byte[] bytes1 = { 0, 1 };
         assertEquals("bytes 00 01 from bfrange <0001> <0009> <0041>", "A",
-            cMap.toUnicode(toInt(bytes1, bytes1.length)));
+            cMap.toUnicode(toInt(bytes1)));
 
         byte[] bytes2 = { 1, 00 };
-        assertNull(cMap.toUnicode(toInt(bytes2, bytes2.length)));
+        assertNull(cMap.toUnicode(toInt(bytes2)));
 
     }
 
     public void testParserWithMalformedbfrange2() throws IOException
     {
-        CMap cMap = new CMapParser()
-            .parse(new File("src/test/resources/fontbox/cmap", "CMapMalformedbfrange2"));
+        CMap cMap = parse("CMapMalformedbfrange2", false);
 
         assertNotNull("Failed to parse malformed CMap file", cMap);
 
@@ -144,8 +180,7 @@ public class TestCMapParser extends TestCase
         assertNotNull(cMap.toUnicode(0x2F1));
 
         // use strict mode
-        cMap = new CMapParser(true)
-            .parse(new File("src/test/resources/fontbox/cmap", "CMapMalformedbfrange2"));
+        cMap = parse("CMapMalformedbfrange2", true);
         // check border values for strict mode
         assertNotNull(cMap.toUnicode(0x2F0));
         assertNull(cMap.toUnicode(0x2F1));
@@ -168,8 +203,7 @@ public class TestCMapParser extends TestCase
     public void testIdentitybfrange() throws IOException
     {
         // use strict mode
-        CMap cMap = new CMapParser(true)
-            .parse(new File("src/test/resources/fontbox/cmap", "Identitybfrange"));
+        CMap cMap = parse("Identitybfrange", true);
         assertEquals("wrong CMap name", "Adobe-Identity-UCS", cMap.getName());
 
         Charset UTF_16BE = Charset.forName("UTF-16BE");

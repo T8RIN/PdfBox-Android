@@ -16,14 +16,13 @@
  */
 package com.tom_roush.pdfbox.pdmodel.common.function;
 
-import java.io.IOException;
-
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
-import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSFloat;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNumber;
+import java.io.IOException;
+import com.tom_roush.pdfbox.cos.COSDictionary;
 
 /**
  * This class represents a Type 2 (exponential interpolation) function in a PDF
@@ -156,8 +155,8 @@ public class PDFunctionType2 extends PDFunction
     public String toString()
     {
         return "FunctionType2{"
-            + "C0: " + getC0() + " "
-            + "C1: " + getC1() + " "
-            + "N: " + getN() + "}";
+                + "C0: " + getC0() + " "
+                + "C1: " + getC1() + " "
+                + "N: " + getN() + "}";
     }
 }

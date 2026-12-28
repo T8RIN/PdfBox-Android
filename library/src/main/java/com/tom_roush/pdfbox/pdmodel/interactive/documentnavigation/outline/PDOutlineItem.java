@@ -16,9 +16,9 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline;
 
+import com.tom_roush.harmony.awt.AWTColor;
 import java.io.IOException;
 
-import com.tom_roush.harmony.awt.AWTColor;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSFloat;
@@ -28,8 +28,8 @@ import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.documentinterchange.logicalstructure.PDStructureElement;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
-import com.tom_roush.pdfbox.pdmodel.interactive.action.PDAction;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionFactory;
+import com.tom_roush.pdfbox.pdmodel.interactive.action.PDAction;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionGoTo;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDDestination;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.PDNamedDestination;
@@ -69,7 +69,7 @@ public final class PDOutlineItem extends PDOutlineNode
      * Insert a single sibling after this node.
      *
      * @param newSibling The item to insert.
-     * @throws IllegalArgumentException if the given sibling node is part of a list 
+     * @throws IllegalArgumentException if the given sibling node is part of a list
      * (i.e. if it has a previous or a next sibling)
      */
     public void insertSiblingAfter(PDOutlineItem newSibling)
@@ -96,7 +96,7 @@ public final class PDOutlineItem extends PDOutlineNode
      * Insert a single sibling before this node.
      *
      * @param newSibling The item to insert.
-     * @throws IllegalArgumentException if the given sibling node is part of a list 
+     * @throws IllegalArgumentException if the given sibling node is part of a list
      * (i.e. if it has a previous or a next sibling)
      */
     public void insertSiblingBefore(PDOutlineItem newSibling)
@@ -280,7 +280,7 @@ public final class PDOutlineItem extends PDOutlineNode
      */
     public PDAction getAction()
     {
-        return PDActionFactory.createAction((COSDictionary) getCOSObject().getDictionaryObject(COSName.A));
+        return PDActionFactory.createAction(getCOSObject().getCOSDictionary(COSName.A));
     }
 
     /**
@@ -300,13 +300,8 @@ public final class PDOutlineItem extends PDOutlineNode
      */
     public PDStructureElement getStructureElement()
     {
-        PDStructureElement se = null;
         COSDictionary dic = getCOSObject().getCOSDictionary(COSName.SE);
-        if( dic != null )
-        {
-            se = new PDStructureElement( dic );
-        }
-        return se;
+        return dic != null ? new PDStructureElement(dic) : null;
     }
 
     /**

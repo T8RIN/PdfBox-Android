@@ -18,14 +18,6 @@
 package com.tom_roush.pdfbox.pdmodel.font;
 
 import android.graphics.Path;
-import android.util.Log;
-
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
 import com.tom_roush.fontbox.EncodedFont;
 import com.tom_roush.fontbox.FontBoxFont;
 import com.tom_roush.fontbox.cff.CFFFont;
@@ -33,15 +25,21 @@ import com.tom_roush.fontbox.cff.CFFParser;
 import com.tom_roush.fontbox.cff.CFFType1Font;
 import com.tom_roush.fontbox.util.BoundingBox;
 import com.tom_roush.harmony.awt.geom.AffineTransform;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.io.RandomAccessRead;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.common.PDStream;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.Encoding;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.StandardEncoding;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.Type1Encoding;
 import com.tom_roush.pdfbox.util.Matrix;
-
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import static com.tom_roush.pdfbox.pdmodel.font.UniUtil.getUniNameOfCodePoint;
 
 /**
@@ -50,73 +48,73 @@ import static com.tom_roush.pdfbox.pdmodel.font.UniUtil.getUniNameOfCodePoint;
  * @author Villu Ruusmann
  * @author John Hewson
  */
-public class PDType1CFont extends PDSimpleFont
+public class PDType1CFont extends PDSimpleFont implements PDVectorFont
 {
-    private final Map<String, Float> glyphHeights = new HashMap<String, Float>();
-    private Float avgWidth = null;
-    private Matrix fontMatrix;
-    private final AffineTransform fontMatrixTransform;
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDType1CFont.class);
 
+    private final Map<String, Float> glyphHeights = new HashMap<>();
+    private final AffineTransform fontMatrixTransform;
     private final CFFType1Font cffFont; // embedded font
     private final FontBoxFont genericFont; // embedded or system font for rendering
     private final boolean isEmbedded;
     private final boolean isDamaged;
+    private Float avgWidth = null;
+    private Matrix fontMatrix;
     private BoundingBox fontBBox;
 
     /**
      * Constructor.
      *
      * @param fontDictionary the corresponding dictionary
+     *
      * @throws IOException it something went wrong
      */
-    public PDType1CFont(COSDictionary fontDictionary) throws IOException
+    public PDType1CFont(COSDictionary fontDictionary)
+            throws IOException
     {
         super(fontDictionary);
 
+        boolean fontIsDamaged = false;
+        CFFType1Font cffEmbedded = null;
         PDFontDescriptor fd = getFontDescriptor();
-        byte[] bytes = null;
         if (fd != null)
         {
             PDStream ff3Stream = fd.getFontFile3();
             if (ff3Stream != null)
             {
-                bytes = ff3Stream.toByteArray();
-                if (bytes.length == 0)
+                try (RandomAccessRead randomAccessRead = ff3Stream.getCOSObject()
+                        .createView())
                 {
-                    Log.e("PdfBox-Android", "Invalid data for embedded Type1C font " + getName());
-                    bytes = null;
+                    if (randomAccessRead.length() == 0)
+                    {
+                        LOG.error("Invalid data for embedded Type1C font " + getName());
+                    }
+                    else
+                    {
+                        // note: this could be an OpenType file, fortunately CFFParser can handle that
+                        CFFParser cffParser = new CFFParser();
+                        CFFFont parsedCffFont = cffParser.parse(randomAccessRead).get(0);
+                        if (parsedCffFont instanceof CFFType1Font)
+                        {
+                            cffEmbedded = (CFFType1Font) parsedCffFont;
+                        }
+                        else
+                        {
+                            LOG.error("Expected CFFType1Font, got "
+                                    + parsedCffFont.getClass().getSimpleName());
+                            fontIsDamaged = true;
+                        }
+                    }
                 }
-            }
-        }
-
-        boolean fontIsDamaged = false;
-        CFFType1Font cffEmbedded = null;
-        try
-        {
-            if (bytes != null)
-            {
-                // note: this could be an OpenType file, fortunately CFFParser can handle that
-                CFFParser cffParser = new CFFParser();
-                CFFFont parsedCffFont = cffParser.parse(bytes, new FF3ByteSource()).get(0);
-                if (parsedCffFont instanceof CFFType1Font)
+                catch (IOException e)
                 {
-                    cffEmbedded = (CFFType1Font) parsedCffFont;
-                }
-                else
-                {
-                    Log.e("PdfBox-Android", "Expected CFFType1Font, got " + parsedCffFont.getClass().getSimpleName());
+                    LOG.error("Can't read the embedded Type1C font " + getName(), e);
                     fontIsDamaged = true;
                 }
             }
         }
-        catch (IOException e)
-        {
-            Log.e("PdfBox-Android", "Can't read the embedded Type1C font " + getName(), e);
-            fontIsDamaged = true;
-        }
         isDamaged = fontIsDamaged;
         cffFont = cffEmbedded;
-
         if (cffFont != null)
         {
             genericFont = cffFont;
@@ -131,22 +129,13 @@ public class PDType1CFont extends PDSimpleFont
 
             if (mapping.isFallback())
             {
-                Log.w("PdfBox-Android", "Using fallback font " + genericFont.getName() + " for " + baseFont);
+                LOG.warn("Using fallback font " + genericFont.getName() + " for " + baseFont);
             }
             isEmbedded = false;
         }
         readEncoding();
         fontMatrixTransform = getFontMatrix().createAffineTransform();
         fontMatrixTransform.scale(1000, 1000);
-    }
-
-    private class FF3ByteSource implements CFFParser.ByteSource
-    {
-        @Override
-        public byte[] getBytes() throws IOException
-        {
-            return getFontDescriptor().getFontFile3().toByteArray();
-        }
     }
 
     @Override
@@ -157,6 +146,8 @@ public class PDType1CFont extends PDSimpleFont
 
     /**
      * Returns the PostScript name of the font.
+     *
+     * @return the PostScript name of the font
      */
     public final String getBaseFont()
     {
@@ -187,6 +178,67 @@ public class PDType1CFont extends PDSimpleFont
     }
 
     @Override
+    public boolean hasGlyph(int code) throws IOException
+    {
+        String name = getEncoding().getName(code);
+        name = getNameInFont(name);
+        if ("sfthyphen".equals(name))
+        {
+            return hasGlyph("hyphen");
+        }
+        if ("nbspace".equals(name))
+        {
+            return hasGlyph("space");
+        }
+        return hasGlyph(name);
+    }
+
+    @Override
+    public Path getPath(int code) throws IOException
+    {
+        String name = getEncoding().getName(code);
+        name = getNameInFont(name);
+        if ("sfthyphen".equals(name))
+        {
+            return getPath("hyphen");
+        }
+        if ("nbspace".equals(name))
+        {
+            if (!hasGlyph("space"))
+            {
+                return new Path();
+            }
+            return getPath("space");
+        }
+        return getPath(name);
+    }
+
+    @Override
+    public Path getNormalizedPath(int code) throws IOException
+    {
+        String name = getEncoding().getName(code);
+        name = getNameInFont(name);
+        if ("nbspace".equals(name))
+        {
+            if (!hasGlyph("space"))
+            {
+                return new Path();
+            }
+            name = "space";
+        }
+        else if ("sfthyphen".equals(name))
+        {
+            name = "hyphen";
+        }
+        Path path = getPath(name);
+        if (path == null)
+        {
+            return getPath(".notdef");
+        }
+        return path;
+    }
+
+    @Override
     public boolean hasGlyph(String name) throws IOException
     {
         return genericFont.hasGlyph(name);
@@ -212,12 +264,10 @@ public class PDType1CFont extends PDSimpleFont
     {
         if (getFontDescriptor() != null) {
             PDRectangle bbox = getFontDescriptor().getFontBoundingBox();
-            if (bbox != null
-                && (bbox.getLowerLeftX() != 0 || bbox.getLowerLeftY() != 0
-                || bbox.getUpperRightX() != 0 || bbox.getUpperRightY() != 0))
+            if (isNonZeroBoundingBox(bbox))
             {
                 return new BoundingBox(bbox.getLowerLeftX(), bbox.getLowerLeftY(),
-                    bbox.getUpperRightX(), bbox.getUpperRightY());
+                                       bbox.getUpperRightX(), bbox.getUpperRightY());
             }
         }
         return genericFont.getFontBBox();
@@ -270,15 +320,16 @@ public class PDType1CFont extends PDSimpleFont
             }
             catch (IOException e)
             {
+                LOG.debug("Couldn't get font matrix - returning default value", e);
                 fontMatrix = DEFAULT_FONT_MATRIX;
             }
 
             if (numbers != null && numbers.size() == 6)
             {
                 fontMatrix = new Matrix(
-                    numbers.get(0).floatValue(), numbers.get(1).floatValue(),
-                    numbers.get(2).floatValue(), numbers.get(3).floatValue(),
-                    numbers.get(4).floatValue(), numbers.get(5).floatValue());
+                        numbers.get(0).floatValue(), numbers.get(1).floatValue(),
+                        numbers.get(2).floatValue(), numbers.get(3).floatValue(),
+                        numbers.get(4).floatValue(), numbers.get(5).floatValue());
             }
             else
             {
@@ -301,9 +352,7 @@ public class PDType1CFont extends PDSimpleFont
         name = getNameInFont(name);
         float width = genericFont.getWidth(name);
 
-        float[] p = { width, 0 };
-        fontMatrixTransform.transform(p, 0, p, 0, 1);
-        return p[0];
+        return (float) (width * fontMatrixTransform.getScaleX() + fontMatrixTransform.getTranslateX());
     }
 
     @Override
@@ -321,10 +370,10 @@ public class PDType1CFont extends PDSimpleFont
         {
             if (cffFont == null)
             {
-                Log.w("PdfBox-Android", "No embedded CFF font, returning 0");
+                LOG.warn("No embedded CFF font, returning 0");
                 return 0;
             }
-            height = (float) cffFont.getType1CharString(name).getBounds().height();
+            height = cffFont.getType1CharString(name).getBounds().height();
             glyphHeights.put(name, height);
         }
         else
@@ -352,7 +401,7 @@ public class PDType1CFont extends PDSimpleFont
         if (nameInFont.equals(".notdef") || !genericFont.hasGlyph(nameInFont))
         {
             throw new IllegalArgumentException(
-                String.format("No glyph for U+%04X in font %s", unicode, getName()));
+                    String.format("No glyph for U+%04X in font %s", unicode, getName()));
         }
 
         int code = inverted.get(name);
@@ -364,7 +413,7 @@ public class PDType1CFont extends PDSimpleFont
     {
         if (cffFont == null)
         {
-            Log.w("PdfBox-Android", "No embedded CFF font, returning 0");
+            LOG.warn("No embedded CFF font, returning 0");
             return 0;
         }
         float width = 0;
@@ -435,4 +484,5 @@ public class PDType1CFont extends PDSimpleFont
         }
         return ".notdef";
     }
+
 }

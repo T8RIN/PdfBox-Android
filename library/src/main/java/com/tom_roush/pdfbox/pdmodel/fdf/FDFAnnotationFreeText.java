@@ -16,19 +16,16 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
-import android.util.Log;
-
 import java.io.IOException;
-
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
-
 import org.w3c.dom.Element;
 
 /**
@@ -38,6 +35,8 @@ import org.w3c.dom.Element;
  */
 public class FDFAnnotationFreeText extends FDFAnnotation
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FDFAnnotationFreeText.class);
+
     /**
      * COS Model value for SubType entry.
      */
@@ -83,7 +82,7 @@ public class FDFAnnotationFreeText extends FDFAnnotation
         }
         catch (XPathExpressionException ex)
         {
-            Log.d("PdfBox-Android", "Error while evaluating XPath expression");
+            LOG.debug("Error while evaluating XPath expression", ex);
         }
         initCallout(element);
         String rotation = element.getAttribute("rotation");
@@ -129,7 +128,7 @@ public class FDFAnnotationFreeText extends FDFAnnotation
      * ending coordinates of the line in default user space, Four numbers [ x1 y1 x2 y2 ] represent
      * the starting and ending coordinates of the line.
      */
-    public void setCallout(float[] callout)
+    public final void setCallout(float[] callout)
     {
         COSArray newCallout = new COSArray();
         newCallout.setFloatArray(callout);
@@ -146,15 +145,8 @@ public class FDFAnnotationFreeText extends FDFAnnotation
      */
     public float[] getCallout()
     {
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.CL);
-        if (array != null)
-        {
-            return array.toFloatArray();
-        }
-        else
-        {
-            return null;
-        }
+        COSArray array = annot.getCOSArray(COSName.CL);
+        return array != null ? array.toFloatArray() : null;
     }
 
     /**
@@ -267,15 +259,8 @@ public class FDFAnnotationFreeText extends FDFAnnotation
      */
     public PDRectangle getFringe()
     {
-        COSArray rd = (COSArray) annot.getDictionaryObject(COSName.RD);
-        if (rd != null)
-        {
-            return new PDRectangle(rd);
-        }
-        else
-        {
-            return null;
-        }
+        COSArray rd = annot.getCOSArray(COSName.RD);
+        return rd != null ? new PDRectangle(rd) : null;
     }
 
     /**

@@ -15,18 +15,15 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.io.IOUtils;
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationCaret;
 import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationMarkup;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream;
 import com.tom_roush.pdfbox.util.Matrix;
 
@@ -37,6 +34,8 @@ import com.tom_roush.pdfbox.util.Matrix;
  */
 public class PDCaretAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDCaretAppearanceHandler.class);
+
     public PDCaretAppearanceHandler(PDAnnotation annotation)
     {
         super(annotation);
@@ -50,20 +49,21 @@ public class PDCaretAppearanceHandler extends PDAbstractAppearanceHandler
     @Override
     public void generateNormalAppearance()
     {
-        PDAnnotationMarkup annotation = (PDAnnotationMarkup) getAnnotation();
-        PDAppearanceContentStream contentStream = null;
-
-        try
+        PDAnnotationCaret annotation = (PDAnnotationCaret) getAnnotation();
+        PDRectangle rect = getRectangle();
+        PDColor color = getColor();
+        if (rect == null || (color != null && color.getColorSpace() == null))
         {
-            contentStream = getNormalAppearanceAsContentStream();
-
-            PDColor color = getColor();
-            contentStream.setStrokingColor(color);
-            contentStream.setNonStrokingColor(color);
+            // An empty /C array explicitly specifies a transparent annotation.
+            return;
+        }
+        try (PDAppearanceContentStream contentStream = getNormalAppearanceAsContentStream())
+        {
+            // With no /C entry the appearance stream uses the default fill color.
+            contentStream.setNonStrokingColorOnDemand(color);
 
             setOpacity(contentStream, annotation.getConstantOpacity());
 
-            PDRectangle rect = getRectangle();
             float rectWidth = rect.getWidth();
             float rectHeight = rect.getHeight();
             PDRectangle bbox = new PDRectangle(rectWidth, rectHeight);
@@ -91,10 +91,10 @@ public class PDCaretAppearanceHandler extends PDAbstractAppearanceHandler
             float halfY = rectHeight / 2;
             contentStream.moveTo(0, 0);
             contentStream.curveTo(halfX, 0,
-                halfX, halfY,
+                                  halfX, halfY,
                                   halfX, rectHeight);
             contentStream.curveTo(halfX, halfY,
-                halfX, 0,
+                                  halfX, 0,
                                   rectWidth, 0);
             contentStream.closePath();
             contentStream.fill();
@@ -103,11 +103,7 @@ public class PDCaretAppearanceHandler extends PDAbstractAppearanceHandler
         }
         catch (IOException e)
         {
-            Log.e("PdfBox-Android", e.getMessage(), e);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(contentStream);
+            LOG.error(e);
         }
     }
 

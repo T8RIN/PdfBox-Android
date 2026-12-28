@@ -17,14 +17,12 @@
 package com.tom_roush.pdfbox.text;
 
 import android.graphics.RectF;
-
 import java.io.IOException;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 
 /**
@@ -34,11 +32,11 @@ import com.tom_roush.pdfbox.pdmodel.PDPage;
  */
 public class PDFTextStripperByArea extends PDFTextStripper
 {
-    private final List<String> regions = new ArrayList<String>();
-    private final Map<String, RectF> regionArea = new HashMap<String, RectF>();
+    private final List<String> regions = new ArrayList<>();
+    private final Map<String, RectF> regionArea = new HashMap<>();
     private final Map<String, ArrayList<List<TextPosition>>> regionCharacterList
-        = new HashMap<String, ArrayList<List<TextPosition>>>();
-    private final Map<String, StringWriter> regionText = new HashMap<String, StringWriter>();
+            = new HashMap<>();
+    private final Map<String, StringWriter> regionText = new HashMap<>();
 
     /**
      * Constructor.
@@ -60,7 +58,7 @@ public class PDFTextStripperByArea extends PDFTextStripper
     {
     }
 
-    /**
+   /**
      * Add a new region to group text by.
      *
      * @param regionName The name of the region.
@@ -119,8 +117,8 @@ public class PDFTextStripperByArea extends PDFTextStripper
             setStartPage(getCurrentPageNo());
             setEndPage(getCurrentPageNo());
             // reset the stored text for the region so this class can be reused.
-            ArrayList<List<TextPosition>> regionCharactersByArticle = new ArrayList<List<TextPosition>>(1);
-            regionCharactersByArticle.add( new ArrayList<TextPosition>() );
+            ArrayList<List<TextPosition>> regionCharactersByArticle = new ArrayList<>(1);
+            regionCharactersByArticle.add(new ArrayList<>());
             regionCharacterList.put( regionName, regionCharactersByArticle );
             regionText.put( regionName, new StringWriter() );
         }
@@ -138,15 +136,14 @@ public class PDFTextStripperByArea extends PDFTextStripper
     @Override
     protected void processTextPosition(TextPosition text)
     {
-        for (Map.Entry<String, RectF> regionAreaEntry : regionArea.entrySet())
+        regionArea.forEach((key, rect) ->
         {
-            RectF rect = regionAreaEntry.getValue();
             if (rect.contains(text.getX(), text.getY()))
             {
-                charactersByArticle = regionCharacterList.get(regionAreaEntry.getKey());
+                charactersByArticle = regionCharacterList.get(key);
                 super.processTextPosition(text);
             }
-        }
+        });
     }
 
 

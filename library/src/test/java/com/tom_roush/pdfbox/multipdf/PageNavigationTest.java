@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.util.Iterator;
 import java.util.List;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
@@ -64,7 +65,7 @@ public class PageNavigationTest
             }
             target.save(output);
         }
-        try (PDDocument document = PDDocument.load(output.toByteArray()))
+        try (PDDocument document = Loader.loadPDF(output.toByteArray()))
         {
             PDActionGoTo action = (PDActionGoTo) document.getDocumentCatalog().getOpenAction();
             assertEquals(document.getPage(2), ((PDPageDestination) action.getDestination()).getPage());
@@ -131,7 +132,7 @@ public class PageNavigationTest
             assertEquals(second, ((PDPageDestination) internal.getDestination()).getPage());
             assertEquals(third, ((PDPageDestination) action.getDestination()).getPage());
         }
-        try (PDDocument part = PDDocument.load(output.toByteArray()))
+        try (PDDocument part = Loader.loadPDF(output.toByteArray()))
         {
             assertEquals(2, part.getNumberOfPages());
             List<PDAnnotation> links = part.getPage(0).getAnnotations();

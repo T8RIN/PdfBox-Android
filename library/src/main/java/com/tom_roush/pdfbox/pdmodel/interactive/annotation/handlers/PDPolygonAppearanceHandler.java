@@ -17,18 +17,17 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSNumber;
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationPolygon;
+import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationMarkup;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderEffectDictionary;
@@ -40,6 +39,8 @@ import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictiona
  */
 public class PDPolygonAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDPolygonAppearanceHandler.class);
+
     public PDPolygonAppearanceHandler(PDAnnotation annotation)
     {
         super(annotation);
@@ -53,7 +54,7 @@ public class PDPolygonAppearanceHandler extends PDAbstractAppearanceHandler
     @Override
     public void generateNormalAppearance()
     {
-        PDAnnotationMarkup annotation = (PDAnnotationMarkup) getAnnotation();
+        PDAnnotationPolygon annotation = (PDAnnotationPolygon) getAnnotation();
         float lineWidth = getLineWidth();
         PDRectangle rect = annotation.getRectangle();
         if (rect == null)
@@ -92,16 +93,12 @@ public class PDPolygonAppearanceHandler extends PDAbstractAppearanceHandler
         rect.setUpperRightY(Math.max(maxY + lineWidth, rect.getUpperRightY()));
         annotation.setRectangle(rect);
 
-        PDAppearanceContentStream contentStream = null;
-
-        try
+        try (PDAppearanceContentStream contentStream = getNormalAppearanceAsContentStream())
         {
-            contentStream = getNormalAppearanceAsContentStream();
-
             boolean hasStroke = contentStream.setStrokingColorOnDemand(getColor());
 
             boolean hasBackground = contentStream
-                .setNonStrokingColorOnDemand(annotation.getInteriorColor());
+                    .setNonStrokingColorOnDemand(annotation.getInteriorColor());
 
             setOpacity(contentStream, annotation.getConstantOpacity());
 
@@ -141,8 +138,8 @@ public class PDPolygonAppearanceHandler extends PDAbstractAppearanceHandler
                         else if (pointsArray.length == 6)
                         {
                             contentStream.curveTo(pointsArray[0], pointsArray[1],
-                                pointsArray[2], pointsArray[3],
-                                pointsArray[4], pointsArray[5]);
+                                    pointsArray[2], pointsArray[3],
+                                    pointsArray[4], pointsArray[5]);
                         }
                     }
                 }
@@ -152,15 +149,11 @@ public class PDPolygonAppearanceHandler extends PDAbstractAppearanceHandler
         }
         catch (IOException e)
         {
-            Log.e("PdfBox-Android", e.getMessage(), e);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(contentStream);
+            LOG.error(e);
         }
     }
 
-    private float[][] getPathArray(PDAnnotationMarkup annotation)
+    private float[][] getPathArray(PDAnnotationPolygon annotation)
     {
         // PDF 2.0: Path takes priority over Vertices
         float[][] pathArray = annotation.getPath();

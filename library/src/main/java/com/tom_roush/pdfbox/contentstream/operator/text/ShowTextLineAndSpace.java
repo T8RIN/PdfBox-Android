@@ -16,14 +16,17 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.text;
 
-import java.io.IOException;
 import java.util.List;
 
-import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
+import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor;
-import com.tom_roush.pdfbox.cos.COSBase;
+
+import java.io.IOException;
+
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
+import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
 
 /**
  * ": Set word and character spacing, move to next line, and show text.
@@ -32,6 +35,11 @@ import com.tom_roush.pdfbox.cos.COSBase;
  */
 public class ShowTextLineAndSpace extends OperatorProcessor
 {
+    public ShowTextLineAndSpace(PDFStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> arguments) throws IOException
     {
@@ -39,6 +47,7 @@ public class ShowTextLineAndSpace extends OperatorProcessor
         {
             throw new MissingOperandException(operator, arguments);
         }
+        PDFStreamEngine context = getContext();
         context.processOperator(OperatorName.SET_WORD_SPACING, arguments.subList(0, 1));
         context.processOperator(OperatorName.SET_CHAR_SPACING, arguments.subList(1, 2));
         context.processOperator(OperatorName.SHOW_TEXT_LINE, arguments.subList(2, 3));

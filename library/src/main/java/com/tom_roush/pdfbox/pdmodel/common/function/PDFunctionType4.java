@@ -16,14 +16,15 @@
  */
 package com.tom_roush.pdfbox.pdmodel.common.function;
 
-import java.io.IOException;
-
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.pdmodel.common.PDRange;
 import com.tom_roush.pdfbox.pdmodel.common.function.type4.ExecutionContext;
 import com.tom_roush.pdfbox.pdmodel.common.function.type4.InstructionSequence;
 import com.tom_roush.pdfbox.pdmodel.common.function.type4.InstructionSequenceBuilder;
 import com.tom_roush.pdfbox.pdmodel.common.function.type4.Operators;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 /**
  * This class represents a Type 4 (PostScript calculator) function in a PDF document.
@@ -48,21 +49,23 @@ public class PDFunctionType4 extends PDFunction
     {
         super( functionStream );
         byte[] bytes = getPDStream().toByteArray();
-        String string =  new String(bytes, "ISO-8859-1");
+        String string = new String(bytes, StandardCharsets.ISO_8859_1);
         this.instructions = InstructionSequenceBuilder.parse(string);
     }
 
     /**
      * {@inheritDoc}
      */
+    @Override
     public int getFunctionType()
     {
         return 4;
     }
 
     /**
-     * {@inheritDoc}
-     */
+    * {@inheritDoc}
+    */
+    @Override
     public float[] eval(float[] input) throws IOException
     {
         //Setup the input values
@@ -83,9 +86,9 @@ public class PDFunctionType4 extends PDFunction
         if (numberOfActualOutputValues < numberOfOutputValues)
         {
             throw new IllegalStateException("The type 4 function returned "
-                + numberOfActualOutputValues
-                + " values but the Range entry indicates that "
-                + numberOfOutputValues + " values be returned.");
+                    + numberOfActualOutputValues
+                    + " values but the Range entry indicates that "
+                    + numberOfOutputValues + " values be returned.");
         }
         float[] outputValues = new float[numberOfOutputValues];
         for (int i = numberOfOutputValues - 1; i >= 0; i--)

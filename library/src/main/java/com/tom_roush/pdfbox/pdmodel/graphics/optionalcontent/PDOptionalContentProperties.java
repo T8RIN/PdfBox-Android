@@ -16,7 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent;
 
-import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Collection;
 
@@ -75,7 +74,7 @@ public class PDOptionalContentProperties implements COSObjectable
             {
                 return BaseState.ON;
             }
-            return BaseState.valueOf(state.getName().toUpperCase(Locale.ROOT));
+            return BaseState.valueOf(state.getName().toUpperCase());
         }
 
     }
@@ -136,20 +135,15 @@ public class PDOptionalContentProperties implements COSObjectable
      */
     private COSDictionary getD()
     {
-        COSBase base = this.dict.getDictionaryObject(COSName.D);
-        if (base instanceof COSDictionary)
+        COSDictionary d = dict.getCOSDictionary(COSName.D);
+        if (d == null)
         {
-            return (COSDictionary) base;
+            d = new COSDictionary();
+            // Name optional but required for PDF/A-3
+            d.setString(COSName.NAME, "Top");
+            // D is required
+            dict.setItem(COSName.D, d);
         }
-
-        COSDictionary d = new COSDictionary();
-
-        // Name optional but required for PDF/A-3
-        d.setString(COSName.NAME, "Top");
-
-        // D is required
-        this.dict.setItem(COSName.D, d);
-
         return d;
     }
 
@@ -203,7 +197,7 @@ public class PDOptionalContentProperties implements COSObjectable
      */
     public Collection<PDOptionalContentGroup> getOptionalContentGroups()
     {
-        Collection<PDOptionalContentGroup> coll = new ArrayList<PDOptionalContentGroup>();
+        Collection<PDOptionalContentGroup> coll = new ArrayList<>();
         COSArray ocgs = getOCGs();
         for (COSBase base : ocgs)
         {
@@ -323,7 +317,7 @@ public class PDOptionalContentProperties implements COSObjectable
         //i.e. OCProperties/Configs
 
         PDOptionalContentProperties.BaseState baseState = getBaseState();
-        boolean enabled = !baseState.equals(BaseState.OFF);
+        boolean enabled = baseState != BaseState.OFF;
         //TODO What to do with BaseState.Unchanged?
 
         if (group == null)
@@ -332,10 +326,10 @@ public class PDOptionalContentProperties implements COSObjectable
         }
 
         COSDictionary d = getD();
-        COSBase base = d.getDictionaryObject(COSName.ON);
-        if (base instanceof COSArray)
+        COSArray on = d.getCOSArray(COSName.ON);
+        if (on != null)
         {
-            for (COSBase o : (COSArray) base)
+            for (COSBase o : on)
             {
                 COSDictionary dictionary = toDictionary(o);
                 if (dictionary == group.getCOSObject())
@@ -345,10 +339,10 @@ public class PDOptionalContentProperties implements COSObjectable
             }
         }
 
-        base = d.getDictionaryObject(COSName.OFF);
-        if (base instanceof COSArray)
+        COSArray off = d.getCOSArray(COSName.OFF);
+        if (off != null)
         {
-            for (COSBase o : (COSArray) base)
+            for (COSBase o : off)
             {
                 COSDictionary dictionary = toDictionary(o);
                 if (dictionary == group.getCOSObject())
@@ -415,29 +409,19 @@ public class PDOptionalContentProperties implements COSObjectable
      */
     public boolean setGroupEnabled(PDOptionalContentGroup group, boolean enable)
     {
-        COSArray on;
-        COSArray off;
-
         COSDictionary d = getD();
-        COSBase base = d.getDictionaryObject(COSName.ON);
-        if (!(base instanceof COSArray))
+        COSArray on = d.getCOSArray(COSName.ON);
+        if (on == null)
         {
             on = new COSArray();
             d.setItem(COSName.ON, on);
         }
-        else
-        {
-            on = (COSArray) base;
-        }
-        base = d.getDictionaryObject(COSName.OFF);
-        if (!(base instanceof COSArray))
+
+        COSArray off = d.getCOSArray(COSName.OFF);
+        if (off == null)
         {
             off = new COSArray();
             d.setItem(COSName.OFF, off);
-        }
-        else
-        {
-            off = (COSArray) base;
         }
 
         boolean found = false;

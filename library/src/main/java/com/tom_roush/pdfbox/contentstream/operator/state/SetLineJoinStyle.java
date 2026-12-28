@@ -16,17 +16,18 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.state;
 
-import android.graphics.Paint;
-
-import java.io.IOException;
 import java.util.List;
 
-import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
+import com.tom_roush.pdfbox.cos.COSBase;
+import com.tom_roush.pdfbox.cos.COSNumber;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor;
-import com.tom_roush.pdfbox.cos.COSBase;
-import com.tom_roush.pdfbox.cos.COSNumber;
+
+import java.io.IOException;
+
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
+import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
 
 /**
  * j: Set the line join style.
@@ -34,6 +35,11 @@ import com.tom_roush.pdfbox.cos.COSNumber;
  */
 public class SetLineJoinStyle extends OperatorProcessor
 {
+    public SetLineJoinStyle(PDFStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> arguments) throws IOException
     {
@@ -45,22 +51,8 @@ public class SetLineJoinStyle extends OperatorProcessor
         {
             return;
         }
-        Paint.Join lineJoinStyle;
-        switch (((COSNumber)arguments.get( 0 )).intValue())
-        {
-            case 0:
-                lineJoinStyle = Paint.Join.MITER;
-                break;
-            case 1:
-                lineJoinStyle = Paint.Join.ROUND;
-                break;
-            case 2:
-                lineJoinStyle = Paint.Join.BEVEL;
-                break;
-            default:
-                lineJoinStyle = null;
-        }
-        context.getGraphicsState().setLineJoin( lineJoinStyle );
+        int lineJoinStyle = ((COSNumber)arguments.get( 0 )).intValue();
+        getContext().getGraphicsState().setLineJoin(lineJoinStyle);
     }
 
     @Override

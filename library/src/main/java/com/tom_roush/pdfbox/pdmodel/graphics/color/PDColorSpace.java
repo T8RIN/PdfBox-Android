@@ -17,7 +17,6 @@
 package com.tom_roush.pdfbox.pdmodel.graphics.color;
 
 import android.graphics.Bitmap;
-import android.util.Log;
 
 import java.io.IOException;
 
@@ -141,7 +140,7 @@ public abstract class PDColorSpace implements COSObjectable
                     defaultName = COSName.DEFAULT_GRAY;
                 }
 
-                if (resources.hasColorSpace(defaultName) && !wasDefault)
+                if (defaultName != null && !wasDefault)
                 {
                     return resources.getColorSpace(defaultName, true);
                 }
@@ -193,17 +192,18 @@ public abstract class PDColorSpace implements COSObjectable
 
             // TODO cache these returned color spaces?
 
+            if ((name == COSName.CALGRAY || name == COSName.CALRGB || name == COSName.LAB)
+                && (array.size() < 2 || !(array.getObject(1) instanceof COSDictionary)))
+            {
+                throw new IOException("Missing CIE color space dictionary");
+            }
             if (name == COSName.CALGRAY)
             {
-//                return new PDCalGray(array); TODO: PdfBox-Android
-                Log.e("PdfBox-Android", "Unsupported color space kind: " + name + ". Will try DeviceRGB instead");
-                return PDDeviceRGB.INSTANCE;
+                return new PDCalGray(array);
             }
             else if (name == COSName.CALRGB)
             {
-//                return new PDCalRGB(array);
-                Log.e("PdfBox-Android", "Unsupported color space kind: " + name + ". Will try DeviceRGB instead");
-                return PDDeviceRGB.INSTANCE;
+                return new PDCalRGB(array);
             }
             else if (name == COSName.DEVICEN)
             {
@@ -223,9 +223,7 @@ public abstract class PDColorSpace implements COSObjectable
             }
             else if (name == COSName.LAB)
             {
-//                return new PDLab(array);
-                Log.e("PdfBox-Android", "Unsupported color space kind: " + name + ". Will try DeviceRGB instead");
-                return PDDeviceRGB.INSTANCE;
+                return new PDLab(array);
             }
             else if (name == COSName.PATTERN)
             {

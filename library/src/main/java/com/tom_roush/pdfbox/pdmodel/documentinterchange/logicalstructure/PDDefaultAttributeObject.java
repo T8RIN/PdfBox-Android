@@ -19,7 +19,6 @@ package com.tom_roush.pdfbox.pdmodel.documentinterchange.logicalstructure;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map.Entry;
 
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -58,15 +57,11 @@ public class PDDefaultAttributeObject extends PDAttributeObject
      */
     public List<String> getAttributeNames()
     {
-        List<String> attrNames = new ArrayList<String>();
-        for (Entry<COSName, COSBase> entry : this.getCOSObject().entrySet())
-        {
-            COSName key = entry.getKey();
-            if (!COSName.O.equals(key))
-            {
-                attrNames.add(key.getName());
-            }
-        }
+        List<String> attrNames = new ArrayList<>();
+        this.getCOSObject().keySet().stream()
+                .filter(key -> !COSName.O.equals(key))
+                .map(COSName::getName)
+                .forEach(attrNames::add);
         return attrNames;
     }
 

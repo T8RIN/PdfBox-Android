@@ -16,23 +16,21 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.cos.COSString;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
+import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.common.filespecification.PDFileSpecification;
 import com.tom_roush.pdfbox.pdmodel.common.filespecification.PDSimpleFileSpecification;
-
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -45,7 +43,9 @@ import org.w3c.dom.NodeList;
 public class FDFDictionary implements COSObjectable
 {
 
-    private COSDictionary fdf;
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FDFDictionary.class);
+
+    private final COSDictionary fdf;
 
     /**
      * Default constructor.
@@ -80,158 +80,142 @@ public class FDFDictionary implements COSObjectable
             if (node instanceof Element)
             {
                 Element child = (Element) node;
-                if (child.getTagName().equals("f"))
+                switch (child.getTagName())
                 {
-                    PDSimpleFileSpecification fs = new PDSimpleFileSpecification();
-                    fs.setFile(child.getAttribute("href"));
-                    setFile(fs);
-                }
-                else if (child.getTagName().equals("ids"))
-                {
-                    COSArray ids = new COSArray();
-                    String original = child.getAttribute("original");
-                    String modified = child.getAttribute("modified");
-                    try
-                    {
-                        ids.add(COSString.parseHex(original));
-                    }
-                    catch (IOException e)
-                    {
-                        Log.w("PdfBox-Android", "Error parsing ID entry for attribute 'original' [" + original
-                            + "]. ID entry ignored.", e);
-                    }
-                    try
-                    {
-                        ids.add(COSString.parseHex(modified));
-                    }
-                    catch (IOException e)
-                    {
-                        Log.w("PdfBox-Android", "Error parsing ID entry for attribute 'modified' [" + modified
-                            + "]. ID entry ignored.", e);
-                    }
-                    setID(ids);
-                }
-                else if (child.getTagName().equals("fields"))
-                {
-                    NodeList fields = child.getChildNodes();
-                    List<FDFField> fieldList = new ArrayList<FDFField>();
-                    for (int f = 0; f < fields.getLength(); f++)
-                    {
-                        Node currentNode = fields.item(f);
-                        if (currentNode instanceof Element
-                            && ((Element) currentNode).getTagName().equals("field"))
+                    case "f":
+                        PDSimpleFileSpecification fs = new PDSimpleFileSpecification();
+                        fs.setFile(child.getAttribute("href"));
+                        setFile(fs);
+                        break;
+                    case "ids":
+                        COSArray ids = new COSArray();
+                        String original = child.getAttribute("original");
+                        String modified = child.getAttribute("modified");
+                        try
                         {
-                            try
+                            ids.add(COSString.parseHex(original));
+                        }
+                        catch (IOException e)
+                        {
+                            LOG.warn("Error parsing ID entry for attribute 'original' [" + original +
+                                    "]. ID entry ignored.", e);
+                        }
+                        try
+                        {
+                            ids.add(COSString.parseHex(modified));
+                        }
+                        catch (IOException e)
+                        {
+                            LOG.warn("Error parsing ID entry for attribute 'modified' [" + modified +
+                                    "]. ID entry ignored.", e);
+                        }
+                        setID(ids);
+                        break;
+                    case "fields":
+                        NodeList fields = child.getChildNodes();
+                        List<FDFField> fieldList = new ArrayList<>();
+                        for (int f = 0; f < fields.getLength(); f++)
+                        {
+                            Node currentNode = fields.item(f);
+                            if (currentNode instanceof Element
+                                    && ((Element) currentNode).getTagName().equals("field"))
                             {
-                                fieldList.add(new FDFField((Element) currentNode));
-                            }
-                            catch (IOException e)
-                            {
-                                Log.w("PdfBox-Android", "Error parsing field entry [" + currentNode.getNodeValue()
-                                    + "]. Field ignored.", e);
+                                try
+                                {
+                                    fieldList.add(new FDFField((Element) currentNode));
+                                }
+                                catch (IOException e)
+                                {
+                                    LOG.warn("Error parsing field entry [" + currentNode.getNodeValue() +
+                                            "]. Field ignored.", e);
+                                }
                             }
                         }
-                    }
-                    setFields(fieldList);
-                }
-                else if (child.getTagName().equals("annots"))
-                {
-                    NodeList annots = child.getChildNodes();
-                    List<FDFAnnotation> annotList = new ArrayList<FDFAnnotation>();
-                    for (int j = 0; j < annots.getLength(); j++)
-                    {
-                        Node annotNode = annots.item(j);
-                        if (annotNode instanceof Element)
+                        setFields(fieldList);
+                        break;
+                    case "annots":
+                        NodeList annots = child.getChildNodes();
+                        List<FDFAnnotation> annotList = new ArrayList<>();
+                        for (int j = 0; j < annots.getLength(); j++)
                         {
-
-                            // the node name defines the annotation type
-                            Element annot = (Element) annotNode;
-                            String annotationName = annot.getNodeName();
-                            try
+                            Node annotNode = annots.item(j);
+                            if (annotNode instanceof Element)
                             {
-                                if (annotationName.equals("text"))
+                                // the node name defines the annotation type
+                                Element annot = (Element) annotNode;
+                                String annotationName = annot.getNodeName();
+                                try
                                 {
-                                    annotList.add(new FDFAnnotationText(annot));
+                                    switch (annotationName)
+                                    {
+                                        case "text":
+                                            annotList.add(new FDFAnnotationText(annot));
+                                            break;
+                                        case "caret":
+                                            annotList.add(new FDFAnnotationCaret(annot));
+                                            break;
+                                        case "freetext":
+                                            annotList.add(new FDFAnnotationFreeText(annot));
+                                            break;
+                                        case "fileattachment":
+                                            annotList.add(new FDFAnnotationFileAttachment(annot));
+                                            break;
+                                        case "highlight":
+                                            annotList.add(new FDFAnnotationHighlight(annot));
+                                            break;
+                                        case "ink":
+                                            annotList.add(new FDFAnnotationInk(annot));
+                                            break;
+                                        case "line":
+                                            annotList.add(new FDFAnnotationLine(annot));
+                                            break;
+                                        case "link":
+                                            annotList.add(new FDFAnnotationLink(annot));
+                                            break;
+                                        case "circle":
+                                            annotList.add(new FDFAnnotationCircle(annot));
+                                            break;
+                                        case "square":
+                                            annotList.add(new FDFAnnotationSquare(annot));
+                                            break;
+                                        case "polygon":
+                                            annotList.add(new FDFAnnotationPolygon(annot));
+                                            break;
+                                        case "polyline":
+                                            annotList.add(new FDFAnnotationPolyline(annot));
+                                            break;
+                                        case "sound":
+                                            annotList.add(new FDFAnnotationSound(annot));
+                                            break;
+                                        case "squiggly":
+                                            annotList.add(new FDFAnnotationSquiggly(annot));
+                                            break;
+                                        case "stamp":
+                                            annotList.add(new FDFAnnotationStamp(annot));
+                                            break;
+                                        case "strikeout":
+                                            annotList.add(new FDFAnnotationStrikeOut(annot));
+                                            break;
+                                        case "underline":
+                                            annotList.add(new FDFAnnotationUnderline(annot));
+                                            break;
+                                        default:
+                                            LOG.warn("Unknown or unsupported annotation type '" +
+                                                    annotationName + "'");
+                                            break;
+                                    }
                                 }
-                                else if (annotationName.equals("caret"))
+                                catch (IOException e)
                                 {
-                                    annotList.add(new FDFAnnotationCaret(annot));
+                                    LOG.warn("Error parsing annotation information [" +
+                                            annot.getNodeValue() + "]. Annotation ignored", e);
                                 }
-                                else if (annotationName.equals("freetext"))
-                                {
-                                    annotList.add(new FDFAnnotationFreeText(annot));
-                                }
-                                else if (annotationName.equals("fileattachment"))
-                                {
-                                    annotList.add(new FDFAnnotationFileAttachment(annot));
-                                }
-                                else if (annotationName.equals("highlight"))
-                                {
-                                    annotList.add(new FDFAnnotationHighlight(annot));
-                                }
-                                else if (annotationName.equals("ink"))
-                                {
-                                    annotList.add(new FDFAnnotationInk(annot));
-                                }
-                                else if (annotationName.equals("line"))
-                                {
-                                    annotList.add(new FDFAnnotationLine(annot));
-                                }
-                                else if (annotationName.equals("link"))
-                                {
-                                    annotList.add(new FDFAnnotationLink(annot));
-                                }
-                                else if (annotationName.equals("circle"))
-                                {
-                                    annotList.add(new FDFAnnotationCircle(annot));
-                                }
-                                else if (annotationName.equals("square"))
-                                {
-                                    annotList.add(new FDFAnnotationSquare(annot));
-                                }
-                                else if (annotationName.equals("polygon"))
-                                {
-                                    annotList.add(new FDFAnnotationPolygon(annot));
-                                }
-                                else if (annotationName.equals("polyline"))
-                                {
-                                    annotList.add(new FDFAnnotationPolyline(annot));
-                                }
-                                else if (annotationName.equals("sound"))
-                                {
-                                    annotList.add(new FDFAnnotationSound(annot));
-                                }
-                                else if (annotationName.equals("squiggly"))
-                                {
-                                    annotList.add(new FDFAnnotationSquiggly(annot));
-                                }
-                                else if (annotationName.equals("stamp"))
-                                {
-                                    annotList.add(new FDFAnnotationStamp(annot));
-                                }
-                                else if (annotationName.equals("strikeout"))
-                                {
-                                    annotList.add(new FDFAnnotationStrikeOut(annot));
-                                }
-                                else if (annotationName.equals("underline"))
-                                {
-                                    annotList.add(new FDFAnnotationUnderline(annot));
-                                }
-                                else
-                                {
-                                    Log.w("PdfBox-Android", "Unknown or unsupported annotation type '"
-                                        + annotationName + "'");
-                                }
-                            }
-                            catch (IOException e)
-                            {
-                                Log.w("PdfBox-Android", 
-                                    "Error parsing annotation information ["
-                                        + annot.getNodeValue() + "]. Annotation ignored", e);
                             }
                         }
-                    }
-                    setAnnotations(annotList);
+                        setAnnotations(annotList);
+                        break;
+                    default:
+                        break;
                 }
             }
         }
@@ -300,7 +284,7 @@ public class FDFDictionary implements COSObjectable
      *
      * @param fs The file specification.
      */
-    public void setFile(PDFileSpecification fs)
+    public final void setFile(PDFileSpecification fs)
     {
         fdf.setItem(COSName.F, fs);
     }
@@ -312,7 +296,7 @@ public class FDFDictionary implements COSObjectable
      */
     public COSArray getID()
     {
-        return (COSArray) fdf.getDictionaryObject(COSName.ID);
+        return fdf.getCOSArray(COSName.ID);
     }
 
     /**
@@ -320,7 +304,7 @@ public class FDFDictionary implements COSObjectable
      *
      * @param id The new id for the FDF.
      */
-    public void setID(COSArray id)
+    public final void setID(COSArray id)
     {
         fdf.setItem(COSName.ID, id);
     }
@@ -336,12 +320,12 @@ public class FDFDictionary implements COSObjectable
         COSArray fieldArray = fdf.getCOSArray(COSName.FIELDS);
         if (fieldArray != null)
         {
-            List<FDFField> fields = new ArrayList<FDFField>(fieldArray.size());
+            List<FDFField> fields = new ArrayList<>(fieldArray.size());
             for (int i = 0; i < fieldArray.size(); i++)
             {
                 fields.add(new FDFField((COSDictionary) fieldArray.getObject(i)));
             }
-            retval = new COSArrayList<FDFField>(fields, fieldArray);
+            retval = new COSArrayList<>(fields, fieldArray);
         }
         return retval;
     }
@@ -351,9 +335,9 @@ public class FDFDictionary implements COSObjectable
      *
      * @param fields The list of fields.
      */
-    public void setFields(List<FDFField> fields)
+    public final void setFields(List<FDFField> fields)
     {
-        fdf.setItem(COSName.FIELDS, COSArrayList.converterToCOSArray(fields));
+        fdf.setItem(COSName.FIELDS, new COSArray(fields));
     }
 
     /**
@@ -387,12 +371,12 @@ public class FDFDictionary implements COSObjectable
         COSArray pageArray = fdf.getCOSArray(COSName.PAGES);
         if (pageArray != null)
         {
-            List<FDFPage> pages = new ArrayList<FDFPage>(pageArray.size());
+            List<FDFPage> pages = new ArrayList<>(pageArray.size());
             for (int i = 0; i < pageArray.size(); i++)
             {
                 pages.add(new FDFPage((COSDictionary) pageArray.get(i)));
             }
-            retval = new COSArrayList<FDFPage>(pages, pageArray);
+            retval = new COSArrayList<>(pages, pageArray);
         }
         return retval;
     }
@@ -405,7 +389,7 @@ public class FDFDictionary implements COSObjectable
      */
     public void setPages(List<FDFPage> pages)
     {
-        fdf.setItem(COSName.PAGES, COSArrayList.converterToCOSArray(pages));
+        fdf.setItem(COSName.PAGES, new COSArray(pages));
     }
 
     /**
@@ -448,12 +432,12 @@ public class FDFDictionary implements COSObjectable
         COSArray annotArray = fdf.getCOSArray(COSName.ANNOTS);
         if (annotArray != null)
         {
-            List<FDFAnnotation> annots = new ArrayList<FDFAnnotation>(annotArray.size());
+            List<FDFAnnotation> annots = new ArrayList<>(annotArray.size());
             for (int i = 0; i < annotArray.size(); i++)
             {
                 annots.add(FDFAnnotation.create((COSDictionary) annotArray.getObject(i)));
             }
-            retval = new COSArrayList<FDFAnnotation>(annots, annotArray);
+            retval = new COSArrayList<>(annots, annotArray);
         }
         return retval;
     }
@@ -464,9 +448,9 @@ public class FDFDictionary implements COSObjectable
      *
      * @param annots The list of annotations.
      */
-    public void setAnnotations(List<FDFAnnotation> annots)
+    public final void setAnnotations(List<FDFAnnotation> annots)
     {
-        fdf.setItem(COSName.ANNOTS, COSArrayList.converterToCOSArray(annots));
+        fdf.setItem(COSName.ANNOTS, new COSArray(annots));
     }
 
     /**
@@ -476,7 +460,7 @@ public class FDFDictionary implements COSObjectable
      */
     public COSStream getDifferences()
     {
-        return (COSStream) fdf.getDictionaryObject(COSName.DIFFERENCES);
+        return fdf.getCOSStream(COSName.DIFFERENCES);
     }
 
     /**
@@ -523,12 +507,12 @@ public class FDFDictionary implements COSObjectable
         COSArray embeddedArray = fdf.getCOSArray(COSName.EMBEDDED_FDFS);
         if (embeddedArray != null)
         {
-            List<PDFileSpecification> embedded = new ArrayList<PDFileSpecification>(embeddedArray.size());
+            List<PDFileSpecification> embedded = new ArrayList<>(embeddedArray.size());
             for (int i = 0; i < embeddedArray.size(); i++)
             {
                 embedded.add(PDFileSpecification.createFS(embeddedArray.get(i)));
             }
-            retval = new COSArrayList<PDFileSpecification>(embedded, embeddedArray);
+            retval = new COSArrayList<>(embedded, embeddedArray);
         }
         return retval;
     }
@@ -541,7 +525,7 @@ public class FDFDictionary implements COSObjectable
      */
     public void setEmbeddedFDFs(List<PDFileSpecification> embedded)
     {
-        fdf.setItem(COSName.EMBEDDED_FDFS, COSArrayList.converterToCOSArray(embedded));
+        fdf.setItem(COSName.EMBEDDED_FDFS, new COSArray(embedded));
     }
 
     /**
@@ -551,13 +535,8 @@ public class FDFDictionary implements COSObjectable
      */
     public FDFJavaScript getJavaScript()
     {
-        FDFJavaScript fs = null;
-        COSDictionary dic = (COSDictionary) fdf.getDictionaryObject(COSName.JAVA_SCRIPT);
-        if (dic != null)
-        {
-            fs = new FDFJavaScript(dic);
-        }
-        return fs;
+        COSDictionary dic = fdf.getCOSDictionary(COSName.JAVA_SCRIPT);
+        return dic != null ? new FDFJavaScript(dic) : null;
     }
 
     /**

@@ -16,8 +16,7 @@
  */
 package com.tom_roush.fontbox.ttf;
 
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.IOException;
 
 /**
@@ -27,6 +26,11 @@ import java.io.IOException;
 public class GlyfSimpleDescript extends GlyfDescript
 {
 
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(GlyfSimpleDescript.class);
+
     private int[] endPtsOfContours;
     private byte[] flags;
     private short[] xCoordinates;
@@ -35,12 +39,10 @@ public class GlyfSimpleDescript extends GlyfDescript
 
     /**
      * Constructor for an empty description.
-     *
-     * @throws IOException is thrown if something went wrong
      */
-    GlyfSimpleDescript() throws IOException
+    GlyfSimpleDescript()
     {
-        super((short) 0, null);
+        super((short) 0);
         pointCount = 0;
     }
 
@@ -54,7 +56,7 @@ public class GlyfSimpleDescript extends GlyfDescript
      */
     GlyfSimpleDescript(short numberOfContours, TTFDataStream bais, short x0) throws IOException
     {
-        super(numberOfContours, bais);
+        super(numberOfContours);
 
         /*
          * https://developer.apple.com/fonts/TrueType-Reference-Manual/RM06/Chap6glyf.html
@@ -213,8 +215,8 @@ public class GlyfSimpleDescript extends GlyfDescript
                 {
                     if (index + i >= flags.length)
                     {
-                        Log.e("PdfBox-Android", "repeat count (" + repeats + ") higher than remaining space");
-                        return;
+                        throw new IOException(
+                                "repeat count (" + repeats + ") higher than remaining space");
                     }
                     flags[index + i] = flags[index];
                 }

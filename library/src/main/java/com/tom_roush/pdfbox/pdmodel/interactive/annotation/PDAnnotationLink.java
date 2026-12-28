@@ -19,7 +19,6 @@ package com.tom_roush.pdfbox.pdmodel.interactive.annotation;
 import java.io.IOException;
 
 import com.tom_roush.pdfbox.cos.COSArray;
-import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
@@ -38,7 +37,6 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.P
  */
 public class PDAnnotationLink extends PDAnnotation
 {
-    private PDAppearanceHandler customAppearanceHandler;
 
     /**
      * Constant values of the Text as defined in the PDF 1.6 reference Table 8.19.
@@ -61,6 +59,11 @@ public class PDAnnotationLink extends PDAnnotation
      * The type of annotation.
      */
     public static final String SUB_TYPE = "Link";
+
+    /**
+     * Custom appearance handler to generate an appearance stream.
+     */
+    private PDAppearanceHandler customAppearanceHandler;
 
     /**
      * Constructor.
@@ -88,12 +91,8 @@ public class PDAnnotationLink extends PDAnnotation
      */
     public PDAction getAction()
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.A);
-        if (base instanceof COSDictionary)
-        {
-            return PDActionFactory.createAction((COSDictionary) base);
-        }
-        return null;
+        COSDictionary action = getCOSObject().getCOSDictionary(COSName.A);
+        return action != null ? PDActionFactory.createAction(action) : null;
     }
 
     /**
@@ -110,7 +109,7 @@ public class PDAnnotationLink extends PDAnnotation
     /**
      * This will set the border style dictionary, specifying the width and dash pattern used in drawing the line.
      *
-     * @param bs the border style dictionary to set. 
+     * @param bs the border style dictionary to set.
      *
      */
     public void setBorderStyle(PDBorderStyleDictionary bs)
@@ -126,12 +125,8 @@ public class PDAnnotationLink extends PDAnnotation
      */
     public PDBorderStyleDictionary getBorderStyle()
     {
-        COSBase bs = getCOSObject().getDictionaryObject(COSName.BS);
-        if (bs instanceof COSDictionary)
-        {
-            return new PDBorderStyleDictionary((COSDictionary) bs);
-        }
-        return null;
+        COSDictionary bs = getCOSObject().getCOSDictionary(COSName.BS);
+        return bs != null ? new PDBorderStyleDictionary(bs) : null;
     }
 
     /**
@@ -144,8 +139,7 @@ public class PDAnnotationLink extends PDAnnotation
      */
     public PDDestination getDestination() throws IOException
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.DEST);
-        return PDDestination.create(base);
+        return PDDestination.create(getCOSObject().getDictionaryObject(COSName.DEST));
     }
 
     /**
@@ -185,7 +179,7 @@ public class PDAnnotationLink extends PDAnnotation
      */
     public void setPreviousURI(PDActionURI pa)
     {
-        getCOSObject().setItem("PA", pa);
+        getCOSObject().setItem(COSName.PA, pa);
     }
 
     /**
@@ -195,12 +189,8 @@ public class PDAnnotationLink extends PDAnnotation
      */
     public PDActionURI getPreviousURI()
     {
-        COSBase base = getCOSObject().getDictionaryObject("PA");
-        if (base instanceof COSDictionary)
-        {
-            return new PDActionURI((COSDictionary) base);
-        }
-        return null;
+        COSDictionary previousURI = getCOSObject().getCOSDictionary(COSName.PA);
+        return previousURI != null ? new PDActionURI(previousURI) : null;
     }
 
     /**
@@ -222,19 +212,14 @@ public class PDAnnotationLink extends PDAnnotation
      */
     public float[] getQuadPoints()
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.QUADPOINTS);
-        if (base instanceof COSArray)
-        {
-            return ((COSArray) base).toFloatArray();
-        }
-        // Should never happen as this is a required item
-        return null;
+        COSArray array = getCOSObject().getCOSArray(COSName.QUADPOINTS);
+        return array != null ? array.toFloatArray() : null;
     }
 
     /**
      * Set a custom appearance handler for generating the annotations appearance streams.
      *
-     * @param appearanceHandler
+     * @param appearanceHandler custom appearance handler
      */
     public void setCustomAppearanceHandler(PDAppearanceHandler appearanceHandler)
     {

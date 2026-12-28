@@ -19,9 +19,7 @@ package com.tom_roush.fontbox.afm;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-
-import com.tom_roush.fontbox.util.Charsets;
-
+import java.nio.charset.StandardCharsets;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -32,15 +30,11 @@ import org.junit.Test;
 public class AFMParserTest
 {
     @Test
-    public void testEof() throws IOException
+    public void testEof()
     {
-        try
-        {
-            new AFMParser(new ByteArrayInputStream("huhu".getBytes(Charsets.US_ASCII))).parse();
-        }
-        catch (IOException ex)
-        {
-            Assert.assertEquals("Error: The AFM file should start with StartFontMetrics and not 'huhu'", ex.getMessage());
-        }
+        byte[] invalid = "huhu".getBytes(StandardCharsets.US_ASCII);
+        IOException ex = Assert.assertThrows(IOException.class,
+            () -> new AFMParser(new ByteArrayInputStream(invalid)).parse());
+        Assert.assertEquals("Error: Expected 'StartFontMetrics' actual 'huhu'", ex.getMessage());
     }
 }

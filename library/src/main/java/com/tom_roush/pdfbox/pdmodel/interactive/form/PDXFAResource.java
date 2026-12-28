@@ -21,14 +21,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-import javax.xml.parsers.ParserConfigurationException;
-
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSStream;
+import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 import org.w3c.dom.Document;
-import org.xml.sax.SAXException;
 
 /**
  * An XML Forms Architecture (XFA) resource.
@@ -37,11 +35,6 @@ import org.xml.sax.SAXException;
  */
 public final class PDXFAResource implements COSObjectable
 {
-
-    /**
-     * The default buffer size
-     */
-    private static final int BUFFER_SIZE = 1024;
 
     private final COSBase xfa;
 
@@ -68,69 +61,59 @@ public final class PDXFAResource implements COSObjectable
     /**
      * Get the XFA content as byte array.
      *
-     * The XFA is either a stream containing the entire XFA resource
-     * or an array specifying individual packets that together make
-     * up the XFA resource.
+     * The XFA is either a stream containing the entire XFA resource or an array specifying individual packets that
+     * together make up the XFA resource.
      *
-     * A packet is a pair of a string and stream. The string contains
-     * the name of the XML element and the stream contains the complete
-     * text of this XML element. Each packet represents a complete XML
-     * element, with the exception of the first and last packet,
-     * which specify begin and end tags for the xdp:xdp element.
-     * [IS0 32000-1:2008: 12.7.8]
+     * A packet is a pair of a string and stream. The string contains the name of the XML element and the stream
+     * contains the complete text of this XML element. Each packet represents a complete XML element, with the exception
+     * of the first and last packet, which specify begin and end tags for the xdp:xdp element. [IS0 32000-1:2008:
+     * 12.7.8]
      *
      * @return the XFA content
-     * @throws IOException
+     * @throws IOException if the XFA content could not be created
      */
     public byte[] getBytes() throws IOException
     {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        InputStream is = null;
-        byte[] xfaBytes;
+        // handle the case if the XFA is split into individual parts
+        if (this.getCOSObject() instanceof COSArray)
+        {
+            return getBytesFromPacket((COSArray) this.getCOSObject());
+        }
+        else if (xfa.getCOSObject() instanceof COSStream)
+        {
+            return getBytesFromStream((COSStream) this.getCOSObject());
+        }
+        return new byte[0];
+    }
 
-        try
+    /*
+     * Read all bytes from a packet
+     */
+    private static byte[] getBytesFromPacket(final COSArray cosArray) throws IOException
+    {
+        try (final ByteArrayOutputStream baos = new ByteArrayOutputStream())
         {
-            // handle the case if the XFA is split into individual parts
-            if (this.getCOSObject() instanceof COSArray)
+            for (int i = 1; i < cosArray.size(); i += 2)
             {
-                xfaBytes = new byte[BUFFER_SIZE];
-                COSArray cosArray = (COSArray) this.getCOSObject();
-                for (int i = 1; i < cosArray.size(); i += 2)
+                COSBase cosObj = cosArray.getObject(i);
+                if (cosObj instanceof COSStream)
                 {
-                    COSBase cosObj = cosArray.getObject(i);
-                    if (cosObj instanceof COSStream)
-                    {
-                        is = ((COSStream) cosObj).createInputStream();
-                        int nRead;
-                        while ((nRead = is.read(xfaBytes, 0, xfaBytes.length)) != -1)
-                        {
-                            baos.write(xfaBytes, 0, nRead);
-                        }
-                        baos.flush();
-                    }
+                    baos.write(getBytesFromStream((COSStream) cosObj.getCOSObject()));
                 }
-                // handle the case if the XFA is represented as a single stream
             }
-            else if (xfa.getCOSObject() instanceof COSStream)
-            {
-                xfaBytes = new byte[BUFFER_SIZE];
-                is = ((COSStream) xfa.getCOSObject()).createInputStream();
-                int nRead;
-                while ((nRead = is.read(xfaBytes, 0, xfaBytes.length)) != -1)
-                {
-                    baos.write(xfaBytes, 0, nRead);
-                }
-                baos.flush();
-            }
+            return baos.toByteArray();
         }
-        finally
+    }
+
+    /*
+     * Read all bytes from a COSStream
+     */
+    private static byte[] getBytesFromStream(final COSStream stream) throws IOException
+    {
+        try (final InputStream is = stream.createInputStream())
         {
-            if (is != null)
-            {
-                is.close();
-            }
+            return IOUtils.toByteArray(is);
         }
-        return baos.toByteArray();
     }
 
     /**
@@ -140,14 +123,12 @@ public final class PDXFAResource implements COSObjectable
      *
      * @return the XFA content
      *
-     * @throws ParserConfigurationException parser exception.
-     * @throws SAXException parser exception.
      * @throws IOException if something went wrong when reading the XFA content.
      *
      */
-    public Document getDocument() throws ParserConfigurationException, SAXException, IOException
+    public Document getDocument() throws IOException
     {
         return com.tom_roush.pdfbox.util.XMLUtil //
-            .parse(new ByteArrayInputStream(this.getBytes()), true);
+                .parse(new ByteArrayInputStream(this.getBytes()), true);
     }
 }

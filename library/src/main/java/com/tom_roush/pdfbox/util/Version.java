@@ -32,6 +32,6 @@ public final class Version
      */
     public static String getVersion()
     {
-        return "2.0.37";
+        return "3.0.8";
     }
 }

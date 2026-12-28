@@ -15,7 +15,9 @@
  */
 package com.tom_roush.fontbox.ttf;
 
-import java.io.ByteArrayInputStream;
+import com.tom_roush.fontbox.util.autodetect.FontFileFinder;
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.io.RandomAccessReadBufferedFile;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -24,9 +26,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map.Entry;
-
-import com.tom_roush.fontbox.util.autodetect.FontFileFinder;
-
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -49,12 +48,12 @@ public class TTFSubsetterTest
     @Test
     public void testEmptySubset() throws IOException
     {
-        TrueTypeFont x = new TTFParser().parse("src/test/resources/fontbox/ttf/LiberationSans-Regular.ttf");
+        TrueTypeFont x = new TTFParser().parse(new RandomAccessReadBufferedFile("src/test/resources/fontbox/ttf/LiberationSans-Regular.ttf"));
         TTFSubsetter ttfSubsetter = new TTFSubsetter(x);
 
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         ttfSubsetter.writeToStream(baos);
-        TrueTypeFont subset = new TTFParser(true).parse(new ByteArrayInputStream(baos.toByteArray()));
+        TrueTypeFont subset = new TTFParser(true).parse(new RandomAccessReadBuffer(baos.toByteArray()));
         assertEquals(1, subset.getNumberOfGlyphs());
         assertEquals(0, subset.nameToGID(".notdef"));
         assertNotNull(subset.getGlyph().getGlyph(0));
@@ -69,7 +68,7 @@ public class TTFSubsetterTest
     @Test
     public void testEmptySubset2() throws IOException
     {
-        TrueTypeFont x = new TTFParser().parse("src/test/resources/fontbox/ttf/LiberationSans-Regular.ttf");
+        TrueTypeFont x = new TTFParser().parse(new RandomAccessReadBufferedFile("src/test/resources/fontbox/ttf/LiberationSans-Regular.ttf"));
         // List copied from TrueTypeEmbedder.java
         List<String> tables = new ArrayList<String>();
         tables.add("head");
@@ -86,7 +85,7 @@ public class TTFSubsetterTest
 
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         ttfSubsetter.writeToStream(baos);
-        TrueTypeFont subset = new TTFParser(true).parse(new ByteArrayInputStream(baos.toByteArray()));
+        TrueTypeFont subset = new TTFParser(true).parse(new RandomAccessReadBuffer(baos.toByteArray()));
         assertEquals(1, subset.getNumberOfGlyphs());
         assertEquals(0, subset.nameToGID(".notdef"));
         assertNotNull(subset.getGlyph().getGlyph(0));
@@ -101,12 +100,12 @@ public class TTFSubsetterTest
     @Test
     public void testNonEmptySubset() throws IOException
     {
-        TrueTypeFont full = new TTFParser().parse("src/test/resources/fontbox/ttf/LiberationSans-Regular.ttf");
+        TrueTypeFont full = new TTFParser().parse(new RandomAccessReadBufferedFile("src/test/resources/fontbox/ttf/LiberationSans-Regular.ttf"));
         TTFSubsetter ttfSubsetter = new TTFSubsetter(full);
         ttfSubsetter.add('a');
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         ttfSubsetter.writeToStream(baos);
-        TrueTypeFont subset = new TTFParser(true).parse(new ByteArrayInputStream(baos.toByteArray()));
+        TrueTypeFont subset = new TTFParser(true).parse(new RandomAccessReadBuffer(baos.toByteArray()));
         assertEquals(2, subset.getNumberOfGlyphs());
         assertEquals(0, subset.nameToGID(".notdef"));
         assertEquals(1, subset.nameToGID("a"));
@@ -144,7 +143,7 @@ public class TTFSubsetterTest
         }
         assumeTrue("SimHei font not available on this machine, test skipped", simhei != null);
         System.out.println("SimHei font found!");
-        TrueTypeFont full = new TTFParser().parse(simhei);
+        TrueTypeFont full = new TTFParser().parse(new RandomAccessReadBufferedFile(simhei));
 
         // List copied from TrueTypeEmbedder.java
         // Without it, the test would fail because of missing post table in source font
@@ -172,7 +171,7 @@ public class TTFSubsetterTest
 
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         ttfSubsetter.writeToStream(baos);
-        TrueTypeFont subset = new TTFParser(true).parse(new ByteArrayInputStream(baos.toByteArray()));
+        TrueTypeFont subset = new TTFParser(true).parse(new RandomAccessReadBuffer(baos.toByteArray()));
         assertEquals(6, subset.getNumberOfGlyphs());
 
         for (Entry<Integer, Integer> entry : ttfSubsetter.getGIDMap().entrySet())
@@ -197,14 +196,14 @@ public class TTFSubsetterTest
     {
         String fontPath = "target/pdfs/DejaVuSansMono.ttf";
         assumeTrue(new File(fontPath).exists());
-        TrueTypeFont full = new TTFParser().parse(fontPath);
+        TrueTypeFont full = new TTFParser().parse(new RandomAccessReadBufferedFile(fontPath));
         TTFSubsetter ttfSubsetter = new TTFSubsetter(full);
         ttfSubsetter.add('A');
         ttfSubsetter.add(' ');
         ttfSubsetter.add('B');
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         ttfSubsetter.writeToStream(baos);
-        TrueTypeFont subset = new TTFParser().parse(new ByteArrayInputStream(baos.toByteArray()));
+        TrueTypeFont subset = new TTFParser().parse(new RandomAccessReadBuffer(baos.toByteArray()));
         assertEquals(4, subset.getNumberOfGlyphs());
         assertEquals(0, subset.nameToGID(".notdef"));
         assertEquals(1, subset.nameToGID("space"));

@@ -16,14 +16,13 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
+import com.tom_roush.harmony.awt.AWTColor;
 import java.io.IOException;
 
-import com.tom_roush.harmony.awt.AWTColor;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
-
 import org.w3c.dom.Element;
 
 /**
@@ -136,14 +135,7 @@ public class FDFAnnotationCircle extends FDFAnnotation
      */
     public PDRectangle getFringe()
     {
-        COSArray rd = (COSArray) annot.getDictionaryObject(COSName.RD);
-        if (rd != null)
-        {
-            return new PDRectangle(rd);
-        }
-        else
-        {
-            return null;
-        }
+        COSArray rd = annot.getCOSArray(COSName.RD);
+        return rd != null ? new PDRectangle(rd) : null;
     }
 }

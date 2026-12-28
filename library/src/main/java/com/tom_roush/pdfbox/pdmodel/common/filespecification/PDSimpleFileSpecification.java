@@ -55,7 +55,7 @@ public class PDSimpleFileSpecification extends PDFileSpecification
     @Override
     public String getFile()
     {
-        return file.getString();
+    return file.getString();
     }
 
     /**
@@ -66,7 +66,7 @@ public class PDSimpleFileSpecification extends PDFileSpecification
     @Override
     public void setFile( String fileName )
     {
-        file = new COSString( fileName );
+    file = new COSString( fileName );
     }
 
     /**

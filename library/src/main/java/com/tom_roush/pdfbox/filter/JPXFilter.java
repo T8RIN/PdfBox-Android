@@ -31,6 +31,8 @@ import kotlinx.coroutines.BuildersKt;
 
 import com.gemalto.jp2.JP2Decoder;
 import com.gemalto.jp2.JP2Encoder;
+import com.tom_roush.pdfbox.cos.COSArray;
+import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDJPXColorSpace;
@@ -114,7 +116,7 @@ public final class JPXFilter extends Filter
             }
 
             // The decoder expands grayscale samples to RGB as well.
-            boolean gray = COSName.DEVICEGRAY.equals(parameters.getDictionaryObject(COSName.COLORSPACE));
+            boolean gray = isSingleComponent(parameters.getDictionaryObject(COSName.COLORSPACE, COSName.CS));
             int[] pixels = new int[width];
             byte[] row = new byte[gray ? width : width * 3];
             for (int y = 0; y < height; y++)
@@ -138,6 +140,22 @@ public final class JPXFilter extends Filter
         {
             image.recycle();
         }
+    }
+
+    private static boolean isSingleComponent(COSBase space)
+    {
+        if (space instanceof COSArray && ((COSArray) space).size() > 0)
+        {
+            COSArray array = (COSArray) space;
+            space = array.getObject(0);
+            if (COSName.ICCBASED.equals(space) && array.size() > 1 &&
+                array.getObject(1) instanceof COSDictionary)
+            {
+                return ((COSDictionary) array.getObject(1)).getInt(COSName.N) == 1;
+            }
+        }
+        return COSName.DEVICEGRAY.equals(space) || COSName.G.equals(space) || COSName.CALGRAY.equals(space) ||
+            COSName.INDEXED.equals(space) || COSName.I.equals(space) || COSName.SEPARATION.equals(space);
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.tom_roush.pdfbox.rendering;
 
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -10,17 +11,21 @@ import java.io.InputStream;
 
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.cos.COSArray;
+import com.tom_roush.pdfbox.cos.COSBoolean;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDPatternContentStream;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.common.function.PDFunction;
 import com.tom_roush.pdfbox.pdmodel.font.PDType0Font;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceCMYK;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDPattern;
+import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDInlineImage;
 import com.tom_roush.pdfbox.pdmodel.graphics.pattern.PDShadingPattern;
 import com.tom_roush.pdfbox.pdmodel.graphics.pattern.PDTilingPattern;
@@ -39,6 +44,32 @@ public class PageDrawerRegressionTest
     public void setUp()
     {
         PDFBoxResourceLoader.init(InstrumentationRegistry.getInstrumentation().getContext());
+    }
+
+    @Test
+    public void downscalingRetainsThinLinesInScans() throws IOException
+    {
+        try (PDDocument document = new PDDocument())
+        {
+            PDPage page = new PDPage(new PDRectangle(4, 2));
+            document.addPage(page);
+            Bitmap stripes = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888);
+            stripes.eraseColor(Color.WHITE);
+            for (int y = 0; y < stripes.getHeight(); y++)
+            {
+                for (int x = 0; x < stripes.getWidth(); x += 4)
+                {
+                    stripes.setPixel(x, y, Color.BLACK);
+                }
+            }
+            try (PDPageContentStream stream = new PDPageContentStream(document, page))
+            {
+                stream.drawImage(LosslessFactory.createFromImage(document, stripes), 0, 0, 4, 2);
+            }
+            Bitmap image = new PDFRenderer(document).renderImage(0);
+            // Each target pixel covers four black and twelve white columns.
+            assertEquals(191, Color.red(image.getPixel(1, 1)), 2);
+        }
     }
 
     @Test
@@ -86,6 +117,30 @@ public class PageDrawerRegressionTest
     }
 
     @Test
+    public void zeroLengthDashesDoNotReuseThePreviousStroke() throws IOException
+    {
+        try (PDDocument document = new PDDocument())
+        {
+            PDPage page = new PDPage(new PDRectangle(32, 16));
+            document.addPage(page);
+            try (PDPageContentStream stream = new PDPageContentStream(document, page))
+            {
+                stream.setLineWidth(4);
+                stream.moveTo(0, 12);
+                stream.lineTo(32, 12);
+                stream.stroke();
+                stream.setLineDashPattern(new float[] { 0, 0 }, 0);
+                stream.moveTo(0, 4);
+                stream.lineTo(32, 4);
+                stream.stroke();
+            }
+            Bitmap image = new PDFRenderer(document).renderImage(0);
+            assertEquals(Color.BLACK, image.getPixel(16, 4));
+            assertEquals(Color.WHITE, image.getPixel(16, 12));
+        }
+    }
+
+    @Test
     public void inlineStencilUsesNonStrokingColor() throws IOException
     {
         try (PDDocument document = new PDDocument())
@@ -129,7 +184,7 @@ public class PageDrawerRegressionTest
                 stream.fill();
             }
             Bitmap bitmap = new PDFRenderer(document).renderImage(0);
-            assertEquals(Color.CYAN, bitmap.getPixel(10, 10));
+            assertEquals(0xff00aeef, bitmap.getPixel(10, 10));
             assertEquals(Color.WHITE, bitmap.getPixel(30, 10));
             assertEquals(Color.BLUE, bitmap.getPixel(50, 10));
         }
@@ -157,6 +212,44 @@ public class PageDrawerRegressionTest
             assertTrue(Color.green(bitmap.getPixel(40, 10)) < 10);
             assertTrue(Color.blue(bitmap.getPixel(58, 10)) > 220);
             assertEquals(Color.WHITE, bitmap.getPixel(70, 10));
+        }
+    }
+
+    @Test
+    public void extendedCmykShadingRendersIntoTranslatedCanvas() throws IOException
+    {
+        try (PDDocument document = new PDDocument())
+        {
+            PDPage page = new PDPage(new PDRectangle(80, 20));
+            document.addPage(page);
+            PDShadingType2 axial = new PDShadingType2(new COSDictionary());
+            axial.setShadingType(2);
+            axial.setCoords(array(20, 0, 60, 0));
+            axial.setColorSpace(PDDeviceCMYK.INSTANCE);
+            COSArray extend = new COSArray();
+            extend.add(COSBoolean.TRUE);
+            extend.add(COSBoolean.TRUE);
+            axial.setExtend(extend);
+            COSDictionary function = new COSDictionary();
+            function.setInt(COSName.FUNCTION_TYPE, 2);
+            function.setInt(COSName.N, 1);
+            function.setItem(COSName.DOMAIN, array(0, 1));
+            function.setItem(COSName.C0, array(0.2f, 0.4f, 0, 0));
+            function.setItem(COSName.C1, array(0.2f, 1, 0, 0));
+            axial.setFunction(PDFunction.create(function));
+            try (PDPageContentStream stream = new PDPageContentStream(document, page))
+            {
+                stream.shadingFill(axial);
+            }
+            Bitmap bitmap = Bitmap.createBitmap(100, 40, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            canvas.translate(10, 10);
+            int saves = canvas.getSaveCount();
+            new PDFRenderer(document).renderPageToGraphics(0, canvas);
+            assertEquals(saves, canvas.getSaveCount());
+            assertEquals(Color.TRANSPARENT, bitmap.getPixel(2, 20));
+            assertEquals(0xffc7a0cb, bitmap.getPixel(20, 20));
+            assertEquals(0xffc6178d, bitmap.getPixel(80, 20));
         }
     }
 
@@ -206,8 +299,7 @@ public class PageDrawerRegressionTest
             pattern.setYStep(10);
             pattern.setPaintType(PDTilingPattern.PAINT_COLORED);
             pattern.setTilingType(PDTilingPattern.TILING_CONSTANT_SPACING);
-            try (PDPageContentStream tile = new PDPageContentStream(document, pattern,
-                pattern.getContentStream().createOutputStream()))
+            try (PDPatternContentStream tile = new PDPatternContentStream(pattern))
             {
                 tile.setNonStrokingColor(0f, 0f, 1f);
                 tile.addRect(0, 0, 5, 10);

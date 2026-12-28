@@ -17,23 +17,20 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSNumber;
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationCircle;
+import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationMarkup;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationSquareCircle;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderEffectDictionary;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictionary;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderEffectDictionary;
 
 /**
  * Handler to generate the circle annotations appearance.
@@ -41,6 +38,8 @@ import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictiona
  */
 public class PDCircleAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDCircleAppearanceHandler.class);
+
     public PDCircleAppearanceHandler(PDAnnotation annotation)
     {
         super(annotation);
@@ -55,15 +54,12 @@ public class PDCircleAppearanceHandler extends PDAbstractAppearanceHandler
     public void generateNormalAppearance()
     {
         float lineWidth = getLineWidth();
-        PDAnnotationSquareCircle annotation = (PDAnnotationSquareCircle) getAnnotation();
-        PDAppearanceContentStream contentStream  = null;
-
-        try
+        PDAnnotationCircle annotation = (PDAnnotationCircle) getAnnotation();
+        try (PDAppearanceContentStream contentStream = getNormalAppearanceAsContentStream())
         {
-            contentStream = getNormalAppearanceAsContentStream();
             boolean hasStroke = contentStream.setStrokingColorOnDemand(getColor());
             boolean hasBackground = contentStream
-                .setNonStrokingColorOnDemand(annotation.getInteriorColor());
+                    .setNonStrokingColorOnDemand(annotation.getInteriorColor());
 
             setOpacity(contentStream, annotation.getConstantOpacity());
 
@@ -117,10 +113,7 @@ public class PDCircleAppearanceHandler extends PDAbstractAppearanceHandler
         }
         catch (IOException e)
         {
-            Log.e("PdfBox-Android", e.getMessage(), e);
-        }
-        finally{
-            IOUtils.closeQuietly(contentStream);
+            LOG.error(e);
         }
     }
 

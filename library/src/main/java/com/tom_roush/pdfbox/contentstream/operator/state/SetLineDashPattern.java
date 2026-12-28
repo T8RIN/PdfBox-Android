@@ -16,10 +16,10 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.state;
 
-import android.util.Log;
-
 import java.util.List;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
@@ -35,6 +35,13 @@ import com.tom_roush.pdfbox.cos.COSNumber;
  */
 public class SetLineDashPattern extends OperatorProcessor
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(SetLineDashPattern.class);
+
+    public SetLineDashPattern(PDFStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> arguments) throws MissingOperandException
     {
@@ -60,19 +67,19 @@ public class SetLineDashPattern extends OperatorProcessor
             if (base instanceof COSNumber)
             {
                 COSNumber num = (COSNumber) base;
-                if (num.floatValue() != 0)
+                if (Float.compare(num.floatValue(), 0) != 0)
                 {
                     break;
                 }
             }
             else
             {
-                Log.w("PdfBox-Android", "dash array has non number element " + base + ", ignored");
+                LOG.warn("dash array has non number element " + base + ", ignored");
                 dashArray = new COSArray();
                 break;
             }
         }
-        context.setLineDashPattern(dashArray, dashPhase);
+        getContext().setLineDashPattern(dashArray, dashPhase);
     }
 
     @Override

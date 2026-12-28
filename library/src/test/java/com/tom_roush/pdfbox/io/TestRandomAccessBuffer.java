@@ -22,7 +22,7 @@ import java.io.IOException;
 import junit.framework.TestCase;
 
 /**
- * This is a unit test for {@link RandomAccessBuffer}.
+ * This is a unit test for {@link RandomAccessReadWriteBuffer}.
  *
  */
 public class TestRandomAccessBuffer extends TestCase
@@ -37,7 +37,7 @@ public class TestRandomAccessBuffer extends TestCase
      */
     public void testRemainingByteZero() throws IOException
     {
-        RandomAccessBuffer buffer = new RandomAccessBuffer();
+        RandomAccessReadWriteBuffer buffer = new RandomAccessReadWriteBuffer(CHUNK_SIZE);
         byte[] byteArray = new byte[CHUNK_SIZE + 2];
         // fill the second chunk with "1"
         for (int i = 0; i < 2; i++)
@@ -54,7 +54,7 @@ public class TestRandomAccessBuffer extends TestCase
         assertEquals(2, byteArray[0]+byteArray[1]);
         buffer.close();
 
-        buffer = new RandomAccessBuffer();
+        buffer = new RandomAccessReadWriteBuffer(CHUNK_SIZE);
         byteArray = new byte[2*CHUNK_SIZE + 2];
         // fill the second chunk with "1"
         for (int i = 0; i < CHUNK_SIZE; i++)
@@ -75,15 +75,15 @@ public class TestRandomAccessBuffer extends TestCase
     }
 
     /**
-     * Test the {@link RandomAccessBuffer#read()}
-     * and {@link RandomAccessBuffer#write(int)} method.
+     * Test the {@link RandomAccessReadWriteBuffer#read()}
+     * and {@link RandomAccessReadWriteBuffer#write(int)} method.
      *
      * @throws IOException is thrown if something went wrong.
      */
     public void testSimpleReadWrite() throws IOException
     {
         // create a buffer filled with 10 figures from 0 to 9
-        RandomAccessBuffer buffer = new RandomAccessBuffer();
+        RandomAccessReadWriteBuffer buffer = new RandomAccessReadWriteBuffer(CHUNK_SIZE);
         for ( int i=0;i < 10;i++ )
         {
             buffer.write(i);
@@ -101,8 +101,8 @@ public class TestRandomAccessBuffer extends TestCase
     }
 
     /**
-     * Test the {@link RandomAccessBuffer#read(byte[], int, int)}
-     * and {@link RandomAccessBuffer#write(byte[])} method.
+     * Test the {@link RandomAccessReadWriteBuffer#read(byte[], int, int)}
+     * and {@link RandomAccessReadWriteBuffer#write(byte[])} method.
      *
      * @throws IOException is thrown if something went wrong.
      */
@@ -115,11 +115,11 @@ public class TestRandomAccessBuffer extends TestCase
             byteArray[i] = i;
         }
         // create an empty buffer and write the array to it
-        RandomAccessBuffer buffer = new RandomAccessBuffer();
+        RandomAccessReadWriteBuffer buffer = new RandomAccessReadWriteBuffer(CHUNK_SIZE);
         buffer.write(byteArray);
         // jump back to the beginning of the buffer
         buffer.seek(0);
-        // read the buffer byte after byte and sum up all figures, 
+        // read the buffer byte after byte and sum up all figures,
         // the result should be 45
         int result = 0;
         for ( int i=0;i < 10;i++ )
@@ -129,7 +129,7 @@ public class TestRandomAccessBuffer extends TestCase
         assertEquals(45, result);
         // jump back to the beginning of the buffer
         buffer.seek(0);
-        // read the buffer to an array and sum up all figures, 
+        // read the buffer to an array and sum up all figures,
         // the result should be 45
         buffer.read(byteArray, 0, byteArray.length);
         result = 0;
@@ -142,8 +142,8 @@ public class TestRandomAccessBuffer extends TestCase
     }
 
     /**
-     * Test the {@link RandomAccessBuffer#read(byte[], int, int)}
-     * and {@link RandomAccessBuffer#write(byte[])} method using
+     * Test the {@link RandomAccessReadWriteBuffer#read(byte[], int, int)}
+     * and {@link RandomAccessReadWriteBuffer#write(byte[])} method using
      * a couple of data to create more than one chunk.
      *
      * @throws IOException is thrown if something went wrong.
@@ -160,8 +160,8 @@ public class TestRandomAccessBuffer extends TestCase
         {
             byteArray[i] = 2;
         }
-        // write the array to a buffer 
-        RandomAccessBuffer buffer = new RandomAccessBuffer();
+        // write the array to a buffer
+        RandomAccessReadWriteBuffer buffer = new RandomAccessReadWriteBuffer(CHUNK_SIZE);
         buffer.write(byteArray);
         // jump to the beginning
         buffer.seek(0);
@@ -178,7 +178,7 @@ public class TestRandomAccessBuffer extends TestCase
 
         // jump to the end-5 of the first chunk
         buffer.seek(CHUNK_SIZE - 5);
-        // read the last 5 bytes from the first and the first 5 bytes 
+        // read the last 5 bytes from the first and the first 5 bytes
         // from the second chunk and sum them up. The result should be "5"
         byteArray = new byte[10];
         buffer.read(byteArray,0, byteArray.length);
@@ -191,7 +191,7 @@ public class TestRandomAccessBuffer extends TestCase
 
         // jump to the end-5 of the second chunk
         buffer.seek(2 * CHUNK_SIZE - 5);
-        // read the last 5 bytes from the second and the first 5 bytes 
+        // read the last 5 bytes from the second and the first 5 bytes
         // from the third chunk and sum them up. The result should be "15"
         byteArray = new byte[10];
         buffer.read(byteArray);
@@ -211,9 +211,9 @@ public class TestRandomAccessBuffer extends TestCase
      */
     public void testOverwrite() throws IOException
     {
-        // create a buffer filled with 1024 * "0" and 100 * "1" 
+        // create a buffer filled with 1024 * "0" and 100 * "1"
         byte[] byteArray = new byte[ CHUNK_SIZE + 100];
-        RandomAccessBuffer buffer = new RandomAccessBuffer();
+        RandomAccessReadWriteBuffer buffer = new RandomAccessReadWriteBuffer(CHUNK_SIZE);
         for (int i = CHUNK_SIZE;i < CHUNK_SIZE + 100; i++)
         {
             byteArray[i] = 1;
@@ -222,7 +222,7 @@ public class TestRandomAccessBuffer extends TestCase
 
         // jump to the end-5 of the first chunk
         buffer.seek(CHUNK_SIZE - 5);
-        // read the last 5 bytes from the first and the first 5 bytes 
+        // read the last 5 bytes from the first and the first 5 bytes
         // from the second chunk and sum them up. The result should be "5"
         byteArray = new byte[10];
         buffer.read(byteArray,0, byteArray.length);
@@ -246,7 +246,7 @@ public class TestRandomAccessBuffer extends TestCase
         }
         // jump to the end-5 of the first chunk
         buffer.seek(CHUNK_SIZE - 5);
-        // read the last 5 bytes from the first and the first 5 bytes 
+        // read the last 5 bytes from the first and the first 5 bytes
         // from the second chunk and sum them up. The result should be "25"
         byteArray = new byte[10];
         buffer.read(byteArray,0, byteArray.length);
@@ -267,7 +267,7 @@ public class TestRandomAccessBuffer extends TestCase
     public void testSeekBeyondEOF() throws IOException
     {
         // create a buffer filled with 10 figures from 0 to 9
-        RandomAccessBuffer buffer = new RandomAccessBuffer();
+        RandomAccessReadWriteBuffer buffer = new RandomAccessReadWriteBuffer(CHUNK_SIZE);
         for ( int i=0;i < 10;i++ )
         {
             buffer.write(i);
@@ -285,9 +285,9 @@ public class TestRandomAccessBuffer extends TestCase
 
     public void testPDFBOX1490() throws Exception
     {
-        // create a buffer filled with 1024 * "0" 
+        // create a buffer filled with 1024 * "0"
         byte[] byteArray = new byte[ CHUNK_SIZE-1];
-        RandomAccessBuffer buffer = new RandomAccessBuffer();
+        RandomAccessReadWriteBuffer buffer = new RandomAccessReadWriteBuffer(CHUNK_SIZE);
         buffer.write(byteArray);
         // fill the first buffer until the end
         buffer.write(0);
@@ -298,33 +298,15 @@ public class TestRandomAccessBuffer extends TestCase
 
     public void testPDFBOX2969() throws Exception
     {
-        // create buffer with non-default chunk size
-        // by providing an array with unusual size
-        // (larger than RandomAccessBuffer.DEFAULT_CHUNK_SIZE)
         int chunkSize = (CHUNK_SIZE << 4) + 3;
-        byte[] byteArray = new byte[chunkSize];
-
-        RandomAccessBuffer buffer = new RandomAccessBuffer(byteArray);
-
-        // fill completely
-        for (int i = 0; i < chunkSize; i++)
+        try (RandomAccessReadWriteBuffer buffer = new RandomAccessReadWriteBuffer(chunkSize))
         {
-            buffer.write(1);
+            buffer.write(new byte[chunkSize]);
+            try (RandomAccessRead view = buffer.createView(0, chunkSize))
+            {
+                assertEquals(chunkSize, view.read(new byte[chunkSize]));
+                assertEquals(chunkSize, buffer.getPosition());
+            }
         }
-
-        // create clone
-        RandomAccessBuffer bufferClone = buffer.clone();
-
-        // read all from both
-        buffer.seek(0);
-        int bufRead = buffer.read(new byte[(int)buffer.length()]);
-
-        bufferClone.seek(0);
-        int bufCloneRead = bufferClone.read(new byte[(int)bufferClone.length()]);
-
-        assertEquals(bufRead, bufCloneRead);
-
-        buffer.close();
-        bufferClone.close();
     }
 }

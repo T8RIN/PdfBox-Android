@@ -33,6 +33,10 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDGamma;
  */
 public abstract class PDStandardAttributeObject extends PDAttributeObject
 {
+    /**
+     * An "unspecified" default float value.
+     */
+    protected static final float UNSPECIFIED = -1.f;
 
     /**
      * Default constructor.
@@ -289,11 +293,6 @@ public abstract class PDStandardAttributeObject extends PDAttributeObject
     }
 
     /**
-     * An "unspecified" default float value.
-     */
-    protected static final float UNSPECIFIED = -1.f;
-
-    /**
      * Gets a number or an array of numbers.
      *
      * @param name the attribute name
@@ -321,7 +320,7 @@ public abstract class PDStandardAttributeObject extends PDAttributeObject
         {
             return ((COSNumber) v).floatValue();
         }
-        if (defaultValue == UNSPECIFIED)
+        if (Float.compare(defaultValue, UNSPECIFIED) == 0)
         {
             return null;
         }
@@ -383,10 +382,10 @@ public abstract class PDStandardAttributeObject extends PDAttributeObject
      */
     protected PDGamma getColor(String name)
     {
-        COSBase base = this.getCOSObject().getDictionaryObject(name);
-        if (base instanceof COSArray)
+        COSArray c = (COSArray) this.getCOSObject().getDictionaryObject(name);
+        if (c != null)
         {
-            return new PDGamma((COSArray) base);
+            return new PDGamma(c);
         }
         return null;
     }
@@ -399,12 +398,12 @@ public abstract class PDStandardAttributeObject extends PDAttributeObject
      */
     protected Object getColorOrFourColors(String name)
     {
-        COSBase base = this.getCOSObject().getDictionaryObject(name);
-        if (!(base instanceof COSArray))
+        COSArray array =
+            (COSArray) this.getCOSObject().getDictionaryObject(name);
+        if (array == null)
         {
             return null;
         }
-        COSArray array = (COSArray) base;
         if (array.size() == 3)
         {
             // only one colour

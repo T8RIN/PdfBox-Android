@@ -71,12 +71,7 @@ public class PDFormFieldAdditionalActions implements COSObjectable
     public PDAction getK()
     {
         COSDictionary k = actions.getCOSDictionary(COSName.K);
-        PDAction retval = null;
-        if( k != null )
-        {
-            retval = PDActionFactory.createAction( k );
-        }
-        return retval;
+        return k != null ? PDActionFactory.createAction(k) : null;
     }
 
     /**
@@ -102,12 +97,7 @@ public class PDFormFieldAdditionalActions implements COSObjectable
     public PDAction getF()
     {
         COSDictionary f = actions.getCOSDictionary(COSName.F);
-        PDAction retval = null;
-        if( f != null )
-        {
-            retval = PDActionFactory.createAction( f );
-        }
-        return retval;
+        return f != null ? PDActionFactory.createAction(f) : null;
     }
 
     /**
@@ -133,12 +123,7 @@ public class PDFormFieldAdditionalActions implements COSObjectable
     public PDAction getV()
     {
         COSDictionary v = actions.getCOSDictionary(COSName.V);
-        PDAction retval = null;
-        if( v != null )
-        {
-            retval = PDActionFactory.createAction( v );
-        }
-        return retval;
+        return v != null ? PDActionFactory.createAction(v) : null;
     }
 
     /**
@@ -166,12 +151,7 @@ public class PDFormFieldAdditionalActions implements COSObjectable
     public PDAction getC()
     {
         COSDictionary c = actions.getCOSDictionary(COSName.C);
-        PDAction retval = null;
-        if( c != null )
-        {
-            retval = PDActionFactory.createAction( c );
-        }
-        return retval;
+        return c != null ? PDActionFactory.createAction(c) : null;
     }
 
     /**

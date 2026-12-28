@@ -17,10 +17,10 @@
 
 package com.tom_roush.pdfbox.pdmodel.font;
 
+import com.tom_roush.fontbox.FontBoxFont;
 import java.lang.ref.SoftReference;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import com.tom_roush.fontbox.FontBoxFont;
 
 /**
  * An in-memory cache for system fonts. This allows PDFBox to manage caching for a {@link FontProvider}.
@@ -30,19 +30,25 @@ import com.tom_roush.fontbox.FontBoxFont;
  */
 public final class FontCache
 {
-    private final Map<FontInfo, SoftReference<FontBoxFont>> cache =
-        new ConcurrentHashMap<FontInfo, SoftReference<FontBoxFont>>();
+    private final Map<FontInfo, SoftReference<FontBoxFont>> cache = new ConcurrentHashMap<>();
 
     /**
      * Adds the given FontBox font to the cache.
+     *
+     * @param info the FontInfo to be used as key
+     * @param font the font to be cached
      */
     public void addFont(FontInfo info, FontBoxFont font)
     {
-        cache.put(info, new SoftReference<FontBoxFont>(font));
+        cache.put(info, new SoftReference<>(font));
     }
 
     /**
      * Returns the FontBox font associated with the given FontInfo.
+     *
+     * @param info the FontInfo of the cached font
+     *
+     * @return the cached font if available, otherwise null
      */
     public FontBoxFont getFont(FontInfo info)
     {

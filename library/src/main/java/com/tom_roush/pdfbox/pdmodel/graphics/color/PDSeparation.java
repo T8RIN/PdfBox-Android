@@ -132,6 +132,17 @@ public class PDSeparation extends PDSpecialColorSpace
         return alternateColorSpace.toRGB(altColor);
     }
 
+    protected void tintTransform(float[] samples, int[] alt) throws IOException
+    {
+        samples[0] /= 255; // 0..1
+        float[] result = tintTransform.eval(samples);
+        for (int s = 0; s < alt.length; s++)
+        {
+            // scale to 0..255
+            alt[s] = (int) (result[s] * 255);
+        }
+    }
+
     /**
      * Returns the alternate color space.
      */

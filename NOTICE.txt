@@ -1,13 +1,14 @@
 Apache PDFBox
-Copyright 2014 The Apache Software Foundation
+Copyright 2014-2026 The Apache Software Foundation
 
 This product includes software developed at
 The Apache Software Foundation (http://www.apache.org/).
 
-Based on source code originally developed in the PDFBox and 
+Based on source code originally developed in the PDFBox and
 FontBox projects.
 
 Copyright (c) 2002-2007, www.pdfbox.org
+Copyright (c) 2006-2007, www.fontbox.org
 
 Based on source code originally developed in the PaDaF project.
 Copyright (c) 2010 Atos Worldline SAS
@@ -20,3 +21,19 @@ Copyright 2002, 2010 Adobe Systems Incorporated.
 
 Includes the Script Property (Scripts-15.1.0.txt)
 Copyright 2023 Unicode, Inc.
+
+Includes the Bidi Mirroring Glyph Property (BidiMirroring-8.0.0.txt)
+Copyright 1991-2015 Unicode, Inc.
+
+Includes Adobe-Japan1 CMaps
+Copyright 1990-2022 Adobe. All rights reserved.
+
+Includes parts of TwelveMonkeys ImageIO
+Copyright 2008-2016 Harald Kuhr
+
+Includes the PDFBox JBIG2 ImageIO plugin
+Copyright 2026 The Apache Software Foundation
+
+Includes the CMYK ICC-profile (CGATS001Compat-v2-micro.icc)
+https://github.com/saucecontrol/Compact-ICC-Profiles
+Released to the public domain under the Creative Commons CC0 license by Clinton Ingram, saucecontrol

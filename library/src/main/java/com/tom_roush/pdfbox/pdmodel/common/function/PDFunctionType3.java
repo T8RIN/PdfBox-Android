@@ -16,12 +16,12 @@
  */
 package com.tom_roush.pdfbox.pdmodel.common.function;
 
-import java.io.IOException;
-
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.common.PDRange;
+
+import java.io.IOException;
 
 /**
  * This class represents a Type 3 (stitching) function in a PDF document.
@@ -56,8 +56,8 @@ public class PDFunctionType3 extends PDFunction
     }
 
     /**
-     * {@inheritDoc}
-     */
+    * {@inheritDoc}
+    */
     @Override
     public float[] eval(float[] input) throws IOException
     {
@@ -101,11 +101,11 @@ public class PDFunctionType3 extends PDFunction
             partitionValues[0] = domain.getMin();
             partitionValues[partitionValuesSize-1] = domain.getMax();
             System.arraycopy(boundsValues, 0, partitionValues, 1, boundsSize);
-            // find the partition 
+            // find the partition
             for (int i=0; i < partitionValuesSize-1; i++)
             {
                 if ( x >= partitionValues[i] &&
-                    (x < partitionValues[i+1] || (i == partitionValuesSize - 2 && x == partitionValues[i+1])))
+                        (x < partitionValues[i+1] || (i == partitionValuesSize - 2 && Float.compare(x,partitionValues[i+1]) == 0)))
                 {
                     function = functionsArray[i];
                     PDRange encRange = getEncodeForParameter(i);
@@ -128,7 +128,7 @@ public class PDFunctionType3 extends PDFunction
     /**
      * Returns all functions values as COSArray.
      *
-     * @return the functions array. 
+     * @return the functions array.
      */
     public COSArray getFunctions()
     {
@@ -142,7 +142,7 @@ public class PDFunctionType3 extends PDFunction
     /**
      * Returns all bounds values as COSArray.
      *
-     * @return the bounds array. 
+     * @return the bounds array.
      */
     public COSArray getBounds()
     {
@@ -156,7 +156,7 @@ public class PDFunctionType3 extends PDFunction
     /**
      * Returns all encode values as COSArray.
      *
-     * @return the encode array. 
+     * @return the encode array.
      */
     public COSArray getEncode()
     {

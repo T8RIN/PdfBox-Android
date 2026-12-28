@@ -1055,8 +1055,7 @@ public class PDLayoutAttributeObject extends PDStandardAttributeObject
      * <li>{@link #BORDER_STYLE_OUTSET}.</li>
      * </ul>
      *
-     * @param tBorderStyles an array of border styles.
-     *
+     * @param tBorderStyles the table border styles
      */
     public void setTBorderStyles(String[] tBorderStyles)
     {
@@ -1615,7 +1614,8 @@ public class PDLayoutAttributeObject extends PDStandardAttributeObject
         }
         if (this.isSpecified(BASELINE_SHIFT))
         {
-            sb.append(", BaselineShift=").append(this.getBaselineShift());
+            sb.append(", BaselineShift=")
+                .append(this.getBaselineShift());
         }
         if (this.isSpecified(LINE_HEIGHT))
         {

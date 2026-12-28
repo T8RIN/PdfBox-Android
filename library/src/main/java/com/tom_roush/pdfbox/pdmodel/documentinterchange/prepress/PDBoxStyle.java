@@ -162,7 +162,6 @@ public class PDBoxStyle implements COSObjectable
      */
     public PDLineDashPattern getLineDashPattern()
     {
-        PDLineDashPattern pattern;
         COSArray d = dictionary.getCOSArray(COSName.D);
         if( d == null )
         {
@@ -173,8 +172,7 @@ public class PDBoxStyle implements COSObjectable
         COSArray lineArray = new COSArray();
         lineArray.add( d );
         //dash phase is not specified and assumed to be zero.
-        pattern = new PDLineDashPattern( lineArray, 0 );
-        return pattern;
+        return new PDLineDashPattern(lineArray, 0);
     }
 
     /**

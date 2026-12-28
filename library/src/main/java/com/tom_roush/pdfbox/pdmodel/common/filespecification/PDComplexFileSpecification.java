@@ -90,11 +90,14 @@ public class PDComplexFileSpecification extends PDFileSpecification
     }
 
     /**
-     * <p>Preferred method for getting the filename.
-     * It will determinate the recommended file name.</p>
-     * <p>First of all we try to get the unicode filename if it exist.
-     * If it doesn't exist we take a look at the DOS, MAC UNIX filenames.
-     * If no one exist the required F entry will be returned.</p>
+     * <p>
+     * Preferred method for getting the filename. It will determinate the recommended file name.
+     * <p>
+     * First of all we try to get the unicode filename if it exists. If it doesn't exist we take a
+     * look at the DOS, MAC UNIX filenames. If no one exist the required F entry will be returned.
+     * <p>
+     * <b>Be aware that the filename may contain a directory separator</b> and needs to be sanitized
+     * (CWE-22).
      *
      * @return The preferred file name.
      */
@@ -122,6 +125,8 @@ public class PDComplexFileSpecification extends PDFileSpecification
 
     /**
      * This will get the unicode file name.
+     * <b>Be aware that the filename may contain a directory separator</b> and needs to be sanitized
+     * (CWE-22).
      *
      * @return The file name.
      */
@@ -144,6 +149,8 @@ public class PDComplexFileSpecification extends PDFileSpecification
 
     /**
      * This will get the file name.
+     * <b>Be aware that the filename may contain a directory separator</b> and needs to be sanitized
+     * (CWE-22).
      *
      * @return The file name.
      */
@@ -168,6 +175,8 @@ public class PDComplexFileSpecification extends PDFileSpecification
 
     /**
      * This will get the name representing a Dos file.
+     * <b>Be aware that the filename may contain a directory separator</b> and needs to be sanitized
+     * (CWE-22).
      *
      * @return The file name.
      */
@@ -177,19 +186,9 @@ public class PDComplexFileSpecification extends PDFileSpecification
     }
 
     /**
-     * This will set name representing a dos file.
-     *
-     * @param file The name of the file.
-     * @deprecated This method is obsolescent and should not be used by conforming writers.
-     */
-    @Deprecated
-    public void setFileDos( String file )
-    {
-        fs.setString( COSName.DOS, file );
-    }
-
-    /**
      * This will get the name representing a Mac file.
+     * <b>Be aware that the filename may contain a directory separator</b> and needs to be sanitized
+     * (CWE-22).
      *
      * @return The file name.
      */
@@ -199,37 +198,15 @@ public class PDComplexFileSpecification extends PDFileSpecification
     }
 
     /**
-     * This will set name representing a Mac file.
-     *
-     * @param file The name of the file.
-     * @deprecated This method is obsolescent and should not be used by conforming writers.
-     */
-    @Deprecated
-    public void setFileMac( String file )
-    {
-        fs.setString( COSName.MAC, file );
-    }
-
-    /**
      * This will get the name representing a Unix file.
+     * <b>Be aware that the filename may contain a directory separator</b> and needs to be sanitized
+     * (CWE-22).
      *
      * @return The file name.
      */
     public String getFileUnix()
     {
         return fs.getString( COSName.UNIX );
-    }
-
-    /**
-     * This will set name representing a Unix file.
-     *
-     * @param file The name of the file.
-     * @deprecated This method is obsolescent and should not be used by conforming writers.
-     */
-    @Deprecated
-    public void setFileUnix( String file )
-    {
-        fs.setString( COSName.UNIX, file );
     }
 
     /**
@@ -305,27 +282,6 @@ public class PDComplexFileSpecification extends PDFileSpecification
     }
 
     /**
-     * Set the embedded dos file for this spec.
-     *
-     * @param file The dos file to be embedded.
-     * @deprecated This method is obsolescent and should not be used by conforming writers.
-     */
-    @Deprecated
-    public void setEmbeddedFileDos( PDEmbeddedFile file )
-    {
-        COSDictionary ef = getEFDictionary();
-        if( ef == null && file != null )
-        {
-            ef = new COSDictionary();
-            fs.setItem( COSName.EF, ef );
-        }
-        if( ef != null )
-        {
-            ef.setItem( COSName.DOS, file );
-        }
-    }
-
-    /**
      * Get the embedded Mac file.
      *
      * @return The embedded Mac file for this file spec.
@@ -341,27 +297,6 @@ public class PDComplexFileSpecification extends PDFileSpecification
     }
 
     /**
-     * Set the embedded Mac file for this spec.
-     *
-     * @param file The Mac file to be embedded.
-     * @deprecated This method is obsolescent and should not be used by conforming writers.
-     */
-    @Deprecated
-    public void setEmbeddedFileMac( PDEmbeddedFile file )
-    {
-        COSDictionary ef = getEFDictionary();
-        if( ef == null && file != null )
-        {
-            ef = new COSDictionary();
-            fs.setItem( COSName.EF, ef );
-        }
-        if( ef != null )
-        {
-            ef.setItem( COSName.MAC, file );
-        }
-    }
-
-    /**
      * Get the embedded Unix file.
      *
      * @return The embedded file for this file spec.
@@ -374,27 +309,6 @@ public class PDComplexFileSpecification extends PDFileSpecification
             return new PDEmbeddedFile((COSStream) base);
         }
         return null;
-    }
-
-    /**
-     * Set the embedded Unix file for this spec.
-     *
-     * @param file The Unix file to be embedded.
-     * @deprecated This method is obsolescent and should not be used by conforming writers.
-     */
-    @Deprecated
-    public void setEmbeddedFileUnix( PDEmbeddedFile file )
-    {
-        COSDictionary ef = getEFDictionary();
-        if( ef == null && file != null )
-        {
-            ef = new COSDictionary();
-            fs.setItem( COSName.EF, ef );
-        }
-        if( ef != null )
-        {
-            ef.setItem( COSName.UNIX, file );
-        }
     }
 
     /**
@@ -455,4 +369,3 @@ public class PDComplexFileSpecification extends PDFileSpecification
     }
 
 }
-

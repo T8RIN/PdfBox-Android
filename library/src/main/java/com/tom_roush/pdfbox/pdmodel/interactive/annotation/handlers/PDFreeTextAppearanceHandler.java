@@ -15,33 +15,30 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import com.tom_roush.fontbox.util.Charsets;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNumber;
-import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdfparser.PDFStreamParser;
 import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.font.PDFont;
-import com.tom_roush.pdfbox.pdmodel.font.PDType1Font;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceCMYK;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationMarkup;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationFreeText;
+import static com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLine.LE_NONE;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDBorderEffectDictionary;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.layout.AppearanceStyle;
@@ -50,10 +47,10 @@ import com.tom_roush.pdfbox.pdmodel.interactive.annotation.layout.PlainTextForma
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import com.tom_roush.pdfbox.util.Matrix;
 
-import static com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLine.LE_NONE;
-
 public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDFreeTextAppearanceHandler.class);
+
     private static final Pattern COLOR_PATTERN =
             Pattern.compile("color:\\s*+#([0-9a-fA-F]{6})");
 
@@ -73,9 +70,9 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
     @Override
     public void generateNormalAppearance()
     {
-        PDAnnotationMarkup annotation = (PDAnnotationMarkup) getAnnotation();
+        PDAnnotationFreeText annotation = (PDAnnotationFreeText) getAnnotation();
         float[] pathsArray;
-        if (PDAnnotationMarkup.IT_FREE_TEXT_CALLOUT.equals(annotation.getIntent()))
+        if (PDAnnotationFreeText.IT_FREE_TEXT_CALLOUT.equals(annotation.getIntent()))
         {
             pathsArray = annotation.getCallout();
             if (pathsArray == null || pathsArray.length != 4 && pathsArray.length != 6)
@@ -89,12 +86,8 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
         }
         AnnotationBorder ab = AnnotationBorder.getAnnotationBorder(annotation, annotation.getBorderStyle());
 
-        PDAppearanceContentStream cs = null;
-
-        try
+        try (PDAppearanceContentStream cs = getNormalAppearanceAsContentStream(true))
         {
-            cs = getNormalAppearanceAsContentStream(true);
-
             // The fill color is the /C entry, there is no /IC entry defined
             boolean hasBackground = cs.setNonStrokingColorOnDemand(annotation.getColor());
             setOpacity(cs, annotation.getConstantOpacity());
@@ -161,10 +154,10 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
             }
 
             // paint the styles here and after line(s) draw, to avoid line crossing a filled shape
-            if (PDAnnotationMarkup.IT_FREE_TEXT_CALLOUT.equals(annotation.getIntent())
-                // check only needed to avoid q cm Q if LE_NONE
+            if (PDAnnotationFreeText.IT_FREE_TEXT_CALLOUT.equals(annotation.getIntent())
+                    // check only needed to avoid q cm Q if LE_NONE
                     && !LE_NONE.equals(lineEndingStyle)
-                && pathsArray.length >= 4)
+                    && pathsArray.length >= 4)
             {
                 float x2 = pathsArray[2];
                 float y2 = pathsArray[3];
@@ -223,7 +216,7 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
                 // note that borderBox is not modified
                 PDRectangle paddedRectangle = getPaddedRectangle(borderBox, ab.width / 2);
                 cs.addRect(paddedRectangle.getLowerLeftX(), paddedRectangle.getLowerLeftY(),
-                    paddedRectangle.getWidth(), paddedRectangle.getHeight());
+                           paddedRectangle.getWidth(), paddedRectangle.getHeight());
             }
             cs.drawShape(ab.width, hasStroke, hasBackground);
 
@@ -236,11 +229,11 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
             float width = rotation == 90 || rotation == 270 ? borderBox.getHeight() : borderBox.getWidth();
             // strategy to write formatted text is somewhat inspired by
             // AppearanceGeneratorHelper.insertGeneratedAppearance()
-            PDFont font = PDType1Font.HELVETICA;
+            PDFont font = null;
             float clipY;
             float clipWidth = width - ab.width * 4;
             float clipHeight = rotation == 90 || rotation == 270 ?
-                borderBox.getWidth() - ab.width * 4 : borderBox.getHeight() - ab.width * 4;
+                                borderBox.getWidth() - ab.width * 4 : borderBox.getHeight() - ab.width * 4;
             extractFontDetails(annotation);
             if (document != null)
             {
@@ -260,7 +253,10 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
                     }
                 }
             }
-
+            if (font == null)
+            {
+                font = getDefaultFont();
+            }
             // value used by Adobe, no idea where it comes from, actual font bbox max y is 0.931
             // gathered by creating an annotation with width 0.
             float yDelta = 0.7896f;
@@ -303,14 +299,14 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
                 appearanceStyle.setFont(font);
                 appearanceStyle.setFontSize(fontSize);
                 PlainTextFormatter formatter = new PlainTextFormatter.Builder(cs)
-                    .style(appearanceStyle)
+                        .style(appearanceStyle)
                         .text(new PlainText(annotationContents))
-                    .width(width - ab.width * 4)
-                    .wrapLines(true)
-                    .initialOffset(xOffset, yOffset)
-                    // Adobe ignores the /Q
-                    //.textAlign(annotation.getQ())
-                    .build();
+                        .width(width - ab.width * 4)
+                        .wrapLines(true)
+                        .initialOffset(xOffset, yOffset)
+                        // Adobe ignores the /Q
+                        //.textAlign(annotation.getQ())
+                        .build();
                 try
                 {
                     formatter.format();
@@ -362,16 +358,12 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
         }
         catch (IOException ex)
         {
-            Log.e("PdfBox-Android", ex.getMessage(), ex);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(cs);
+            LOG.error(ex);
         }
     }
 
     // get the last non stroking color from the /DA entry
-    private PDColor extractNonStrokingColor(PDAnnotationMarkup annotation)
+    private PDColor extractNonStrokingColor(PDAnnotationFreeText annotation)
     {
         // It could also work with a regular expression, but that should be written so that
         // "/LucidaConsole 13.94766 Tf .392 .585 .93 rg" does not produce "2 .585 .93 rg" as result
@@ -388,7 +380,7 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
         try
         {
             // not sure if charset is correct, but we only need numbers and simple characters
-            PDFStreamParser parser = new PDFStreamParser(defaultAppearance.getBytes(Charsets.US_ASCII));
+            PDFStreamParser parser = new PDFStreamParser(defaultAppearance.getBytes(StandardCharsets.US_ASCII));
             COSArray arguments = new COSArray();
             COSArray colors = null;
             Operator graphicOp = null;
@@ -414,31 +406,32 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
             }
             if (graphicOp != null)
             {
-                String graphicOpName =  graphicOp.getName();
-                if (OperatorName.NON_STROKING_GRAY.equals(graphicOpName))
+                switch (graphicOp.getName())
                 {
-                    strokingColor = new PDColor(colors, PDDeviceGray.INSTANCE);
-                }
-                else if (OperatorName.NON_STROKING_RGB.equals(graphicOpName))
-                {
-                    strokingColor = new PDColor(colors, PDDeviceRGB.INSTANCE);
-                }
-                else if (OperatorName.NON_STROKING_CMYK.equals(graphicOpName))
-                {
-                    strokingColor = new PDColor(colors, PDDeviceCMYK.INSTANCE);
+                    case OperatorName.NON_STROKING_GRAY:
+                        strokingColor = new PDColor(colors, PDDeviceGray.INSTANCE);
+                        break;
+                    case OperatorName.NON_STROKING_RGB:
+                        strokingColor = new PDColor(colors, PDDeviceRGB.INSTANCE);
+                        break;
+                    case OperatorName.NON_STROKING_CMYK:
+                        strokingColor = new PDColor(colors, PDDeviceCMYK.INSTANCE);
+                        break;
+                    default:
+                        break;
                 }
             }
         }
         catch (IOException ex)
         {
-            Log.w("PdfBox-Android", "Problem parsing /DA, will use default black", ex);
+            LOG.warn("Problem parsing /DA, will use default black", ex);
         }
         return strokingColor;
     }
 
     //TODO extractNonStrokingColor and extractFontDetails
     // might somehow be replaced with PDDefaultAppearanceString, which is quite similar.
-    private void extractFontDetails(PDAnnotationMarkup annotation)
+    private void extractFontDetails(PDAnnotationFreeText annotation)
     {
         String defaultAppearance = annotation.getDefaultAppearance();
         if (defaultAppearance == null && document != null)
@@ -457,7 +450,7 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
         try
         {
             // not sure if charset is correct, but we only need numbers and simple characters
-            PDFStreamParser parser = new PDFStreamParser(defaultAppearance.getBytes(Charsets.US_ASCII));
+            PDFStreamParser parser = new PDFStreamParser(defaultAppearance.getBytes(StandardCharsets.US_ASCII));
             COSArray arguments = new COSArray();
             COSArray fontArguments = new COSArray();
             for (Object token = parser.parseNextToken(); token != null; token = parser.parseNextToken())
@@ -493,7 +486,7 @@ public class PDFreeTextAppearanceHandler extends PDAbstractAppearanceHandler
         }
         catch (IOException ex)
         {
-            Log.w("PdfBox-Android", "Problem parsing /DA, will use default 'Helv 10'", ex);
+            LOG.warn("Problem parsing /DA, will use default 'Helv 10'", ex);
         }
     }
 

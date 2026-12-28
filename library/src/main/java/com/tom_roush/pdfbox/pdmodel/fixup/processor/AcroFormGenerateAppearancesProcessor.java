@@ -16,52 +16,46 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fixup.processor;
 
-import android.util.Log;
-
 import java.io.IOException;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm;
 
 public class AcroFormGenerateAppearancesProcessor extends AbstractProcessor
 {
 
-   public AcroFormGenerateAppearancesProcessor(PDDocument document)
-   {
-      super(document);
-   }
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(AcroFormGenerateAppearancesProcessor.class);
 
-   @Override
-   public void process() {
-      /*
-       * Get the AcroForm in it's current state.
-       *
-       * Also note: getAcroForm() applies a default fixup which this processor
-       * is part of. So keep the null parameter otherwise this will end
-       * in an endless recursive call
-       */
-      PDAcroForm acroForm = document.getDocumentCatalog().getAcroForm(null);
+    public AcroFormGenerateAppearancesProcessor(PDDocument document)
+    {
+        super(document);
+    }
 
-      // PDFBOX-4985
-      // build the visual appearance as there is none for the widgets
-      if (acroForm != null && acroForm.getNeedAppearances())
-      {
-         try
-         {
-            Log.d("PdfBox-Android", "trying to generate appearance streams for fields as NeedAppearances is true()");
-            acroForm.refreshAppearances();
-            acroForm.setNeedAppearances(false);
-         }
-         catch (IOException ioe)
-         {
-            Log.d("PdfBox-Android", "couldn't generate appearance stream for some fields - check output");
-            Log.d("PdfBox-Android", ioe.getMessage());
-         }
-         catch (IllegalArgumentException iae)
-         {
-            Log.d("PdfBox-Android", "couldn't generate appearance stream for some fields - check output");
-            Log.d("PdfBox-Android", iae.getMessage());
-         }
-      }
-   }
-} 
+    @Override
+    public void process() {
+        /*
+         * Get the AcroForm in it's current state.
+         *
+         * Also note: getAcroForm() applies a default fixup which this processor
+         * is part of. So keep the null parameter otherwise this will end
+         * in an endless recursive call
+         */
+        PDAcroForm acroForm = document.getDocumentCatalog().getAcroForm(null);
+
+        if (acroForm != null)
+        {
+            try
+            {
+                LOG.debug("trying to generate appearance streams for fields as NeedAppearances is true()");
+                acroForm.refreshAppearances();
+                acroForm.setNeedAppearances(false);
+            }
+            catch (IOException | IllegalArgumentException ex)
+            {
+                LOG.debug("couldn't generate appearance stream for some fields - check output");
+                LOG.debug(ex.getMessage());
+            }
+        }
+    }
+}

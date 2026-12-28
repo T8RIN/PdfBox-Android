@@ -17,17 +17,15 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.action;
 
-import com.tom_roush.pdfbox.cos.COSBase;
-import com.tom_roush.pdfbox.cos.COSBoolean;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.cos.COSNumber;
 import com.tom_roush.pdfbox.cos.COSStream;
 
 /**
- * This represents a Sound action that can be executed in a PDF document
+ * This represents a Sound action that can be executed in a PDF document.
  *
  * @author Timur Kamalov
+ * @author Tilman Hausherr
  */
 public class PDActionSound extends PDAction
 {
@@ -56,32 +54,6 @@ public class PDActionSound extends PDAction
     }
 
     /**
-     * This will get the type of action that the actions dictionary describes. It must be Sound for
-     * a Sound action.
-     *
-     * @return The S entry of the specific Sound action dictionary.
-     * @deprecated use {@link #getSubType() }.
-     */
-    @Deprecated
-    public String getS()
-    {
-        return action.getNameAsString(COSName.S);
-    }
-
-    /**
-     * This will set the type of action that the actions dictionary describes. It must be Sound for
-     * a Sound action.
-     *
-     * @param s The Sound action.
-     * @deprecated use {@link #setSubType(java.lang.String) }.
-     */
-    @Deprecated
-    public void setS(String s)
-    {
-        action.setName(COSName.S, s);
-    }
-
-    /**
      * Sets the sound object.
      *
      * @param sound the sound object defining the sound that shall be played.
@@ -98,12 +70,7 @@ public class PDActionSound extends PDAction
      */
     public COSStream getSound()
     {
-        COSBase base = action.getDictionaryObject(COSName.SOUND);
-        if (base instanceof COSStream)
-        {
-            return (COSStream) base;
-        }
-        return null;
+        return action.getCOSStream(COSName.SOUND);
     }
 
     /**
@@ -129,17 +96,8 @@ public class PDActionSound extends PDAction
      */
     public float getVolume()
     {
-        COSBase base = action.getDictionaryObject(COSName.VOLUME);
-        if (base instanceof COSNumber)
-        {
-            float volume = ((COSNumber) base).floatValue();
-            if (volume < -1 || volume > 1)
-            {
-                volume = 1;
-            }
-            return volume;
-        }
-        return 1;
+        float volume = action.getFloat(COSName.VOLUME, 1f);
+        return volume < -1 || volume > 1 ? 1 : volume;
     }
 
     /**
@@ -155,7 +113,7 @@ public class PDActionSound extends PDAction
     }
 
     /**
-     * Gets the synchronous flag. It specifyes whether to play the sound synchronously or
+     * Gets the synchronous flag. It specifies whether to play the sound synchronously or
      * asynchronously. When true, the reader allows no further user interaction other than canceling
      * the sound until the sound has been completely played.
      *
@@ -164,12 +122,7 @@ public class PDActionSound extends PDAction
      */
     public boolean getSynchronous()
     {
-        COSBase base = action.getDictionaryObject(COSName.SYNCHRONOUS);
-        if (base instanceof COSBoolean)
-        {
-            return ((COSBoolean) base).getValue();
-        }
-        return false;
+        return action.getBoolean(COSName.SYNCHRONOUS, false);
     }
 
     /**
@@ -189,12 +142,7 @@ public class PDActionSound extends PDAction
      */
     public boolean getRepeat()
     {
-        COSBase base = action.getDictionaryObject(COSName.REPEAT);
-        if (base instanceof COSBoolean)
-        {
-            return ((COSBoolean) base).getValue();
-        }
-        return false;
+        return action.getBoolean(COSName.REPEAT, false);
     }
 
     /**
@@ -202,7 +150,8 @@ public class PDActionSound extends PDAction
      * flag is false, any previously playing sound shall be stopped before starting this sound; this
      * can be used to stop a repeating sound (see Repeat). Default value: false.
      *
-     * @param mix whether to mix this sound with any other sound already playing. (false).
+     * @param mix whether to mix this sound with any other sound already playing.
+     * (false).
      */
     public void setMix(boolean mix)
     {
@@ -218,12 +167,6 @@ public class PDActionSound extends PDAction
      */
     public boolean getMix()
     {
-        COSBase base = action.getDictionaryObject(COSName.MIX);
-        if (base instanceof COSBoolean)
-        {
-            return ((COSBoolean) base).getValue();
-        }
-        return false;
+        return action.getBoolean(COSName.MIX, false);
     }
-
 }

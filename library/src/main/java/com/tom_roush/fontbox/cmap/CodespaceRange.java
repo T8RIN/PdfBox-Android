@@ -23,11 +23,9 @@ package com.tom_roush.fontbox.cmap;
  */
 public class CodespaceRange
 {
-    private byte[] startBytes;
-    private byte[] endBytes;
-    private int[] start;
-    private int[] end;
-    private int codeLength = 0;
+    private final int[] start;
+    private final int[] end;
+    private final int codeLength;
 
     /**
      * Creates a new instance of CodespaceRange. The length of both arrays has to be the same.<br>
@@ -37,8 +35,8 @@ public class CodespaceRange
      * &lt;8140&gt; to &lt;9FFC&gt; defines a rectangular range. The high byte has to be within 0x81 and 0x9F and the
      * low byte has to be within 0x40 and 0xFC
      *
-     * @param startBytes
-     * @param endBytes
+     * @param startBytes start of the range
+     * @param endBytes start of the range
      */
     public CodespaceRange(byte[] startBytes, byte[] endBytes)
     {
@@ -50,7 +48,7 @@ public class CodespaceRange
         else if (startBytes.length != endBytes.length)
         {
             throw new IllegalArgumentException(
-                "The start and the end values must not have different lengths.");
+                    "The start and the end values must not have different lengths.");
         }
         start = new int[correctedStartBytes.length];
         end = new int[endBytes.length];
@@ -60,15 +58,6 @@ public class CodespaceRange
             end[i] = endBytes[i] & 0xFF;
         }
         codeLength = endBytes.length;
-    }
-
-    /**
-     * Creates a new instance of CodespaceRange.
-     *
-     * @deprecated to be removed in the next major release.
-     */
-    public CodespaceRange()
-    {
     }
 
     /**
@@ -82,66 +71,11 @@ public class CodespaceRange
     }
 
     /**
-     * Getter for property end.
-     *
-     * @return Value of property end.
-     *
-     * @deprecated to be removed in the next major release
-     */
-    public byte[] getEnd()
-    {
-        return endBytes;
-    }
-
-    /**
-     * Setter for property end.
-     *
-     * @param endBytes New value of property end.
-     *
-     * @deprecated to be removed in the next major release
-     */
-    void setEnd(byte[] endBytes)
-    {
-        this.endBytes = endBytes;
-        end = new int[endBytes.length];
-        for (int i = 0; i < endBytes.length; i++)
-        {
-            end[i] = endBytes[i] & 0xFF;
-        }
-    }
-
-    /**
-     * Getter for property start.
-     *
-     * @return Value of property start.
-     *
-     * @deprecated to be removed in the next major release
-     */
-    public byte[] getStart()
-    {
-        return startBytes;
-    }
-
-    /**
-     * Setter for property start.
-     *
-     * @param startBytes New value of property start.
-     *
-     * @deprecated to be removed in the next major release
-     */
-    void setStart(byte[] startBytes)
-    {
-        this.startBytes = startBytes;
-        start = new int[startBytes.length];
-        for (int i = 0; i < startBytes.length; i++)
-        {
-            start[i] = startBytes[i] & 0xFF;
-        }
-        codeLength = startBytes.length;
-    }
-
-    /**
      * Returns true if the given code bytes match this codespace range.
+     *
+     * @param code the code bytes to be matched
+     *
+     * @return true if the given code bytes match this codespace range
      */
     public boolean matches(byte[] code)
     {
@@ -149,7 +83,12 @@ public class CodespaceRange
     }
 
     /**
-     * Returns true if the given code bytes match this codespace range.
+     * Returns true if the given number of code bytes match this codespace range.
+     *
+     * @param code the code bytes to be matched
+     * @param codeLen the code length to be used for matching
+     *
+     * @return true if the given number of code bytes match this codespace range
      */
     public boolean isFullMatch(byte[] code, int codeLen)
     {

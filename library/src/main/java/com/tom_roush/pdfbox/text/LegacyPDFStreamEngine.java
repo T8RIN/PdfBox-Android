@@ -16,17 +16,31 @@
  */
 package com.tom_roush.pdfbox.text;
 
-import android.util.Log;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+
 import com.tom_roush.fontbox.ttf.TrueTypeFont;
 import com.tom_roush.fontbox.util.BoundingBox;
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
+import com.tom_roush.pdfbox.pdmodel.PDPage;
+import com.tom_roush.pdfbox.pdmodel.font.encoding.GlyphList;
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
+import com.tom_roush.pdfbox.pdmodel.font.PDCIDFont;
+import com.tom_roush.pdfbox.pdmodel.font.PDCIDFontType2;
+import com.tom_roush.pdfbox.pdmodel.font.PDFont;
+import com.tom_roush.pdfbox.pdmodel.font.PDSimpleFont;
+import com.tom_roush.pdfbox.pdmodel.font.PDTrueTypeFont;
+import com.tom_roush.pdfbox.pdmodel.font.PDType0Font;
+import com.tom_roush.pdfbox.pdmodel.font.PDType3Font;
+import com.tom_roush.pdfbox.pdmodel.graphics.state.PDGraphicsState;
+import com.tom_roush.pdfbox.util.Matrix;
+import com.tom_roush.pdfbox.util.Vector;
 import com.tom_roush.pdfbox.contentstream.operator.DrawObject;
 import com.tom_roush.pdfbox.contentstream.operator.state.Concatenate;
 import com.tom_roush.pdfbox.contentstream.operator.state.Restore;
@@ -35,35 +49,22 @@ import com.tom_roush.pdfbox.contentstream.operator.state.SetGraphicsStateParamet
 import com.tom_roush.pdfbox.contentstream.operator.state.SetMatrix;
 import com.tom_roush.pdfbox.contentstream.operator.text.BeginText;
 import com.tom_roush.pdfbox.contentstream.operator.text.EndText;
+import com.tom_roush.pdfbox.contentstream.operator.text.SetFontAndSize;
+import com.tom_roush.pdfbox.contentstream.operator.text.SetTextHorizontalScaling;
+import com.tom_roush.pdfbox.contentstream.operator.text.ShowTextAdjusted;
+import com.tom_roush.pdfbox.contentstream.operator.text.ShowTextLine;
+import com.tom_roush.pdfbox.contentstream.operator.text.ShowTextLineAndSpace;
 import com.tom_roush.pdfbox.contentstream.operator.text.MoveText;
 import com.tom_roush.pdfbox.contentstream.operator.text.MoveTextSetLeading;
 import com.tom_roush.pdfbox.contentstream.operator.text.NextLine;
 import com.tom_roush.pdfbox.contentstream.operator.text.SetCharSpacing;
-import com.tom_roush.pdfbox.contentstream.operator.text.SetFontAndSize;
-import com.tom_roush.pdfbox.contentstream.operator.text.SetTextHorizontalScaling;
 import com.tom_roush.pdfbox.contentstream.operator.text.SetTextLeading;
 import com.tom_roush.pdfbox.contentstream.operator.text.SetTextRenderingMode;
 import com.tom_roush.pdfbox.contentstream.operator.text.SetTextRise;
 import com.tom_roush.pdfbox.contentstream.operator.text.SetWordSpacing;
 import com.tom_roush.pdfbox.contentstream.operator.text.ShowText;
-import com.tom_roush.pdfbox.contentstream.operator.text.ShowTextAdjusted;
-import com.tom_roush.pdfbox.contentstream.operator.text.ShowTextLine;
-import com.tom_roush.pdfbox.contentstream.operator.text.ShowTextLineAndSpace;
 import com.tom_roush.pdfbox.cos.COSDictionary;
-import com.tom_roush.pdfbox.pdmodel.PDPage;
-import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
-import com.tom_roush.pdfbox.pdmodel.font.PDCIDFont;
-import com.tom_roush.pdfbox.pdmodel.font.PDCIDFontType2;
-import com.tom_roush.pdfbox.pdmodel.font.PDFont;
 import com.tom_roush.pdfbox.pdmodel.font.PDFontDescriptor;
-import com.tom_roush.pdfbox.pdmodel.font.PDSimpleFont;
-import com.tom_roush.pdfbox.pdmodel.font.PDTrueTypeFont;
-import com.tom_roush.pdfbox.pdmodel.font.PDType0Font;
-import com.tom_roush.pdfbox.pdmodel.font.PDType3Font;
-import com.tom_roush.pdfbox.pdmodel.font.encoding.GlyphList;
-import com.tom_roush.pdfbox.pdmodel.graphics.state.PDGraphicsState;
-import com.tom_roush.pdfbox.util.Matrix;
-import com.tom_roush.pdfbox.util.Vector;
 
 /**
  * LEGACY text calculations which are known to be incorrect but are depended on by PDFTextStripper.
@@ -77,30 +78,23 @@ import com.tom_roush.pdfbox.util.Vector;
  */
 class LegacyPDFStreamEngine extends PDFStreamEngine
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(LegacyPDFStreamEngine.class);
+
     private int pageRotation;
     private PDRectangle pageSize;
     private Matrix translateMatrix;
     private static final GlyphList GLYPHLIST;
-    private final Map<COSDictionary, Float> fontHeightMap = new WeakHashMap<COSDictionary, Float>();
+    private final Map<COSDictionary, Float> fontHeightMap = new WeakHashMap<>();
 
     static
     {
         // load additional glyph list for Unicode mapping
         String path = "com/tom_roush/pdfbox/resources/glyphlist/additional.txt";
-        InputStream input;
-        try
+        //no need to use a BufferedInputSteam here, as GlyphList uses a BufferedReader
+        try (InputStream input = PDFBoxResourceLoader.isReady() ?
+                PDFBoxResourceLoader.getStream(path) : GlyphList.class.getResourceAsStream("/" + path))
         {
-            if (PDFBoxResourceLoader.isReady())
-            {
-                input = PDFBoxResourceLoader.getStream(path);
-            }
-            else
-            {
-                input = GlyphList.class.getResourceAsStream("/" + path);
-            }
-
             GLYPHLIST = new GlyphList(GlyphList.getAdobeGlyphList(), input);
-            input.close();
         }
         catch (IOException ex)
         {
@@ -111,30 +105,30 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
     /**
      * Constructor.
      */
-    LegacyPDFStreamEngine() throws IOException
+    LegacyPDFStreamEngine()
     {
-        addOperator(new BeginText());
-        addOperator(new Concatenate());
-        addOperator(new DrawObject()); // special text version
-        addOperator(new EndText());
-        addOperator(new SetGraphicsStateParameters());
-        addOperator(new Save());
-        addOperator(new Restore());
-        addOperator(new NextLine());
-        addOperator(new SetCharSpacing());
-        addOperator(new MoveText());
-        addOperator(new MoveTextSetLeading());
-        addOperator(new SetFontAndSize());
-        addOperator(new ShowText());
-        addOperator(new ShowTextAdjusted());
-        addOperator(new SetTextLeading());
-        addOperator(new SetMatrix());
-        addOperator(new SetTextRenderingMode());
-        addOperator(new SetTextRise());
-        addOperator(new SetWordSpacing());
-        addOperator(new SetTextHorizontalScaling());
-        addOperator(new ShowTextLine());
-        addOperator(new ShowTextLineAndSpace());
+        addOperator(new BeginText(this));
+        addOperator(new Concatenate(this));
+        addOperator(new DrawObject(this)); // special text version
+        addOperator(new EndText(this));
+        addOperator(new SetGraphicsStateParameters(this));
+        addOperator(new Save(this));
+        addOperator(new Restore(this));
+        addOperator(new NextLine(this));
+        addOperator(new SetCharSpacing(this));
+        addOperator(new MoveText(this));
+        addOperator(new MoveTextSetLeading(this));
+        addOperator(new SetFontAndSize(this));
+        addOperator(new ShowText(this));
+        addOperator(new ShowTextAdjusted(this));
+        addOperator(new SetTextLeading(this));
+        addOperator(new SetMatrix(this));
+        addOperator(new SetTextRenderingMode(this));
+        addOperator(new SetTextRise(this));
+        addOperator(new SetWordSpacing(this));
+        addOperator(new SetTextHorizontalScaling(this));
+        addOperator(new ShowTextLine(this));
+        addOperator(new ShowTextLineAndSpace(this));
     }
 
     /**
@@ -149,7 +143,7 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
         this.pageRotation = page.getRotation();
         this.pageSize = page.getCropBox();
 
-        if (pageSize.getLowerLeftX() == 0 && pageSize.getLowerLeftY() == 0)
+        if (Float.compare(pageSize.getLowerLeftX(), 0) == 0 && Float.compare(pageSize.getLowerLeftY(), 0) == 0)
         {
             translateMatrix = null;
         }
@@ -166,10 +160,8 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
      * written by Ben Litchfield for PDFStreamEngine.
      */
     @Override
-    protected void showGlyph(Matrix textRenderingMatrix, PDFont font, int code,
-        String unicode,
-        Vector displacement)
-        throws IOException
+    protected void showGlyph(Matrix textRenderingMatrix, PDFont font, int code, Vector displacement)
+            throws IOException
     {
         //
         // legacy calculations which were previously in PDFStreamEngine
@@ -186,7 +178,7 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
 
         float displacementX = displacement.getX();
         // the sorting algorithm is based on the width of the character. As the displacement
-        // for vertical characters doesn't provide any suitable value for it, we have to 
+        // for vertical characters doesn't provide any suitable value for it, we have to
         // calculate our own
         if (font.isVertical())
         {
@@ -195,7 +187,7 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
             TrueTypeFont ttf = null;
             if (font instanceof PDTrueTypeFont)
             {
-                ttf = ((PDTrueTypeFont)font).getTrueTypeFont();
+                 ttf = ((PDTrueTypeFont)font).getTrueTypeFont();
             }
             else if (font instanceof PDType0Font)
             {
@@ -263,18 +255,18 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
             // to avoid crash as described in PDFBOX-614, see what the space displacement should be
             spaceWidthText = font.getSpaceWidth() * glyphSpaceToTextSpaceFactor;
         }
-        catch (Throwable exception)
+        catch (Exception exception)
         {
-            Log.w("PdfBox-Android", exception.getMessage(), exception);
+            LOG.warn(exception, exception);
         }
 
-        if (spaceWidthText == 0)
+        if (Float.compare(spaceWidthText, 0) == 0)
         {
             spaceWidthText = font.getAverageFontWidth() * glyphSpaceToTextSpaceFactor;
             // the average space width appears to be higher than necessary so make it smaller
             spaceWidthText *= .80f;
         }
-        if (spaceWidthText == 0)
+        if (Float.compare(spaceWidthText, 0) == 0)
         {
             spaceWidthText = 1.0f; // if could not find font, use a generic value
         }
@@ -283,17 +275,17 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
         float spaceWidthDisplay = spaceWidthText * textRenderingMatrix.getScalingFactorX();
 
         // use our additional glyph list for Unicode mapping
-        String unicodeMapping = font.toUnicode(code, GLYPHLIST);
+        String unicode = font.toUnicode(code, GLYPHLIST);
 
         // when there is no Unicode mapping available, Acrobat simply coerces the character code
         // into Unicode, so we do the same. Subclasses of PDFStreamEngine don't necessarily want
         // this, which is why we leave it until this point in PDFTextStreamEngine.
-        if (unicodeMapping == null)
+        if (unicode == null)
         {
             if (font instanceof PDSimpleFont)
             {
                 char c = (char) code;
-                unicodeMapping = new String(new char[] { c });
+                unicode = new String(new char[] { c });
             }
             else
             {
@@ -317,11 +309,10 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
         }
 
         processTextPosition(new TextPosition(pageRotation, pageSize.getWidth(),
-            pageSize.getHeight(), translatedTextRenderingMatrix, nextX, nextY,
-            Math.abs(dyDisplay), dxDisplay,
-            Math.abs(spaceWidthDisplay), unicodeMapping, new int[] { code }, font,
-            fontSize,
-            (int)(fontSize * textMatrix.getScalingFactorX())));
+                pageSize.getHeight(), translatedTextRenderingMatrix, nextX, nextY,
+                Math.abs(dyDisplay), dxDisplay,
+                Math.abs(spaceWidthDisplay), unicode, new int[] { code } , font, fontSize,
+                (int)(fontSize * textMatrix.getScalingFactorX())));
     }
 
     /**
@@ -350,7 +341,7 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
         {
             float capHeight = fontDescriptor.getCapHeight();
             if (Float.compare(capHeight, 0) != 0 &&
-                (capHeight < glyphHeight || Float.compare(glyphHeight, 0) == 0))
+                    (capHeight < glyphHeight || Float.compare(glyphHeight, 0) == 0))
             {
                 glyphHeight = capHeight;
             }
@@ -359,7 +350,7 @@ class LegacyPDFStreamEngine extends PDFStreamEngine
             float ascent = fontDescriptor.getAscent();
             float descent = fontDescriptor.getDescent();
             if (capHeight > ascent && ascent > 0 && descent < 0 &&
-                ((ascent - descent) / 2 < glyphHeight || Float.compare(glyphHeight, 0) == 0))
+                    ((ascent - descent) / 2 < glyphHeight || Float.compare(glyphHeight, 0) == 0))
             {
                 glyphHeight = (ascent - descent) / 2;
             }

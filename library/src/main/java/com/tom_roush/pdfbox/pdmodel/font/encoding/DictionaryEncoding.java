@@ -16,14 +16,14 @@
  */
 package com.tom_roush.pdfbox.pdmodel.font.encoding;
 
-import android.util.Log;
-import java.util.HashMap;
-import java.util.Map;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNumber;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * This will perform the encoding from a dictionary.
@@ -32,16 +32,17 @@ import com.tom_roush.pdfbox.cos.COSNumber;
  */
 public class DictionaryEncoding extends Encoding
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(DictionaryEncoding.class);
 
     private final COSDictionary encoding;
     private final Encoding baseEncoding;
-    private final Map<Integer, String> differences = new HashMap<Integer, String>();
+    private final Map<Integer, String> differences = new HashMap<>();
 
     /**
      * Creates a new DictionaryEncoding for embedding.
      *
-     * @param baseEncoding
-     * @param differences
+     * @param baseEncoding the base encoding of this encoding
+     * @param differences the differences of this encoding with regard to the base encoding
      */
     public DictionaryEncoding(COSName baseEncoding, COSArray differences)
     {
@@ -85,7 +86,7 @@ public class DictionaryEncoding extends Encoding
                 // PDFBOX-5963
                 // PDF Specification: "Differences array shall specify the complete character
                 // encoding for this font" but other viewers read it, thus we do too.
-                Log.w("PdfBox-Android", "/BaseEncoding in type 3 font");
+                LOG.warn("/BaseEncoding in type 3 font");
                 codeToName.putAll(baseEncoding.codeToName);
                 inverted.putAll(baseEncoding.inverted);
             }
@@ -135,7 +136,7 @@ public class DictionaryEncoding extends Encoding
                     // triggering this error indicates a bug in PDFBox. Every font should always have
                     // a built-in encoding, if not, we parsed it incorrectly.
                     throw new IllegalArgumentException("Symbolic fonts must have a built-in " +
-                        "encoding");
+                                                       "encoding");
                 }
             }
         }
@@ -149,12 +150,11 @@ public class DictionaryEncoding extends Encoding
     private void applyDifferences()
     {
         // now replace with the differences
-        COSBase base = encoding.getDictionaryObject(COSName.DIFFERENCES);
-        if (!(base instanceof COSArray))
+        COSArray diffArray = encoding.getCOSArray(COSName.DIFFERENCES);
+        if (diffArray == null)
         {
             return;
         }
-        COSArray diffArray = (COSArray) base;
         int currentIndex = -1;
         for (int i = 0; i < diffArray.size(); i++)
         {
@@ -175,6 +175,8 @@ public class DictionaryEncoding extends Encoding
 
     /**
      * Returns the base encoding. Will be null for Type 3 fonts.
+     *
+     * @return the base encoding or null
      */
     public Encoding getBaseEncoding()
     {
@@ -183,6 +185,8 @@ public class DictionaryEncoding extends Encoding
 
     /**
      * Returns the Differences array.
+     *
+     * @return a map containing all differences
      */
     public Map<Integer, String> getDifferences()
     {

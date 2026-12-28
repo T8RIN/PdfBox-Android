@@ -16,14 +16,14 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.digitalsignature.visible;
 
+import com.tom_roush.harmony.awt.geom.AffineTransform;
 import android.graphics.Bitmap;
-import android.util.Log;
-
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import com.tom_roush.harmony.awt.geom.AffineTransform;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
@@ -52,6 +52,7 @@ import com.tom_roush.pdfbox.pdmodel.interactive.form.PDSignatureField;
 public class PDVisibleSigBuilder implements PDFTemplateBuilder
 {
     private final PDFTemplateStructure pdfStructure;
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDVisibleSigBuilder.class);
 
     /**
      * Constructor, creates PDF template structure.
@@ -59,24 +60,24 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
     public PDVisibleSigBuilder()
     {
         pdfStructure = new PDFTemplateStructure();
-        Log.i("PdfBox-Android", "PDF Structure has been created");
+        LOG.info("PDF Structure has been created");
     }
 
     @Override
     public void createPage(PDVisibleSignDesigner properties)
     {
         PDPage page = new PDPage(new PDRectangle(properties.getPageWidth(),
-            properties.getPageHeight()));
+                                                 properties.getPageHeight()));
         pdfStructure.setPage(page);
-        Log.i("PdfBox-Android", "PDF page has been created");
+        LOG.info("PDF page has been created");
     }
 
     /**
-     * Creates a PDDocument and adds the page parameter to it and keeps this as a template in the
-     * PDF template Structure.
+     * Creates a PDDocument and adds the page parameter to it and keeps this as a template in the PDF template
+     * Structure.
      *
-     * @param page
-     * @throws IOException
+     * @param page the page to be added
+     * @throws IOException if the document could not be created
      */
     @Override
     public void createTemplate(PDPage page) throws IOException
@@ -92,7 +93,7 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
         PDAcroForm theAcroForm = new PDAcroForm(template);
         template.getDocumentCatalog().setAcroForm(theAcroForm);
         pdfStructure.setAcroForm(theAcroForm);
-        Log.i("PdfBox-Android", "AcroForm has been created");
+        LOG.info("AcroForm has been created");
     }
 
     @Override
@@ -106,12 +107,12 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
     {
         PDSignatureField sf = new PDSignatureField(acroForm);
         pdfStructure.setSignatureField(sf);
-        Log.i("PdfBox-Android", "Signature field has been created");
+        LOG.info("Signature field has been created");
     }
 
     @Override
     public void createSignature(PDSignatureField pdSignatureField, PDPage page, String signerName)
-        throws IOException
+            throws IOException
     {
         PDSignature pdSignature = new PDSignature();
         PDAnnotationWidget widget = pdSignatureField.getWidgets().get(0);
@@ -123,12 +124,12 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
             pdSignature.setName(signerName);
         }
         pdfStructure.setPdSignature(pdSignature);
-        Log.i("PdfBox-Android", "PDSignature has been created");
+        LOG.info("PDSignature has been created");
     }
 
     @Override
     public void createAcroFormDictionary(PDAcroForm acroForm, PDSignatureField signatureField)
-        throws IOException
+            throws IOException
     {
         @SuppressWarnings("unchecked")
         List<PDField> acroFormFields = acroForm.getFields();
@@ -137,48 +138,34 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
         acroForm.setAppendOnly(true);
         acroFormDict.setDirect(true);
         acroFormFields.add(signatureField);
+        // WTF sylfaen?
         acroForm.setDefaultAppearance("/sylfaen 0 Tf 0 g");
         pdfStructure.setAcroFormFields(acroFormFields);
         pdfStructure.setAcroFormDictionary(acroFormDict);
-        Log.i("PdfBox-Android", "AcroForm dictionary has been created");
+        LOG.info("AcroForm dictionary has been created");
     }
 
     @Override
     public void createSignatureRectangle(PDSignatureField signatureField,
-        PDVisibleSignDesigner properties) throws IOException
+                                         PDVisibleSignDesigner properties) throws IOException
     {
 
         PDRectangle rect = new PDRectangle();
         rect.setUpperRightX(properties.getxAxis() + properties.getWidth());
         rect.setUpperRightY(properties.getTemplateHeight() - properties.getyAxis());
         rect.setLowerLeftY(properties.getTemplateHeight() - properties.getyAxis() -
-            properties.getHeight());
+                           properties.getHeight());
         rect.setLowerLeftX(properties.getxAxis());
         signatureField.getWidgets().get(0).setRectangle(rect);
         pdfStructure.setSignatureRectangle(rect);
-        Log.i("PdfBox-Android", "Signature rectangle has been created");
-    }
-
-    /**
-     * {@inheritDoc }
-     *
-     * @deprecated use {@link #createAffineTransform(com.tom_roush.harmony.awt.geom.AffineTransform) }
-     */
-    @Override
-    @Deprecated
-    public void createAffineTransform(byte[] params)
-    {
-        AffineTransform transform = new AffineTransform(params[0], params[1], params[2],
-            params[3], params[4],  params[5]);
-        pdfStructure.setAffineTransform(transform);
-        Log.i("PdfBox-Android", "Matrix has been added");
+        LOG.info("Signature rectangle has been created");
     }
 
     @Override
     public void createAffineTransform(AffineTransform affineTransform)
     {
         pdfStructure.setAffineTransform(affineTransform);
-        Log.i("PdfBox-Android", "Matrix has been added");
+        LOG.info("Matrix has been added");
     }
 
     @Override
@@ -191,33 +178,14 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
         procSetArr.add(COSName.getPDFName("ImageC"));
         procSetArr.add(COSName.getPDFName("ImageI"));
         pdfStructure.setProcSet(procSetArr);
-        Log.i("PdfBox-Android", "ProcSet array has been created");
+        LOG.info("ProcSet array has been created");
     }
 
     @Override
     public void createSignatureImage(PDDocument template, Bitmap image) throws IOException
     {
         pdfStructure.setImage(LosslessFactory.createFromImage(template, image));
-        Log.i("PdfBox-Android", "Visible Signature Image has been created");
-    }
-
-    /**
-     * {@inheritDoc }
-     *
-     * @deprecated use {@link #createFormatterRectangle(int[]) createFormatterRectangle(int[])}
-     */
-    @Override
-    @Deprecated
-    public void createFormatterRectangle(byte[] params)
-    {
-        PDRectangle formatterRectangle = new PDRectangle();
-        formatterRectangle.setLowerLeftX(Math.min(params[0],params[2]));
-        formatterRectangle.setLowerLeftY(Math.min(params[1],params[3]));
-        formatterRectangle.setUpperRightX(Math.max(params[0],params[2]));
-        formatterRectangle.setUpperRightY(Math.max(params[1],params[3]));
-
-        pdfStructure.setFormatterRectangle(formatterRectangle);
-        Log.i("PdfBox-Android", "Formatter rectangle has been created");
+        LOG.info("Visible Signature Image has been created");
     }
 
     @Override
@@ -230,7 +198,7 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
         formatterRectangle.setUpperRightY(Math.max(params[1],params[3]));
 
         pdfStructure.setFormatterRectangle(formatterRectangle);
-        Log.i("PdfBox-Android", "Formatter rectangle has been created");
+        LOG.info("Formatter rectangle has been created");
     }
 
     @Override
@@ -238,7 +206,7 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
     {
         PDStream holderForm = new PDStream(template);
         pdfStructure.setHolderFormStream(holderForm);
-        Log.i("PdfBox-Android", "Holder form stream has been created");
+        LOG.info("Holder form stream has been created");
     }
 
     @Override
@@ -246,20 +214,20 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
     {
         PDResources holderFormResources = new PDResources();
         pdfStructure.setHolderFormResources(holderFormResources);
-        Log.i("PdfBox-Android", "Holder form resources have been created");
+        LOG.info("Holder form resources have been created");
 
     }
 
     @Override
     public void createHolderForm(PDResources holderFormResources, PDStream holderFormStream,
-        PDRectangle bbox)
+                                 PDRectangle bbox)
     {
         PDFormXObject holderForm = new PDFormXObject(holderFormStream);
         holderForm.setResources(holderFormResources);
         holderForm.setBBox(bbox);
         holderForm.setFormType(1);
         pdfStructure.setHolderForm(holderForm);
-        Log.i("PdfBox-Android", "Holder form has been created");
+        LOG.info("Holder form has been created");
 
     }
 
@@ -276,7 +244,7 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
         signatureField.getWidgets().get(0).setAppearance(appearance);
 
         pdfStructure.setAppearanceDictionary(appearance);
-        Log.i("PdfBox-Android", "PDF appearance dictionary has been created");
+        LOG.info("PDF appearance dictionary has been created");
     }
 
     @Override
@@ -284,8 +252,8 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
     {
         PDStream innerFormStream = new PDStream(template);
         pdfStructure.setInnterFormStream(innerFormStream);
-        Log.i("PdfBox-Android", "Stream of another form (inner form - it will be inside holder form) " +
-            "has been created");
+        LOG.info("Stream of another form (inner form - it will be inside holder form) " +
+                 "has been created");
     }
 
     @Override
@@ -293,30 +261,29 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
     {
         PDResources innerFormResources = new PDResources();
         pdfStructure.setInnerFormResources(innerFormResources);
-        Log.i("PdfBox-Android", "Resources of another form (inner form - it will be inside holder form)" +
-            "have been created");
+        LOG.info("Resources of another form (inner form - it will be inside holder form)" +
+                 "have been created");
     }
 
     @Override
-    public void createInnerForm(PDResources innerFormResources,
-        PDStream innerFormStream,
-        PDRectangle bbox)
+    public void createInnerForm(PDResources innerFormResources, PDStream innerFormStream,
+                                PDRectangle bbox)
     {
         PDFormXObject innerForm = new PDFormXObject(innerFormStream);
         innerForm.setResources(innerFormResources);
         innerForm.setBBox(bbox);
         innerForm.setFormType(1);
         pdfStructure.setInnerForm(innerForm);
-        Log.i("PdfBox-Android", "Another form (inner form - it will be inside holder form) has been created");
+        LOG.info("Another form (inner form - it will be inside holder form) has been created");
     }
 
     @Override
     public void insertInnerFormToHolderResources(PDFormXObject innerForm,
-        PDResources holderFormResources)
+                                                PDResources holderFormResources)
     {
         holderFormResources.put(COSName.FRM, innerForm);
         pdfStructure.setInnerFormName(COSName.FRM);
-        Log.i("PdfBox-Android", "Now inserted inner form inside holder form");
+        LOG.info("Now inserted inner form inside holder form");
     }
 
     @Override
@@ -324,7 +291,7 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
     {
         PDStream imageFormStream = new PDStream(template);
         pdfStructure.setImageFormStream(imageFormStream);
-        Log.i("PdfBox-Android", "Created image form stream");
+        LOG.info("Created image form stream");
     }
 
     @Override
@@ -332,13 +299,13 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
     {
         PDResources imageFormResources = new PDResources();
         pdfStructure.setImageFormResources(imageFormResources);
-        Log.i("PdfBox-Android", "Created image form resources");
+        LOG.info("Created image form resources");
     }
 
     @Override
     public void createImageForm(PDResources imageFormResources, PDResources innerFormResource,
-        PDStream imageFormStream, PDRectangle bbox, AffineTransform at,
-        PDImageXObject img) throws IOException
+                                PDStream imageFormStream, PDRectangle bbox, AffineTransform at,
+                                PDImageXObject img) throws IOException
     {
         PDFormXObject imageForm = new PDFormXObject(imageFormStream);
         imageForm.setBBox(bbox);
@@ -354,12 +321,12 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
         pdfStructure.setImageForm(imageForm);
         pdfStructure.setImageFormName(imageFormName);
         pdfStructure.setImageName(imageName);
-        Log.i("PdfBox-Android", "Created image form");
+        LOG.info("Created image form");
     }
 
     @Override
     public void createBackgroundLayerForm(PDResources innerFormResource, PDRectangle bbox)
-        throws IOException
+             throws IOException
     {
         // create blank n0 background layer form
         PDFormXObject n0Form = new PDFormXObject(pdfStructure.getTemplate().getDocument().createCOSStream());
@@ -367,28 +334,30 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
         n0Form.setResources(new PDResources());
         n0Form.setFormType(1);
         innerFormResource.put(COSName.getPDFName("n0"), n0Form);
-        Log.i("PdfBox-Android", "Created background layer form");
+        LOG.info("Created background layer form");
     }
 
     @Override
     public void injectProcSetArray(PDFormXObject innerForm, PDPage page,
-        PDResources innerFormResources,  PDResources imageFormResources,
-        PDResources holderFormResources, COSArray procSet)
+                                   PDResources innerFormResources,  PDResources imageFormResources,
+                                   PDResources holderFormResources, COSArray procSet)
     {
         innerForm.getResources().getCOSObject().setItem(COSName.PROC_SET, procSet);
         page.getCOSObject().setItem(COSName.PROC_SET, procSet);
         innerFormResources.getCOSObject().setItem(COSName.PROC_SET, procSet);
         imageFormResources.getCOSObject().setItem(COSName.PROC_SET, procSet);
         holderFormResources.getCOSObject().setItem(COSName.PROC_SET, procSet);
-        Log.i("PdfBox-Android", "Inserted ProcSet to PDF");
+        LOG.info("Inserted ProcSet to PDF");
     }
 
     @Override
     public void injectAppearanceStreams(PDStream holderFormStream, PDStream innerFormStream,
-        PDStream imageFormStream, COSName imageFormName,
-        COSName imageName, COSName innerFormName,
-        PDVisibleSignDesigner properties) throws IOException
+                                        PDStream imageFormStream, COSName imageFormName,
+                                        COSName imageName, COSName innerFormName,
+                                        PDVisibleSignDesigner properties) throws IOException
     {
+        // TODO remove unused parameter from interface??
+
         // Use width and height of BBox as values for transformation matrix.
         int width = (int) this.getStructure().getFormatterRectangle().getWidth();
         int height = (int) this.getStructure().getFormatterRectangle().getHeight();
@@ -400,12 +369,12 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
         appendRawCommands(pdfStructure.getHolderFormStream().createOutputStream(), holderFormContent);
         appendRawCommands(pdfStructure.getInnerFormStream().createOutputStream(), innerFormContent);
         appendRawCommands(pdfStructure.getImageFormStream().createOutputStream(), imgFormContent);
-        Log.i("PdfBox-Android", "Injected appearance stream to pdf");
+        LOG.info("Injected appearance stream to pdf");
     }
 
     public void appendRawCommands(OutputStream os, String commands) throws IOException
     {
-        os.write(commands.getBytes("UTF-8"));
+        os.write(commands.getBytes(StandardCharsets.UTF_8));
         os.close();
     }
 
@@ -413,19 +382,19 @@ public class PDVisibleSigBuilder implements PDFTemplateBuilder
     public void createVisualSignature(PDDocument template)
     {
         pdfStructure.setVisualSignature(template.getDocument());
-        Log.i("PdfBox-Android", "Visible signature has been created");
+        LOG.info("Visible signature has been created");
     }
 
     @Override
     public void createWidgetDictionary(PDSignatureField signatureField,
-        PDResources holderFormResources) throws IOException
+                                       PDResources holderFormResources) throws IOException
     {
         COSDictionary widgetDict = signatureField.getWidgets().get(0).getCOSObject();
         widgetDict.setNeedToBeUpdated(true);
         widgetDict.setItem(COSName.DR, holderFormResources.getCOSObject());
 
         pdfStructure.setWidgetDictionary(widgetDict);
-        Log.i("PdfBox-Android", "WidgetDictionary has been created");
+        LOG.info("WidgetDictionary has been created");
     }
 
     @Override

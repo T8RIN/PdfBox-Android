@@ -16,17 +16,17 @@
  */
 package com.tom_roush.pdfbox.multipdf;
 
-import android.util.Log;
-
+import com.tom_roush.harmony.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 import com.tom_roush.fontbox.util.BoundingBox;
-import com.tom_roush.harmony.awt.geom.AffineTransform;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -35,11 +35,11 @@ import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentCatalog;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
-import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
-import com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.common.PDStream;
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode;
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentGroup;
 import com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentProperties;
@@ -52,6 +52,8 @@ import com.tom_roush.pdfbox.util.Matrix;
  */
 public class LayerUtility
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(LayerUtility.class);
+
     private static final boolean DEBUG = true;
 
     private final PDDocument targetDoc;
@@ -86,14 +88,16 @@ public class LayerUtility
     public void wrapInSaveRestore(PDPage page) throws IOException
     {
         COSStream saveGraphicsStateStream = getDocument().getDocument().createCOSStream();
-        OutputStream saveStream = saveGraphicsStateStream.createOutputStream();
-        saveStream.write("q\n".getBytes("ISO-8859-1"));
-        saveStream.close();
+        try (OutputStream saveStream = saveGraphicsStateStream.createOutputStream())
+        {
+            saveStream.write("q\n".getBytes(StandardCharsets.ISO_8859_1));
+        }
 
         COSStream restoreGraphicsStateStream = getDocument().getDocument().createCOSStream();
-        OutputStream restoreStream = restoreGraphicsStateStream.createOutputStream();
-        restoreStream.write("Q\n".getBytes("ISO-8859-1"));
-        restoreStream.close();
+        try (OutputStream restoreStream = restoreGraphicsStateStream.createOutputStream())
+        {
+            restoreStream.write("Q\n".getBytes(StandardCharsets.ISO_8859_1));
+        }
 
         //Wrap the existing page's content in a save/restore pair (q/Q) to have a controlled
         //environment to add additional content.
@@ -142,7 +146,7 @@ public class LayerUtility
     }
 
     private static final Set<String> PAGE_TO_FORM_FILTER =
-        new HashSet<String>(Arrays.asList("Group", "LastModified", "Metadata"));
+            new HashSet<>(Arrays.asList("Group", "LastModified", "Metadata"));
 
     /**
      * Imports a page from some PDF file as a Form XObject so it can be placed on another page
@@ -184,25 +188,25 @@ public class LayerUtility
         //Transform to FOP's user space
         //at.scale(1 / viewBox.getWidth(), 1 / viewBox.getHeight());
         at.translate(mediaBox.getLowerLeftX() - viewBox.getLowerLeftX(),
-            mediaBox.getLowerLeftY() - viewBox.getLowerLeftY());
+                mediaBox.getLowerLeftY() - viewBox.getLowerLeftY());
         switch (rotation)
         {
-            case 90:
-                at.scale(viewBox.getWidth() / viewBox.getHeight(), viewBox.getHeight() / viewBox.getWidth());
-                at.translate(0, viewBox.getWidth());
-            at.rotate(-Math.PI / 2.0);
-                break;
-            case 180:
-                at.translate(viewBox.getWidth(), viewBox.getHeight());
-            at.rotate(-Math.PI);
-                break;
-            case 270:
-                at.scale(viewBox.getWidth() / viewBox.getHeight(), viewBox.getHeight() / viewBox.getWidth());
-                at.translate(viewBox.getHeight(), 0);
-            at.rotate(Math.PI / 2.0);
-                break;
-            default:
-                //no additional transformations necessary
+        case 90:
+            at.scale(viewBox.getWidth() / viewBox.getHeight(), viewBox.getHeight() / viewBox.getWidth());
+            at.translate(0, viewBox.getWidth());
+            at.rotate(3 * Math.PI / 2); // 270
+            break;
+        case 180:
+            at.translate(viewBox.getWidth(), viewBox.getHeight());
+            at.rotate(2 * Math.PI / 2); // 180
+            break;
+        case 270:
+            at.scale(viewBox.getWidth() / viewBox.getHeight(), viewBox.getHeight() / viewBox.getWidth());
+            at.translate(viewBox.getHeight(), 0);
+            at.rotate(1 * Math.PI / 2); // 90
+            break;
+        default:
+            //no additional transformations necessary
         }
         //Compensate for Crop Boxes not starting at 0,0
         at.translate(-viewBox.getLowerLeftX(), -viewBox.getLowerLeftY());
@@ -240,8 +244,8 @@ public class LayerUtility
      * @throws IOException if an I/O error occurs
      */
     public PDOptionalContentGroup appendFormAsLayer(PDPage targetPage,
-        PDFormXObject form, AffineTransform transform,
-        String layerName) throws IOException
+            PDFormXObject form, AffineTransform transform,
+            String layerName) throws IOException
     {
         PDDocumentCatalog catalog = targetDoc.getDocumentCatalog();
         PDOptionalContentProperties ocprops = catalog.getOCProperties();
@@ -258,29 +262,30 @@ public class LayerUtility
         PDRectangle cropBox = targetPage.getCropBox();
         if ((cropBox.getLowerLeftX() < 0 || cropBox.getLowerLeftY() < 0) && transform.isIdentity())
         {
-            // PDFBOX-4044 
-            Log.w("PdfBox-Android", "Negative cropBox " + cropBox +
-                " and identity transform may make your form invisible");
+            // PDFBOX-4044
+            LOG.warn("Negative cropBox " + cropBox +
+                     " and identity transform may make your form invisible");
         }
 
         PDOptionalContentGroup layer = new PDOptionalContentGroup(layerName);
         ocprops.addGroup(layer);
 
-        PDPageContentStream contentStream = new PDPageContentStream(
-            targetDoc, targetPage, AppendMode.APPEND, !DEBUG);
-        contentStream.beginMarkedContent(COSName.OC, layer);
-        contentStream.saveGraphicsState();
-        contentStream.transform(new Matrix(transform));
-        contentStream.drawForm(form);
-        contentStream.restoreGraphicsState();
-        contentStream.endMarkedContent();
-        contentStream.close();
+        try (PDPageContentStream contentStream = new PDPageContentStream(
+                targetDoc, targetPage, AppendMode.APPEND, !DEBUG))
+        {
+            contentStream.beginMarkedContent(COSName.OC, layer);
+            contentStream.saveGraphicsState();
+            contentStream.transform(new Matrix(transform));
+            contentStream.drawForm(form);
+            contentStream.restoreGraphicsState();
+            contentStream.endMarkedContent();
+        }
 
         return layer;
     }
 
     private void transferDict(COSDictionary orgDict, COSDictionary targetDict, Set<String> filter)
-        throws IOException
+            throws IOException
     {
         for (Map.Entry<COSName, COSBase> entry : orgDict.entrySet())
         {
@@ -296,7 +301,7 @@ public class LayerUtility
      * Imports OCProperties from source document to target document so hidden layers can still be
      * hidden after import.
      *
-     * @param sourceDoc The source PDF document that contains the /OCProperties to be copied.
+     * @param srcDoc The source PDF document that contains the /OCProperties to be copied.
      * @throws IOException If an I/O error occurs.
      */
     private void importOcProperties(PDDocument srcDoc) throws IOException
@@ -314,7 +319,7 @@ public class LayerUtility
         if (dstOCProperties == null)
         {
             dstCatalog.setOCProperties(new PDOptionalContentProperties(
-                (COSDictionary) cloner.cloneForNewDocument(srcOCProperties)));
+                    cloner.cloneForNewDocument(srcOCProperties.getCOSObject())));
         }
         else
         {

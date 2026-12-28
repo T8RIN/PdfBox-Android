@@ -16,19 +16,18 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
-
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSString;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
+
+import java.io.IOException;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceDictionary;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceEntry;
@@ -62,7 +61,7 @@ public abstract class PDButton extends PDTerminalField
      *
      * @param acroForm The acroform.
      */
-    public PDButton(PDAcroForm acroForm)
+    PDButton(PDAcroForm acroForm)
     {
         super(acroForm);
         getCOSObject().setItem(COSName.FT, COSName.BTN);
@@ -91,22 +90,6 @@ public abstract class PDButton extends PDTerminalField
     }
 
     /**
-     * Set the push button bit.
-     *
-     * @deprecated use {@link com.tom_roush.pdfbox.pdmodel.interactive.form.PDPushButton} instead
-     * @param pushbutton if true the button field is treated as a push button field.
-     */
-    @Deprecated
-    public void setPushButton(boolean pushbutton)
-    {
-        getCOSObject().setFlag(COSName.FF, FLAG_PUSHBUTTON, pushbutton);
-        if (pushbutton)
-        {
-            setRadioButton(false);
-        }
-    }
-
-    /**
      * Determines if radio button bit is set.
      *
      * @return true if type of button field is a radio button.
@@ -114,22 +97,6 @@ public abstract class PDButton extends PDTerminalField
     public boolean isRadioButton()
     {
         return getCOSObject().getFlag(COSName.FF, FLAG_RADIO);
-    }
-
-    /**
-     * Set the radio button bit.
-     *
-     * @deprecated use {@link com.tom_roush.pdfbox.pdmodel.interactive.form.PDRadioButton} instead
-     * @param radiobutton if true the button field is treated as a radio button field.
-     */
-    @Deprecated
-    public void setRadioButton(boolean radiobutton)
-    {
-        getCOSObject().setFlag(COSName.FF, FLAG_RADIO, radiobutton);
-        if (radiobutton)
-        {
-            setPushButton(false);
-        }
     }
 
     /**
@@ -173,8 +140,7 @@ public abstract class PDButton extends PDTerminalField
     }
 
     /**
-     * Sets the selected option given its name. It also tries to update the visual appearance,
-     * unless {@link PDAcroForm#getNeedAppearances()} is true.
+     * Set the selected option given its name, and try to update the visual appearance.
      *
      * @param value Name of option to select
      * @throws IOException if the value could not be set
@@ -185,11 +151,10 @@ public abstract class PDButton extends PDTerminalField
     {
         checkValue(value);
 
-        // if there are export values/an Opt entry there is a different 
+        // if there are export values/an Opt entry there is a different
         // approach to setting the value
-        boolean hasExportValues = getExportValues().size() > 0;
-
-        if (hasExportValues) {
+        if (!getExportValues().isEmpty())
+        {
             updateByOption(value);
         }
         else
@@ -203,7 +168,7 @@ public abstract class PDButton extends PDTerminalField
     /**
      * Set the selected option given its index, and try to update the visual appearance.
      *
-     * NOTE: this method is only usable if there are export values and used for 
+     * NOTE: this method is only usable if there are export values and used for
      * radio buttons with FLAG_RADIOS_IN_UNISON not set.
      *
      * @param index index of option to be selected
@@ -216,7 +181,7 @@ public abstract class PDButton extends PDTerminalField
         if (exportValues.isEmpty() || index < 0 || index >= exportValues.size())
         {
             throw new IllegalArgumentException("index '" + index
-                + "' is not a valid index for the field " + getFullyQualifiedName()
+                    + "' is not a valid index for the field " + getFullyQualifiedName()
                     + ", valid indices are from 0 to " + (exportValues.size() - 1));
         }
 
@@ -224,7 +189,6 @@ public abstract class PDButton extends PDTerminalField
 
         applyChange();
     }
-
 
 
     /**
@@ -270,7 +234,7 @@ public abstract class PDButton extends PDTerminalField
      * <p>The export values are defined in the field dictionaries /Opt key.</p>
      *
      * <p>The option values are used to define the export values
-     * for the field to 
+     * for the field to
      * <ul>
      *  <li>hold values in non-Latin writing systems as name objects, which represent the field value, are limited
      *      to PDFDocEncoding
@@ -289,18 +253,16 @@ public abstract class PDButton extends PDTerminalField
 
         if (value instanceof COSString)
         {
-            String stringValue = ((COSString)value).getString();
+            String stringValue = ((COSString) value).getString();
             if (stringValue.isEmpty())
             {
                 return Collections.emptyList();
             }
-            List<String> array = new ArrayList<String>();
-            array.add(stringValue);
-            return array;
+            return Collections.singletonList(stringValue);
         }
         else if (value instanceof COSArray)
         {
-            return COSArrayList.convertCOSStringCOSArrayToList((COSArray)value);
+            return ((COSArray) value).toCOSStringStringList();
         }
         return Collections.emptyList();
     }
@@ -316,7 +278,7 @@ public abstract class PDButton extends PDTerminalField
         COSArray cosValues;
         if (values != null && !values.isEmpty())
         {
-            cosValues = COSArrayList.convertStringListToCOSStringCOSArray(values);
+            cosValues = COSArray.ofCOSStrings(values);
             getCOSObject().setItem(COSName.OPT, cosValues);
         }
         else
@@ -337,7 +299,7 @@ public abstract class PDButton extends PDTerminalField
             }
             PDAppearanceEntry appearanceEntry = appearance.getNormalAppearance();
             COSName value = getCOSObject().getCOSName(COSName.V);
-            if (((COSDictionary) appearanceEntry.getCOSObject()).containsKey(value))
+            if (appearanceEntry.getCOSObject().containsKey(value))
             {
                 widget.setAppearanceState(value);
             }
@@ -355,17 +317,17 @@ public abstract class PDButton extends PDTerminalField
      * a PDF name object. The Off value shall always be 'Off'. If not set or not part of the normal
      * appearance keys 'Off' is the default</p>
      *
-     * @return the potential values setting the check box to the On state. 
+     * @return the potential values setting the check box to the On state.
      *         If an empty Set is returned there is no appearance definition.
      */
     public Set<String> getOnValues()
     {
         // we need a set as the field can appear multiple times
-        Set<String> onValues = new LinkedHashSet<String>();
-
-        if (getExportValues().size() > 0)
+        Set<String> onValues = new LinkedHashSet<>();
+        List<String> exportValues = getExportValues();
+        if (!exportValues.isEmpty())
         {
-            onValues.addAll(getExportValues());
+            onValues.addAll(exportValues);
             return onValues;
         }
 
@@ -414,7 +376,6 @@ public abstract class PDButton extends PDTerminalField
         return "";
     }
 
-
     /**
      * Checks value.
      *
@@ -427,12 +388,12 @@ public abstract class PDButton extends PDTerminalField
         if (COSName.Off.getName().compareTo(value) != 0 && !onValues.contains(value))
         {
             throw new IllegalArgumentException("value '" + value
-                + "' is not a valid option for the field " + getFullyQualifiedName()
-                + ", valid values are: " + onValues + " and " + COSName.Off.getName());
+                    + "' is not a valid option for the field " + getFullyQualifiedName()
+                    + ", valid values are: " + onValues + " and " + COSName.Off.getName());
         }
     }
 
-    private void updateByValue(String value) throws IOException
+    private void updateByValue(String value)
     {
         // Find the matching appearance key from the first widget that has it
         COSName matchingKey = null;
@@ -445,8 +406,8 @@ public abstract class PDButton extends PDTerminalField
             {
                 continue;
             }
-            PDAppearanceEntry appearanceEntry = widget.getAppearance().getNormalAppearance();
-            COSDictionary appearanceDict = (COSDictionary) appearanceEntry.getCOSObject();
+            PDAppearanceEntry appearanceEntry = appearance.getNormalAppearance();
+            COSDictionary appearanceDict = appearanceEntry.getCOSObject();
 
             // Find the matching appearance key by searching through the actual keys
             // and comparing their decoded names. This handles encoding differences:
@@ -482,7 +443,6 @@ public abstract class PDButton extends PDTerminalField
             // Fall back to UTF-8 encoding if no match found in any widget
             getCOSObject().setName(COSName.V, value);
         }
-
     }
 
     /**
@@ -508,7 +468,7 @@ public abstract class PDButton extends PDTerminalField
         return null;
     }
 
-    private void updateByOption(String value) throws IOException
+    private void updateByOption(String value)
     {
         List<PDAnnotationWidget> widgets = getWidgets();
         List<String> options = getExportValues();
@@ -536,5 +496,4 @@ public abstract class PDButton extends PDTerminalField
             }
         }
     }
-
 }

@@ -16,16 +16,17 @@
  */
 package com.tom_roush.pdfbox.text;
 
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.io.OutputStream;
 
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts.FontName;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.common.PDStream;
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font;
-import com.tom_roush.pdfbox.util.Charsets;
 
 import org.junit.Test;
 
@@ -61,12 +62,12 @@ public class PDFTextStripperActualTextTest
     {
         PDPage page = new PDPage();
         PDResources resources = new PDResources();
-        resources.put(COSName.getPDFName("F1"), PDType1Font.HELVETICA);
+        resources.put(COSName.getPDFName("F1"), new PDType1Font(FontName.HELVETICA));
         page.setResources(resources);
         PDStream stream = new PDStream(document);
         try (OutputStream output = stream.createOutputStream())
         {
-            output.write(("BT /F1 12 Tf 50 700 Td " + text + " ET").getBytes(Charsets.US_ASCII));
+            output.write(("BT /F1 12 Tf 50 700 Td " + text + " ET").getBytes(StandardCharsets.US_ASCII));
         }
         page.setContents(stream);
         document.addPage(page);

@@ -21,6 +21,9 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts.FontName;
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.io.IOUtils;
@@ -40,7 +43,6 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -115,7 +117,7 @@ public class PDAcroFormTest
         try
         {
             byte[] pdfBytes =  createAcroFormWithMissingResourceInformation();
-            PDDocument pdfDocument = PDDocument.load(pdfBytes);
+            PDDocument pdfDocument = Loader.loadPDF(pdfBytes);
 
             // do a low level access to the AcroForm to avoid the generation of missing entries
             PDDocumentCatalog documentCatalog = pdfDocument.getDocumentCatalog();
@@ -146,7 +148,7 @@ public class PDAcroFormTest
         try
         {
             byte[] pdfBytes =  createAcroFormWithMissingResourceInformation();
-            PDDocument pdfDocument = PDDocument.load(pdfBytes);
+            PDDocument pdfDocument = Loader.loadPDF(pdfBytes);
             PDDocumentCatalog documentCatalog = pdfDocument.getDocumentCatalog();
 
             // this call shall trigger the generation of missing information
@@ -185,7 +187,7 @@ public class PDAcroFormTest
         try
         {
             byte[] pdfBytes =  createAcroFormWithMissingResourceInformation();
-            PDDocument pdfDocument = PDDocument.load(pdfBytes);
+            PDDocument pdfDocument = Loader.loadPDF(pdfBytes);
             PDDocumentCatalog documentCatalog = pdfDocument.getDocumentCatalog();
 
             // this call shall skip triggering the generation of missing information
@@ -293,7 +295,7 @@ public class PDAcroFormTest
         doc.save(baos);
         doc.close();
 
-        doc = PDDocument.load(baos.toByteArray());
+        doc = Loader.loadPDF(baos.toByteArray());
         acroForm2 = doc.getDocumentCatalog().getAcroForm();
         defaultResources = acroForm2.getDefaultResources();
         helv = defaultResources.getFont(COSName.HELV);
@@ -301,8 +303,10 @@ public class PDAcroFormTest
         assertNotNull(helv);
         assertNotNull(zadb);
         // make sure that font wasn't overwritten
-        assertNotEquals(PDType1Font.HELVETICA, helv);
-        assertNotEquals(PDType1Font.ZAPF_DINGBATS, zadb);
+        assertTrue(helv instanceof PDType1Font);
+        assertTrue(zadb instanceof PDType1Font);
+        assertEquals(FontName.HELVETICA.getName(), helv.getName());
+        assertEquals(FontName.ZAPF_DINGBATS.getName(), zadb.getName());
         doc.close();
     }
 
@@ -319,7 +323,7 @@ public class PDAcroFormTest
         PDDocument testPdf = null;
         try
         {
-            testPdf = PDDocument.load(new URL(sourceUrl).openStream());
+            testPdf = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(new URL(sourceUrl).openStream()));
             PDDocumentCatalog catalog = testPdf.getDocumentCatalog();
             boolean thrown = false;
             try

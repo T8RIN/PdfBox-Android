@@ -16,15 +16,14 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
+import com.tom_roush.harmony.awt.AWTColor;
 import java.io.IOException;
 
-import com.tom_roush.harmony.awt.AWTColor;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSFloat;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLine;
-
 import org.w3c.dom.Element;
 
 /**
@@ -151,7 +150,7 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param line array of 4 floats [x1, y1, x2, y2] line start and end points in default user space.
      */
-    public void setLine(float[] line)
+    public final void setLine(float[] line)
     {
         COSArray newLine = new COSArray();
         newLine.setFloatArray(line);
@@ -165,15 +164,8 @@ public class FDFAnnotationLine extends FDFAnnotation
      */
     public float[] getLine()
     {
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.L);
-        if (array != null)
-        {
-            return array.toFloatArray();
-        }
-        else
-        {
-            return null; // Should never happen as this is a required item
-        }
+        COSArray array = annot.getCOSArray(COSName.L);
+        return array != null ? array.toFloatArray() : null;
     }
 
     /**
@@ -181,23 +173,20 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param style The new style.
      */
-    public void setStartPointEndingStyle(String style)
+    public final void setStartPointEndingStyle(String style)
     {
-        if (style == null)
-        {
-            style = PDAnnotationLine.LE_NONE;
-        }
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.LE);
+        String actualStyle = style == null ? PDAnnotationLine.LE_NONE : style;
+        COSArray array = annot.getCOSArray(COSName.LE);
         if (array == null)
         {
             array = new COSArray();
-            array.add(COSName.getPDFName(style));
+            array.add(COSName.getPDFName(actualStyle));
             array.add(COSName.getPDFName(PDAnnotationLine.LE_NONE));
             annot.setItem(COSName.LE, array);
         }
         else
         {
-            array.setName(0, style);
+            array.setName(0, actualStyle);
         }
     }
 
@@ -208,14 +197,8 @@ public class FDFAnnotationLine extends FDFAnnotation
      */
     public String getStartPointEndingStyle()
     {
-        String retval = PDAnnotationLine.LE_NONE;
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.LE);
-        if (array != null)
-        {
-            retval = array.getName(0);
-        }
-
-        return retval;
+        COSArray array = annot.getCOSArray(COSName.LE);
+        return array != null ? array.getName(0) : PDAnnotationLine.LE_NONE;
     }
 
     /**
@@ -223,23 +206,20 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param style The new style.
      */
-    public void setEndPointEndingStyle(String style)
+    public final void setEndPointEndingStyle(String style)
     {
-        if (style == null)
-        {
-            style = PDAnnotationLine.LE_NONE;
-        }
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.LE);
+        String actualStyle = style == null ? PDAnnotationLine.LE_NONE : style;
+        COSArray array = annot.getCOSArray(COSName.LE);
         if (array == null)
         {
             array = new COSArray();
             array.add(COSName.getPDFName(PDAnnotationLine.LE_NONE));
-            array.add(COSName.getPDFName(style));
+            array.add(COSName.getPDFName(actualStyle));
             annot.setItem(COSName.LE, array);
         }
         else
         {
-            array.setName(1, style);
+            array.setName(1, actualStyle);
         }
     }
 
@@ -250,14 +230,8 @@ public class FDFAnnotationLine extends FDFAnnotation
      */
     public String getEndPointEndingStyle()
     {
-        String retval = PDAnnotationLine.LE_NONE;
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.LE);
-        if (array != null)
-        {
-            retval = array.getName(1);
-        }
-
-        return retval;
+        COSArray array = annot.getCOSArray(COSName.LE);
+        return array != null ? array.getName(1) : PDAnnotationLine.LE_NONE;
     }
 
     /**
@@ -265,7 +239,7 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param color The interior color of the line endings.
      */
-    public void setInteriorColor(AWTColor color)
+    public final void setInteriorColor(AWTColor color)
     {
         COSArray array = null;
         if (color != null)
@@ -292,7 +266,7 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param cap Boolean value.
      */
-    public void setCaption(boolean cap)
+    public final void setCaption(boolean cap)
     {
         annot.setBoolean(COSName.CAP, cap);
     }
@@ -322,7 +296,7 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param leaderLength length of the leader line
      */
-    public void setLeaderLength(float leaderLength)
+    public final void setLeaderLength(float leaderLength)
     {
         annot.setFloat(COSName.LL, leaderLength);
     }
@@ -342,7 +316,7 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param leaderExtend length of the leader line extensions
      */
-    public void setLeaderExtend(float leaderExtend)
+    public final void setLeaderExtend(float leaderExtend)
     {
         annot.setFloat(COSName.LLE, leaderExtend);
     }
@@ -362,7 +336,7 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param leaderOffset length of the leader line offset
      */
-    public void setLeaderOffset(float leaderOffset)
+    public final void setLeaderOffset(float leaderOffset)
     {
         annot.setFloat(COSName.LLO, leaderOffset);
     }
@@ -382,7 +356,7 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param captionStyle caption positioning
      */
-    public void setCaptionStyle(String captionStyle)
+    public final void setCaptionStyle(String captionStyle)
     {
         annot.setString(COSName.CP, captionStyle);
     }
@@ -392,9 +366,9 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param offset the horizontal offset of the caption
      */
-    public void setCaptionHorizontalOffset(float offset)
+    public final void setCaptionHorizontalOffset(float offset)
     {
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.CO);
+        COSArray array = annot.getCOSArray(COSName.CO);
         if (array == null)
         {
             array = new COSArray();
@@ -414,14 +388,8 @@ public class FDFAnnotationLine extends FDFAnnotation
      */
     public float getCaptionHorizontalOffset()
     {
-        float retval = 0.f;
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.CO);
-        if (array != null)
-        {
-            retval = array.toFloatArray()[0];
-        }
-
-        return retval;
+        COSArray array = annot.getCOSArray(COSName.CO);
+        return array != null ? array.toFloatArray()[0] : 0.f;
     }
 
     /**
@@ -429,9 +397,9 @@ public class FDFAnnotationLine extends FDFAnnotation
      *
      * @param offset vertical offset of the caption
      */
-    public void setCaptionVerticalOffset(float offset)
+    public final void setCaptionVerticalOffset(float offset)
     {
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.CO);
+        COSArray array = annot.getCOSArray(COSName.CO);
         if (array == null)
         {
             array = new COSArray();
@@ -451,12 +419,7 @@ public class FDFAnnotationLine extends FDFAnnotation
      */
     public float getCaptionVerticalOffset()
     {
-        float retval = 0.f;
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.CO);
-        if (array != null)
-        {
-            retval = array.toFloatArray()[1];
-        }
-        return retval;
+        COSArray array = annot.getCOSArray(COSName.CO);
+        return array != null ? array.toFloatArray()[1] : 0.f;
     }
 }

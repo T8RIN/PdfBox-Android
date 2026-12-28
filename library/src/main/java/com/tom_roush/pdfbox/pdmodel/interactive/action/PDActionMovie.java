@@ -18,7 +18,6 @@
 package com.tom_roush.pdfbox.pdmodel.interactive.action;
 
 import com.tom_roush.pdfbox.cos.COSDictionary;
-import com.tom_roush.pdfbox.cos.COSName;
 
 /**
  * @author Timur Kamalov
@@ -48,31 +47,4 @@ public class PDActionMovie extends PDAction
     {
         super(a);
     }
-
-    /**
-     * This will get the type of action that the actions dictionary describes. It must be Movie for
-     * a Movie action.
-     *
-     * @return The S entry of the specific Movie action dictionary.
-     * @deprecated use {@link #getSubType() }.
-     */
-    @Deprecated
-    public String getS()
-    {
-        return action.getNameAsString(COSName.S);
-    }
-
-    /**
-     * This will set the type of action that the actions dictionary describes. It must be Movie for
-     * a Movie action.
-     *
-     * @param s The Movie action.
-     * @deprecated use {@link #setSubType(java.lang.String) }.
-     */
-    @Deprecated
-    public void setS(String s)
-    {
-        action.setName(COSName.S, s);
-    }
-
 }

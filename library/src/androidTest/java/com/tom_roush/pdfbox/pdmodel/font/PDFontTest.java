@@ -20,10 +20,28 @@ package com.tom_roush.pdfbox.pdmodel.font;
 import android.content.Context;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.util.Log;
-
 import androidx.test.platform.app.InstrumentationRegistry;
-
+import com.tom_roush.fontbox.ttf.TTFParser;
+import com.tom_roush.fontbox.ttf.TrueTypeCollection;
+import com.tom_roush.fontbox.ttf.TrueTypeFont;
+import com.tom_roush.fontbox.util.autodetect.FontFileFinder;
+import com.tom_roush.pdfbox.Loader;
+import com.tom_roush.pdfbox.android.PDFBoxConfig;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+import com.tom_roush.pdfbox.android.TestResourceGenerator;
+import com.tom_roush.pdfbox.cos.COSArray;
+import com.tom_roush.pdfbox.cos.COSDictionary;
+import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.io.IOUtils;
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.io.RandomAccessReadBufferedFile;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.PDPage;
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
+import com.tom_roush.pdfbox.pdmodel.font.encoding.WinAnsiEncoding;
+import com.tom_roush.pdfbox.rendering.PDFRenderer;
+import com.tom_roush.pdfbox.text.PDFTextStripper;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -35,22 +53,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
-
-import com.tom_roush.fontbox.ttf.TTFParser;
-import com.tom_roush.fontbox.ttf.TrueTypeCollection;
-import com.tom_roush.fontbox.ttf.TrueTypeFont;
-import com.tom_roush.fontbox.util.autodetect.FontFileFinder;
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
-import com.tom_roush.pdfbox.android.TestResourceGenerator;
-import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.pdmodel.PDPage;
-import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
-import com.tom_roush.pdfbox.pdmodel.font.encoding.WinAnsiEncoding;
-import com.tom_roush.pdfbox.rendering.PDFRenderer;
-import com.tom_roush.pdfbox.text.PDFTextStripper;
-
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -96,7 +98,7 @@ public class PDFontTest
             IOUtils.copy(testContext.getAssets().open("pdfbox/com/tom_roush/pdfbox/pdmodel/font/F001u_3_7j.pdf"), os);
             os.close();
 
-            doc = PDDocument.load(pdf);
+            doc = Loader.loadPDF(pdf);
             PDFRenderer renderer = new PDFRenderer(doc);
             renderer.renderImage(0);
             // the allegation is that renderImage() will crash the JVM or hang
@@ -126,11 +128,11 @@ public class PDFontTest
         IOUtils.copy(testContext.getAssets().open("com/tom_roush/pdfbox/resources/ttf/LiberationSans-Regular.ttf"), os);
         os.close();
 
-        TrueTypeFont ttf1 = new TTFParser().parse(fontFile);
+        TrueTypeFont ttf1 = new TTFParser().parse(new RandomAccessReadBufferedFile(fontFile));
         testPDFBox3826checkFonts(testPDFBox3826createDoc(ttf1), fontFile);
         ttf1.close();
 
-        TrueTypeFont ttf2 = new TTFParser().parse(new FileInputStream(fontFile));
+        TrueTypeFont ttf2 = new TTFParser().parse(RandomAccessReadBuffer.createBufferFromStream(new FileInputStream(fontFile)));
         testPDFBox3826checkFonts(testPDFBox3826createDoc(ttf2), fontFile);
         ttf2.close();
     }
@@ -169,7 +171,7 @@ public class PDFontTest
         doc.save(outputFile);
         doc.close();
 
-        doc = PDDocument.load(outputFile);
+        doc = Loader.loadPDF(outputFile);
 
         font = (PDType1Font) doc.getPage(0).getResources().getFont(COSName.getPDFName("F1"));
         Assert.assertEquals(WinAnsiEncoding.INSTANCE, font.getEncoding());
@@ -194,18 +196,19 @@ public class PDFontTest
     @Test
     public void testPDFox4318() throws IOException
     {
+        PDType1Font bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
         try
         {
-            PDType1Font.HELVETICA_BOLD.encode("\u0080");
+            bold.encode("\u0080");
             Assert.fail("should have thrown IllegalArgumentException");
         }
         catch (IllegalArgumentException ex)
         {
         }
-        PDType1Font.HELVETICA_BOLD.encode("€");
+        bold.encode("€");
         try
         {
-            PDType1Font.HELVETICA_BOLD.encode("\u0080");
+            bold.encode("\u0080");
             Assert.fail("should have thrown IllegalArgumentException");
         }
         catch (IllegalArgumentException ex)
@@ -217,43 +220,35 @@ public class PDFontTest
     public void testFullEmbeddingTTC() throws IOException
     {
         FontFileFinder fff = new FontFileFinder();
-        TrueTypeCollection ttc = null;
+        File collection = null;
         for (URI uri : fff.find())
         {
             if (uri.getPath().endsWith(".ttc"))
             {
-                File file = new File(uri);
-                Log.i("PdfBox-Android", "TrueType collection file: " + file);
-                ttc = new TrueTypeCollection(file);
+                collection = new File(uri);
                 break;
             }
         }
-        assumeTrue("testFullEmbeddingTTC skipped, no .ttc files available", ttc != null);
+        assumeTrue("testFullEmbeddingTTC skipped, no .ttc files available", collection != null);
 
-        final List<String> names = new ArrayList<String>();
-        ttc.processAllFonts(new TrueTypeCollection.TrueTypeFontProcessor()
+        List<String> names = new ArrayList<>();
+        TrueTypeCollection.processAllFontHeaders(collection, header -> names.add(header.getName()));
+        Assert.assertFalse(names.isEmpty());
+        try (TrueTypeCollection ttc = new TrueTypeCollection(collection);
+             TrueTypeFont ttf = ttc.getFontByName(names.get(0));
+             PDDocument document = new PDDocument())
         {
-            @Override
-            public void process(TrueTypeFont ttf) throws IOException
+            Assert.assertNotNull(ttf);
+            try
             {
-                Log.i("PdfBox-Android", "TrueType font in collection: " + ttf.getName());
-                names.add(ttf.getName());
+                PDType0Font.load(document, ttf, false);
+                Assert.fail("Full embedding of a collection must be rejected");
             }
-        });
-
-        TrueTypeFont ttf = ttc.getFontByName(names.get(0)); // take the first one
-        Log.i("PdfBox-Android", "TrueType font used for test: " + ttf.getName());
-
-        try
-        {
-            PDType0Font.load(new PDDocument(), ttf, false);
+            catch (IOException ex)
+            {
+                Assert.assertEquals("Full embedding of TrueType font collections not supported", ex.getMessage());
+            }
         }
-        catch (IOException ex)
-        {
-            Assert.assertEquals("Full embedding of TrueType font collections not supported", ex.getMessage());
-            return;
-        }
-        Assert.fail("should have thrown IOException");
     }
 
     /**
@@ -267,7 +262,7 @@ public class PDFontTest
         File file = TestResourceGenerator.downloadTestResource(IN_DIR, "stringwidth.pdf",
             "https://issues.apache.org/jira/secure/attachment/13017227/stringwidth.pdf");
         assumeTrue(file.exists());
-        PDDocument doc = PDDocument.load(file);
+        PDDocument doc = Loader.loadPDF(file);
         PDPage page = doc.getPage(0);
         PDFont font = page.getResources().getFont(COSName.getPDFName("F70"));
         Assert.assertTrue(font.isDamaged());
@@ -278,7 +273,7 @@ public class PDFontTest
 
     private void testPDFBox3826checkFonts(byte[] byteArray, File fontFile) throws IOException
     {
-        PDDocument doc = PDDocument.load(byteArray);
+        PDDocument doc = Loader.loadPDF(byteArray);
 
         PDPage page2 = doc.getPage(0);
 
@@ -385,7 +380,7 @@ public class PDFontTest
 
         Assert.assertTrue(tempFontFile.delete());
 
-        doc = PDDocument.load(tempPdfFile);
+        doc = Loader.loadPDF(tempPdfFile);
         PDFTextStripper stripper = new PDFTextStripper();
         String extractedText = stripper.getText(doc);
         Assert.assertEquals(text, extractedText.trim());
@@ -405,7 +400,7 @@ public class PDFontTest
         PDDocument doc = new PDDocument();
         PDPage page = new PDPage();
         doc.addPage(page);
-        PDFont font1 = PDType1Font.HELVETICA;
+        PDFont font1 = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         PDFont font2 = PDType0Font.load(doc, testContext.getAssets().open(
             "com/tom_roush/pdfbox/resources/ttf/LiberationSans-Regular.ttf"));
 
@@ -425,7 +420,7 @@ public class PDFontTest
         doc.save(baos);
         doc.close();
 
-        doc = PDDocument.load(baos.toByteArray());
+        doc = Loader.loadPDF(baos.toByteArray());
         PDFTextStripper stripper = new PDFTextStripper();
         stripper.setLineSeparator("\n");
         String extractedText = stripper.getText(doc);
@@ -444,7 +439,7 @@ public class PDFontTest
         File fontFile = TestResourceGenerator.downloadTestResource(IN_DIR, "PDFBOX-5484.ttf", "https://issues.apache.org/jira/secure/attachment/13047577/PDFBOX-5484.ttf");
         assumeTrue(fontFile.exists());
 
-        TrueTypeFont ttf = new TTFParser().parse(fontFile);
+        TrueTypeFont ttf = new TTFParser().parse(new RandomAccessReadBufferedFile(fontFile));
         PDDocument doc = new PDDocument();
         PDTrueTypeFont tr = PDTrueTypeFont.load(doc, ttf, WinAnsiEncoding.INSTANCE);
         Path path1 = tr.getPath("oslash");
@@ -458,5 +453,126 @@ public class PDFontTest
 
         Assert.assertTrue(area1.equals(area2)); // assertEquals does not test equals()
         doc.close();
+    }
+
+    @Test
+    public void testNormalizedGlyphPaths() throws IOException
+    {
+        String resource = "com/tom_roush/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
+        try (TrueTypeFont ttf = new TTFParser().parse(RandomAccessReadBuffer.createBufferFromStream(testContext.getAssets().open(resource)));
+             PDDocument doc = new PDDocument())
+        {
+            float scale = 1000f / ttf.getUnitsPerEm();
+            PDTrueTypeFont simple = PDTrueTypeFont.load(doc, ttf, WinAnsiEncoding.INSTANCE);
+            checkNormalizedGlyph(simple, 'A', scale);
+
+            PDType0Font composite = PDType0Font.load(doc, ttf, true);
+            int code = composite.readCode(new ByteArrayInputStream(composite.encode("A")));
+            checkNormalizedGlyph(composite, code, scale);
+        }
+    }
+
+    private static void checkNormalizedGlyph(PDVectorFont font, int code, float scale) throws IOException
+    {
+        Assert.assertTrue(font.hasGlyph(code));
+        RectF raw = new RectF();
+        font.getPath(code).computeBounds(raw, true);
+        Assert.assertFalse(raw.isEmpty());
+
+        RectF bounds = new RectF();
+        for (int i = 0; i < 2; ++i)
+        {
+            // PDFBOX-5567: normalizing twice must not scale the cached glyph a second time.
+            font.getNormalizedPath(code).computeBounds(bounds, true);
+            Assert.assertEquals(raw.width() * scale, bounds.width(), 0.01f);
+            Assert.assertEquals(raw.height() * scale, bounds.height(), 0.01f);
+        }
+        font.getPath(code).computeBounds(bounds, true);
+        Assert.assertEquals(raw, bounds);
+    }
+
+    @Test
+    public void testStandard14Glyphs() throws IOException
+    {
+        Standard14Fonts.FontName name = Standard14Fonts.FontName.HELVETICA;
+        PDType1Font font = new PDType1Font(name);
+        Assert.assertTrue(font.hasGlyph('A'));
+        Assert.assertFalse(font.getNormalizedPath('A').isEmpty());
+        Assert.assertFalse(Standard14Fonts.getGlyphPath(name, "A").isEmpty());
+        Assert.assertTrue(Standard14Fonts.getGlyphPath(name, ".notdef").isEmpty());
+    }
+
+    @Test
+    public void testTimesSystemSerif() throws IOException
+    {
+        assumeTrue(new File("/system/fonts/NotoSerif-Regular.ttf").isFile());
+        PDFBoxConfig.FontLoadLevel previous = PDFBoxConfig.getFontLoadLevel();
+        try
+        {
+            PDFBoxConfig.setFontLoadLevel(PDFBoxConfig.FontLoadLevel.MINIMUM);
+            PDType1Font times = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN);
+            String name = times.getFontBoxFont().getName();
+            Assert.assertTrue(name, name.startsWith("NotoSerif"));
+            Assert.assertFalse(times.getNormalizedPath('A').isEmpty());
+            Assert.assertEquals(722, times.getWidth('A'), 0);
+            PDFBoxConfig.setFontLoadLevel(PDFBoxConfig.FontLoadLevel.NONE);
+            PDType1Font disabled = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN);
+            Assert.assertFalse(disabled.getFontBoxFont().getName().startsWith("NotoSerif"));
+        }
+        finally
+        {
+            PDFBoxConfig.setFontLoadLevel(previous);
+        }
+    }
+
+    @Test
+    public void testMissingCjkGlyphs() throws IOException
+    {
+        PDFBoxConfig.FontLoadLevel previous = PDFBoxConfig.getFontLoadLevel();
+        try
+        {
+            checkCjkGlyph("UniJIS-UTF16-H", "Japan1", COSName.CID_FONT_TYPE0, '日');
+            checkCjkGlyph("UniGB-UTF16-H", "GB1", COSName.CID_FONT_TYPE2, '中');
+            checkCjkGlyph("UniCNS-UTF16-H", "CNS1", COSName.CID_FONT_TYPE0, '華');
+            checkCjkGlyph("UniKS-UTF16-H", "Korea1", COSName.CID_FONT_TYPE2, '한');
+        }
+        finally
+        {
+            PDFBoxConfig.setFontLoadLevel(previous);
+        }
+    }
+
+    private void checkCjkGlyph(String encoding, String ordering, COSName subtype, char code)
+            throws IOException
+    {
+        PDFBoxConfig.setFontLoadLevel(PDFBoxConfig.FontLoadLevel.MINIMUM);
+        COSDictionary descendant = new COSDictionary();
+        descendant.setItem(COSName.SUBTYPE, subtype);
+        descendant.setName(COSName.BASE_FONT, "MissingCJK");
+        descendant.setItem(COSName.CIDSYSTEMINFO, new PDCIDSystemInfo("Adobe", ordering, 0));
+        COSArray descendants = new COSArray();
+        descendants.add(descendant);
+        COSDictionary dictionary = new COSDictionary();
+        dictionary.setItem(COSName.TYPE, COSName.FONT);
+        dictionary.setItem(COSName.SUBTYPE, COSName.TYPE0);
+        dictionary.setName(COSName.BASE_FONT, "MissingCJK");
+        dictionary.setName(COSName.ENCODING, encoding);
+        dictionary.setItem(COSName.DESCENDANT_FONTS, descendants);
+
+        PDType0Font font = new PDType0Font(dictionary);
+        Assert.assertEquals(String.valueOf(code), font.toUnicode(code));
+        Assert.assertTrue(encoding, font.hasGlyph(code));
+        Assert.assertFalse(font.getPath(code).isEmpty());
+        RectF bounds = new RectF();
+        font.getNormalizedPath(code).computeBounds(bounds, true);
+        float height = bounds.height() * font.getFontMatrix().getScaleY();
+        Assert.assertTrue(encoding, height > 0.5f && height < 1.2f);
+        Assert.assertTrue(bounds.bottom > -bounds.top);
+        Assert.assertTrue(font.getWidthFromFont(code) > 0);
+        Assert.assertEquals(1000, font.getWidth(code), 0);
+
+        PDFBoxConfig.setFontLoadLevel(PDFBoxConfig.FontLoadLevel.NONE);
+        Assert.assertFalse(font.hasGlyph(code));
+        Assert.assertEquals(1000, font.getWidth(code), 0);
     }
 }

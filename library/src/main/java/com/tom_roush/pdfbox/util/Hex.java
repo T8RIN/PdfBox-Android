@@ -17,13 +17,12 @@
 
 package com.tom_roush.pdfbox.util;
 
-import android.util.Log;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
+import org.bouncycastle.util.encoders.Base64;
+import org.bouncycastle.util.encoders.DecoderException;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 /**
  * Utility functions for hex encoding.
@@ -32,6 +31,8 @@ import java.lang.reflect.Method;
  */
 public final class Hex
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(Hex.class);
+
     /**
      * for hex conversion.
      *
@@ -45,6 +46,9 @@ public final class Hex
 
     /**
      * Returns a hex string of the given byte.
+     *
+     * @param b the byte to be converted
+     * @return the hex string representing the given byte
      */
     public static String getString(byte b)
     {
@@ -54,6 +58,9 @@ public final class Hex
 
     /**
      * Returns a hex string of the given byte array.
+     *
+     * @param bytes the bytes to be converted
+     * @return the hex string representing the given bytes
      */
     public static String getString(byte[] bytes)
     {
@@ -67,6 +74,9 @@ public final class Hex
 
     /**
      * Returns the bytes corresponding to the ASCII hex encoding of the given byte.
+     *
+     * @param b the byte to be converted
+     * @return the ASCII hex encoding of the given byte
      */
     public static byte[] getBytes(byte b)
     {
@@ -75,6 +85,9 @@ public final class Hex
 
     /**
      * Returns the bytes corresponding to the ASCII hex encoding of the given bytes.
+     *
+     * @param bytes the bytes to be converted
+     * @return the ASCII hex encoding of the given bytes
      */
     public static byte[] getBytes(byte[] bytes)
     {
@@ -89,6 +102,9 @@ public final class Hex
 
     /**
      * Returns the characters corresponding to the ASCII hex encoding of the given short.
+     *
+     * @param num the short value to be converted
+     * @return the ASCII hex encoding of the given short value
      */
     public static char[] getChars(short num)
     {
@@ -190,73 +206,14 @@ public final class Hex
      */
     public static byte[] decodeBase64(String base64Value)
     {
-        // https://stackoverflow.com/questions/469695/decode-base64-data-in-java
         try
         {
-            // jdk8 and higher? java.util.Base64.getDecoder().decode()
-            Class<?> b64Class = Class.forName("java.util.Base64");
-            Method getDecoderMethod = b64Class.getMethod("getDecoder");
-            Object base64Decoder = getDecoderMethod.invoke(b64Class);
-            Method decodeMethod = base64Decoder.getClass().getMethod("decode", String.class);
-            return (byte[]) decodeMethod.invoke(base64Decoder, base64Value.replaceAll("\\s", ""));
+            return Base64.decode(StringUtil.PATTERN_SPACE.matcher(base64Value).replaceAll(""));
         }
-        catch (ClassNotFoundException ex)
+        catch (DecoderException e)
         {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
+            throw new IllegalArgumentException("Invalid Base64 data", e);
         }
-        catch (IllegalAccessException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        catch (IllegalArgumentException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        catch (NoSuchMethodException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        catch (SecurityException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        catch (InvocationTargetException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        try
-        {
-            // up to java7? javax.xml.bind.DatatypeConverter.parseBase64Binary()
-            Class<?> datatypeConverterClass = Class.forName("javax.xml.bind.DatatypeConverter");
-            Method parseBase64BinaryMethod = datatypeConverterClass.getMethod("parseBase64Binary", String.class);
-            return (byte[]) parseBase64BinaryMethod.invoke(null, base64Value);
-        }
-        catch (ClassNotFoundException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        catch (IllegalAccessException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        catch (IllegalArgumentException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        catch (NoSuchMethodException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        catch (SecurityException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        catch (InvocationTargetException ex)
-        {
-            Log.d("PdfBox-Android", ex.getMessage(), ex);
-        }
-        Log.e("PdfBox-Android", "Can't decode base64 value, try adding javax.xml.bind:jaxb-api to your build");
-        return new byte[0];
     }
 
     /**
@@ -264,9 +221,8 @@ public final class Hex
      *
      * @param s A String with ASCII hex.
      * @return decoded byte array.
-     * @throws IOException
      */
-    public static byte[] decodeHex(String s) throws IOException
+    public static byte[] decodeHex(String s)
     {
         ByteArrayOutputStream baos = new ByteArrayOutputStream((s.length() + 1) / 2);
         int i = 0;
@@ -286,7 +242,7 @@ public final class Hex
                 else
                 {
                     String hexByte = s.substring(i, i + 2);
-                    Log.e("PdfBox-Android", "Can't parse " + hexByte + ", aborting decode");
+                    LOG.error("Can't parse " + hexByte + ", aborting decode");
                     break;
                 }
                 i += 2;

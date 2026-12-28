@@ -16,16 +16,21 @@
  */
 package com.tom_roush.pdfbox.pdfparser;
 
-import android.util.Log;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
-import java.nio.charset.CodingErrorAction;
 import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
@@ -39,29 +44,35 @@ import com.tom_roush.pdfbox.cos.COSNumber;
 import com.tom_roush.pdfbox.cos.COSObject;
 import com.tom_roush.pdfbox.cos.COSObjectKey;
 import com.tom_roush.pdfbox.cos.COSString;
-import com.tom_roush.pdfbox.util.Charsets;
+import com.tom_roush.pdfbox.io.RandomAccessRead;
 
 /**
- * This class is used to contain parsing logic that will be used by both the
- * PDFParser and the COSStreamParser.
+ * This class is used to contain parsing logic that will be used by all parsers.
  *
  * @author Ben Litchfield
  */
 public abstract class BaseParser
 {
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(BaseParser.class);
+
     private static final long OBJECT_NUMBER_THRESHOLD = 10000000000L;
 
     private static final long GENERATION_NUMBER_THRESHOLD = 65535;
 
-    private static final int MAX_LENGTH_LONG = Long.toString(Long.MAX_VALUE).length();
+    static final int MAX_LENGTH_LONG = Long.toString(Long.MAX_VALUE).length();
 
     private static final Charset ALTERNATIVE_CHARSET;
 
     private static final int MAX_RECURSION_DEPTH = 500;
-    private static final String MAX_RECURSION_MSG =
-            "Reached maximum recursion depth " + MAX_RECURSION_DEPTH;
+    private static final String MAX_RECUSRION_MSG = //
+            "Reached maximum recursion depth " + Integer.toString(MAX_RECURSION_DEPTH);
 
     private int recursionDepth = 0;
+
+    private final Map<Long, COSObjectKey> keyCache = new HashMap<>();
 
     static
     {
@@ -71,21 +82,16 @@ public abstract class BaseParser
         {
             cs = Charset.forName(charsetName);
         }
-        catch (IllegalArgumentException e)
+        catch (IllegalArgumentException | UnsupportedOperationException e)
         {
-            cs = Charsets.ISO_8859_1;
-            Log.w("PdfBox-Android", "Charset is not supported: " + charsetName + ", falling back to " + cs.name(), e);
-        }
-        catch (UnsupportedOperationException e)
-        {
-            cs = Charsets.ISO_8859_1;
-            Log.w("PdfBox-Android", "Charset is not supported: " + charsetName + ", falling back to " + cs.name(), e);
+            cs = StandardCharsets.ISO_8859_1;
+            LOG.warn("Charset is not supported: " + charsetName + ", falling back to " + cs.name(), e);
         }
         ALTERNATIVE_CHARSET = cs;
     }
 
     // CharSetDecoders are not threadsafe so not static
-    private final CharsetDecoder utf8Decoder = Charsets.UTF_8.newDecoder()
+    private final CharsetDecoder utf8Decoder = StandardCharsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT);
 
@@ -122,15 +128,15 @@ public abstract class BaseParser
     /**
      * This is a string constant that will be used for comparisons.
      */
-    private static final String TRUE = "true";
+    private static final char[] TRUE = new char[] { 't', 'r', 'u', 'e' };
     /**
      * This is a string constant that will be used for comparisons.
      */
-    private static final String FALSE = "false";
+    private static final char[] FALSE = new char[] { 'f', 'a', 'l', 's', 'e' };
     /**
      * This is a string constant that will be used for comparisons.
      */
-    private static final String NULL = "null";
+    private static final char[] NULL = new char[] { 'n', 'u', 'l', 'l' };
 
     /**
      * ASCII code for line feed.
@@ -147,7 +153,7 @@ public abstract class BaseParser
     /**
      * This is the stream that will be read from.
      */
-    final SequentialSource seqSource;
+    protected final RandomAccessRead source;
 
     /**
      * This is the document that will be parsed.
@@ -157,16 +163,46 @@ public abstract class BaseParser
     /**
      * Default constructor.
      */
-    BaseParser(SequentialSource pdfSource)
+    BaseParser(RandomAccessRead pdfSource)
     {
-        this.seqSource = pdfSource;
+        this.source = pdfSource;
     }
 
     private static boolean isHexDigit(char ch)
     {
         return isDigit(ch) ||
-            (ch >= 'a' && ch <= 'f') ||
-            (ch >= 'A' && ch <= 'F');
+        (ch >= 'a' && ch <= 'f') ||
+        (ch >= 'A' && ch <= 'F');
+    }
+
+    /**
+     * Returns the object key for the given combination of object and generation number. The object key from the cross
+     * reference table/stream will be reused if available. Otherwise a newly created object will be returned.
+     *
+     * @param num the given object number
+     * @param gen the given generation number
+     *
+     * @return the COS object key
+     */
+    protected COSObjectKey getObjectKey(long num, int gen)
+    {
+        if (document == null || document.getXrefTable().isEmpty())
+        {
+            return new COSObjectKey(num, gen);
+        }
+        // use a cache to get the COSObjectKey as iterating over the xref-table-map gets slow for big pdfs
+        // in the long run we have to overhaul the object pool or even better remove it
+        Map<COSObjectKey, Long> xrefTable = document.getXrefTable();
+        if (xrefTable.size() > keyCache.size())
+        {
+            for (COSObjectKey key : xrefTable.keySet())
+            {
+                keyCache.putIfAbsent(key.getInternalHash(), key);
+            }
+        }
+        long internalHashCode = COSObjectKey.computeInternalHash(num, gen);
+        COSObjectKey foundKey = keyCache.get(internalHashCode);
+        return foundKey != null ? foundKey : new COSObjectKey(num, gen);
     }
 
     /**
@@ -178,51 +214,52 @@ public abstract class BaseParser
      */
     private COSBase parseCOSDictionaryValue() throws IOException
     {
-        long numOffset = seqSource.getPosition();
+        long numOffset = source.getPosition();
         COSBase value = parseDirObject();
         skipSpaces();
         // proceed if the given object is a number and the following is a number as well
-        if ((!(value instanceof COSNumber) || !isDigit()))
+        if (!(value instanceof COSNumber) || !isDigit())
         {
             return value;
         }
         // read the remaining information of the object number
-        long genOffset = seqSource.getPosition();
+        long genOffset = source.getPosition();
         COSBase generationNumber = parseDirObject();
         skipSpaces();
         readExpectedChar('R');
         if (!(value instanceof COSInteger))
         {
-            Log.e("PdfBox-Android", "expected number, actual=" + value + " at offset " + numOffset);
+            LOG.error("expected number, actual=" + value + " at offset " + numOffset);
             return COSNull.NULL;
         }
         if (!(generationNumber instanceof COSInteger))
         {
-            Log.e("PdfBox-Android", "expected number, actual=" + generationNumber + " at offset " + genOffset);
+            LOG.error("expected number, actual=" + generationNumber + " at offset " + genOffset);
             return COSNull.NULL;
         }
         long objNumber = ((COSInteger) value).longValue();
         if (objNumber <= 0)
         {
-            Log.w("PdfBox-Android", "invalid object number value =" + objNumber + " at offset " + numOffset);
+            LOG.warn("invalid object number value =" + objNumber + " at offset " + numOffset);
             return COSNull.NULL;
         }
         int genNumber = ((COSInteger) generationNumber).intValue();
         if (genNumber < 0)
         {
-            Log.e("PdfBox-Android", "invalid generation number value =" + genNumber + " at offset " + numOffset);
+            LOG.error("invalid generation number value =" + genNumber + " at offset " + numOffset);
             return COSNull.NULL;
         }
         // dereference the object
-        return getObjectFromPool(new COSObjectKey(objNumber, genNumber));
+        return getObjectFromPool(getObjectKey(objNumber, genNumber));
     }
 
     private COSBase getObjectFromPool(COSObjectKey key) throws IOException
     {
         if (document == null)
         {
-            throw new IOException("object reference " + key + " at offset " + seqSource.getPosition()
-                + " in content stream");
+            throw new IOException("object reference " + key + " at offset " + source
+                    .getPosition()
+                    + " in content stream");
         }
         return document.getObjectFromPool(key);
     }
@@ -230,31 +267,32 @@ public abstract class BaseParser
     /**
      * This will parse a PDF dictionary.
      *
+     * @param isDirect indicates whether the dictionary to be read is a direct object
      * @return The parsed dictionary, never null.
      *
      * @throws IOException If there is an error reading the stream.
      */
-    protected COSDictionary parseCOSDictionary() throws IOException
+    protected COSDictionary parseCOSDictionary(boolean isDirect) throws IOException
     {
         try
         {
             recursionDepth++;
             if (recursionDepth > MAX_RECURSION_DEPTH)
             {
-                throw new IOException(MAX_RECURSION_MSG);
+                throw new IOException(MAX_RECUSRION_MSG);
             }
             readExpectedChar('<');
             readExpectedChar('<');
             skipSpaces();
             COSDictionary obj = new COSDictionary();
-            boolean done = false;
-            while (!done)
+            obj.setDirect(isDirect);
+            while (true)
             {
                 skipSpaces();
-                char c = (char) seqSource.peek();
+                char c = (char) source.peek();
                 if (c == '>')
                 {
-                    done = true;
+                    break;
                 }
                 else if (c == '/')
                 {
@@ -268,8 +306,8 @@ public abstract class BaseParser
                 else
                 {
                     // invalid dictionary, we were expecting a /Name, read until the end or until we can recover
-                    Log.w("PdfBox-Android", "Invalid dictionary, found: '" + c + "' but expected: '/' at offset "
-                            + seqSource.getPosition());
+                    LOG.warn("Invalid dictionary, found: '" + c + "' but expected: '/' at offset "
+                            + source.getPosition());
                     if (readUntilEndOfCOSDictionary())
                     {
                         // we couldn't recover
@@ -284,8 +322,8 @@ public abstract class BaseParser
             }
             catch (IOException exception)
             {
-                Log.w("PdfBox-Android", "Invalid dictionary, can't find end of dictionary at offset "
-                        + seqSource.getPosition());
+                LOG.warn("Invalid dictionary, can't find end of dictionary at offset "
+                        + source.getPosition());
             }
             return obj;
         }
@@ -306,23 +344,24 @@ public abstract class BaseParser
      */
     private boolean readUntilEndOfCOSDictionary() throws IOException
     {
-        int c = seqSource.read();
+        int c = source.read();
         while (c != -1 && c != '/' && c != '>')
         {
             // in addition to stopping when we find / or >, we also want
             // to stop when we find endstream or endobj.
             if (c == E)
             {
-                c = seqSource.read();
+                c = source.read();
                 if (c == N)
                 {
-                    c = seqSource.read();
+                    c = source.read();
                     if (c == D)
                     {
-                        c = seqSource.read();
-                        boolean isStream = c == S && seqSource.read() == T && seqSource.read() == R
-                            && seqSource.read() == E && seqSource.read() == A && seqSource.read() == M;
-                        boolean isObj = !isStream && c == O && seqSource.read() == B && seqSource.read() == J;
+                        c = source.read();
+                        boolean isStream = c == S && source.read() == T && source.read() == R
+                                && source.read() == E && source.read() == A && source.read() == M;
+                        boolean isObj = !isStream && c == O && source.read() == B
+                                && source.read() == J;
                         if (isStream || isObj)
                         {
                             // we're done reading this object!
@@ -331,13 +370,13 @@ public abstract class BaseParser
                     }
                 }
             }
-            c = seqSource.read();
+            c = source.read();
         }
         if (c == -1)
         {
             return true;
         }
-        seqSource.unread(c);
+        source.rewind(1);
         return false;
     }
 
@@ -346,18 +385,18 @@ public abstract class BaseParser
         COSName key = parseCOSName();
         if (key == null || key.getName().isEmpty())
         {
-            Log.w("PdfBox-Android", "Empty COSName at offset " + seqSource.getPosition());
+            LOG.warn("Empty COSName at offset " + source.getPosition());
         }
         COSBase value = parseCOSDictionaryValue();
         skipSpaces();
         if (value == null)
         {
-            Log.w("PdfBox-Android", "Bad dictionary declaration at offset " + seqSource.getPosition());
+            LOG.warn("Bad dictionary declaration at offset " + source.getPosition());
             return false;
         }
-        else if (value instanceof COSInteger && !((COSInteger)value).isValid())
+        else if (value instanceof COSInteger && !((COSInteger) value).isValid())
         {
-            Log.w("PdfBox-Android", "Skipped out of range number value at offset " + seqSource.getPosition());
+            LOG.warn("Skipped out of range number value at offset " + source.getPosition());
         }
         else
         {
@@ -378,18 +417,18 @@ public abstract class BaseParser
         //PDF Ref 3.2.7 A stream must be followed by either
         //a CRLF or LF but nothing else.
 
-        int whitespace = seqSource.read();
+        int whitespace = source.read();
 
         //see brother_scan_cover.pdf, it adds whitespaces
         //after the stream but before the start of the
         //data, so just read those first
         while (ASCII_SPACE == whitespace)
         {
-            whitespace = seqSource.read();
+            whitespace = source.read();
         }
         if (!skipLinebreak(whitespace))
         {
-            seqSource.unread(whitespace);
+            source.rewind(1);
         }
     }
 
@@ -402,11 +441,10 @@ public abstract class BaseParser
      */
     protected boolean skipLinebreak() throws IOException
     {
-        int whitespace = seqSource.read();
         // a line break is a CR, or LF or CRLF
-        if (!skipLinebreak(whitespace))
+        if (!skipLinebreak(source.read()))
         {
-            seqSource.unread(whitespace);
+            source.rewind(1);
             return false;
         }
         return true;
@@ -426,10 +464,10 @@ public abstract class BaseParser
         // a line break is a CR, or LF or CRLF
         if (isCR(linebreak))
         {
-            int next = seqSource.read();
+            int next = source.read();
             if (!isLF(next))
             {
-                seqSource.unread(next);
+                source.rewind(1);
             }
         }
         else if (!isLF(linebreak))
@@ -460,7 +498,15 @@ public abstract class BaseParser
         }
         // Check the next 3 bytes if available
         byte[] nextThreeBytes = new byte[3];
-        int amountRead = seqSource.read(nextThreeBytes);
+        int amountRead = source.read(nextThreeBytes);
+        if (amountRead > 0)
+        {
+            source.rewind(amountRead);
+        }
+        if (amountRead < 3)
+        {
+            return bracesParameter;
+        }
         // The following cases are valid indicators for the end of the string
         // 1. Next line contains another COSObject: CR + LF + '/'
         // 2. COSDictionary ends in the next line: CR + LF + '>'
@@ -468,14 +514,6 @@ public abstract class BaseParser
         // 4. COSDictionary ends in the next line: LF + '>'
         // 5. Next line contains another COSObject: CR + '/'
         // 6. COSDictionary ends in the next line: CR + '>'
-        if (amountRead > 0)
-        {
-            seqSource.unread(nextThreeBytes, 0, amountRead);
-        }
-        if (amountRead < 3)
-        {
-            return bracesParameter;
-        }
         if (((nextThreeBytes[0] == ASCII_CR || nextThreeBytes[0] == ASCII_LF)
                 && (nextThreeBytes[1] == '/' || nextThreeBytes[1] == '>')) //
                 || //
@@ -497,7 +535,7 @@ public abstract class BaseParser
      */
     protected COSString parseCOSString() throws IOException
     {
-        char nextChar = (char) seqSource.read();
+        char nextChar = (char) source.read();
         if (nextChar == '<')
         {
             return parseCOSHexString();
@@ -505,14 +543,14 @@ public abstract class BaseParser
         else if (nextChar != '(')
         {
             throw new IOException( "parseCOSString string should start with '(' or '<' and not '" +
-                nextChar + "' at offset " + seqSource.getPosition());
+                    nextChar + "' at offset " + source.getPosition());
         }
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
 
         // This is the number of braces read
         int braces = 1;
-        int c = seqSource.read();
+        int c = source.read();
         while( braces > 0 && c != -1)
         {
             char ch = (char)c;
@@ -536,7 +574,7 @@ public abstract class BaseParser
             else if( ch == '\\' )
             {
                 //patched by ram
-                char next = (char) seqSource.read();
+                char next = (char) source.read();
                 switch(next)
                 {
                     case 'n':
@@ -556,7 +594,7 @@ public abstract class BaseParser
                         break;
                     case ')':
                         // PDFBox 276 /Title (c:\)
-                        braces = checkForEndOfString(braces);
+                    braces = checkForEndOfString(braces);
                         if( braces != 0 )
                         {
                             out.write(next);
@@ -573,10 +611,10 @@ public abstract class BaseParser
                     case ASCII_LF:
                     case ASCII_CR:
                         //this is a break in the line so ignore it and the newline and continue
-                        c = seqSource.read();
+                        c = source.read();
                         while( isEOL(c) && c != -1)
                         {
-                            c = seqSource.read();
+                            c = source.read();
                         }
                         nextc = c;
                         break;
@@ -590,12 +628,12 @@ public abstract class BaseParser
                     case '7':
                         StringBuilder octal = new StringBuilder();
                         octal.append( next );
-                        c = seqSource.read();
+                        c = source.read();
                         char digit = (char)c;
                         if( digit >= '0' && digit <= '7' )
                         {
                             octal.append( digit );
-                            c = seqSource.read();
+                            c = source.read();
                             digit = (char)c;
                             if( digit >= '0' && digit <= '7' )
                             {
@@ -638,12 +676,12 @@ public abstract class BaseParser
             }
             else
             {
-                c = seqSource.read();
+                c = source.read();
             }
         }
         if (c != -1)
         {
-            seqSource.unread(c);
+            source.rewind(1);
         }
         return new COSString(out.toByteArray());
     }
@@ -665,7 +703,7 @@ public abstract class BaseParser
         final StringBuilder sBuf = new StringBuilder();
         while( true )
         {
-            int c = seqSource.read();
+            int c = source.read();
             if ( isHexDigit((char)c) )
             {
                 sBuf.append( (char) c );
@@ -679,8 +717,8 @@ public abstract class BaseParser
                 throw new IOException( "Missing closing bracket for hex string. Reached EOS." );
             }
             else if ( ( c == ' ' ) || ( c == '\n' ) ||
-                ( c == '\t' ) || ( c == '\r' ) ||
-                ( c == '\b' ) || ( c == '\f' ) )
+                    ( c == '\t' ) || ( c == '\r' ) ||
+                    ( c == '\b' ) || ( c == '\f' ) )
             {
                 continue;
             }
@@ -696,7 +734,7 @@ public abstract class BaseParser
                 // read till the closing bracket was found
                 do
                 {
-                    c = seqSource.read();
+                    c = source.read();
                 }
                 while ( c != '>' && c >= 0 );
 
@@ -729,69 +767,71 @@ public abstract class BaseParser
             recursionDepth++;
             if (recursionDepth > MAX_RECURSION_DEPTH)
             {
-                throw new IOException(MAX_RECURSION_MSG);
+                throw new IOException(MAX_RECUSRION_MSG);
             }
-            long startPosition = seqSource.getPosition();
+            long startPosition = source.getPosition();
             readExpectedChar('[');
             COSArray po = new COSArray();
             COSBase pbo;
             skipSpaces();
             int i;
-            while (((i = seqSource.peek()) > 0) && ((char) i != ']'))
+            while (((i = source.peek()) > 0) && ((char) i != ']'))
             {
                 pbo = parseDirObject();
-                if (pbo instanceof COSObject)
+                if( pbo instanceof COSObject )
                 {
+                    // the current empty COSObject is replaced with the correct one
+                    pbo = null;
                     // We have to check if the expected values are there or not PDFBOX-385
-                    if (po.size() > 0 && po.get(po.size() - 1) instanceof COSInteger)
+                    if (po.size() > 1 && po.get(po.size() - 1) instanceof COSInteger)
                     {
-                        COSInteger genNumber = (COSInteger) po.remove(po.size() - 1);
+                        COSInteger genNumber = (COSInteger)po.remove( po.size() -1 );
                         if (po.size() > 0 && po.get(po.size() - 1) instanceof COSInteger)
                         {
-                            COSInteger number = (COSInteger) po.remove(po.size() - 1);
-                            COSObjectKey key = new COSObjectKey(number.longValue(),
-                                    genNumber.intValue());
-                            pbo = getObjectFromPool(key);
-                        }
-                        else
-                        {
-                            // the object reference is somehow wrong
-                            pbo = null;
+                            COSInteger number = (COSInteger)po.remove( po.size() -1 );
+                            if (number.longValue() >= 0 && genNumber.intValue() >= 0)
+                            {
+                                COSObjectKey key = getObjectKey(number.longValue(),
+                                        genNumber.intValue());
+                                pbo = getObjectFromPool(key);
+                            }
+                            else
+                            {
+                                LOG.warn("Invalid value(s) for an object key " + number.longValue()
+                                        + " " + genNumber.intValue());
+                            }
                         }
                     }
-                    else
-                    {
-                        pbo = null;
-                    }
                 }
-                if (pbo != null)
+                // something went wrong
+                if (pbo == null)
                 {
-                    po.add(pbo);
-                }
-                else
-                {
-                    // it could be a bad object in the array which is just skipped
-                    Log.w("PdfBox-Android", "Corrupt array element at offset " + seqSource.getPosition()
+                    //it could be a bad object in the array which is just skipped
+                    LOG.warn("Corrupt array element at offset " + source.getPosition()
                             + ", start offset: " + startPosition);
                     String isThisTheEnd = readString();
                     // return immediately if a corrupt element is followed by another array
                     // to avoid a possible infinite recursion as most likely the whole array is corrupted
-                    if (isThisTheEnd.isEmpty() && seqSource.peek() == '[')
+                    if (isThisTheEnd.isEmpty() && source.peek() == '[')
                     {
                         return po;
                     }
-                    seqSource.unread(isThisTheEnd.getBytes(Charsets.ISO_8859_1));
+                    source.rewind(isThisTheEnd.getBytes(StandardCharsets.ISO_8859_1).length);
                     // This could also be an "endobj" or "endstream" which means we can assume that
                     // the array has ended.
-                    if (ENDOBJ_STRING.equals(isThisTheEnd) || ENDSTREAM_STRING.equals(isThisTheEnd))
+                    if(ENDOBJ_STRING.equals(isThisTheEnd) || ENDSTREAM_STRING.equals(isThisTheEnd))
                     {
                         return po;
                     }
                 }
+                else
+                {
+                    po.add(pbo);
+                }
                 skipSpaces();
             }
             // read ']'
-            seqSource.read();
+            source.read();
             skipSpaces();
             return po;
         }
@@ -809,9 +849,27 @@ public abstract class BaseParser
      */
     protected boolean isEndOfName(int ch)
     {
-        return ch == ASCII_SPACE || ch == ASCII_CR || ch == ASCII_LF || ch == 9 || ch == '>' ||
-            ch == '<' || ch == '[' || ch =='/' || ch ==']' || ch ==')' || ch =='(' ||
-            ch == 0 || ch == '\f' || ch == '%';
+        switch (ch)
+        {
+        case ASCII_SPACE:
+        case ASCII_CR:
+        case ASCII_LF:
+        case 9:
+        case '>':
+        case '<':
+        case '[':
+        case '/':
+        case ']':
+        case ')':
+        case '(':
+        case 0:
+        case '\f':
+        case '%':
+        case -1:
+            return true;
+        default:
+            return false;
+        }
     }
 
     /**
@@ -824,14 +882,14 @@ public abstract class BaseParser
     {
         readExpectedChar('/');
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        int c = seqSource.read();
-        while (c != -1)
+        int c = source.read();
+        while (!isEndOfName(c))
         {
-            int ch = c;
+            final int ch = c;
             if (ch == '#')
             {
-                int ch1 = seqSource.read();
-                int ch2 = seqSource.read();
+                int ch1 = source.read();
+                int ch2 = source.read();
                 // Prior to PDF v1.2, the # was not a special character.  Also,
                 // it has been observed that various PDF tools do not follow the
                 // spec with respect to the # escape, even though they report
@@ -849,35 +907,31 @@ public abstract class BaseParser
                     {
                         throw new IOException("Error: expected hex digit, actual='" + hex + "'", e);
                     }
-                    c = seqSource.read();
+                    c = source.read();
                 }
                 else
                 {
                     // check for premature EOF
                     if (ch2 == -1 || ch1 == -1)
                     {
-                        Log.e("PdfBox-Android", "Premature EOF in BaseParser#parseCOSName");
+                        LOG.error("Premature EOF in BaseParser#parseCOSName");
                         c = -1;
                         break;
                     }
-                    seqSource.unread(ch2);
+                    source.rewind(1);
                     c = ch1;
                     buffer.write(ch);
                 }
             }
-            else if (isEndOfName(ch))
-            {
-                break;
-            }
             else
             {
                 buffer.write(ch);
-                c = seqSource.read();
+                c = source.read();
             }
         }
         if (c != -1)
         {
-            seqSource.unread(c);
+            source.rewind(1);
         }
 
         return COSName.getPDFName(buffer.toByteArray());
@@ -898,55 +952,10 @@ public abstract class BaseParser
         catch (CharacterCodingException e)
         {
             // some malformed PDFs don't use UTF-8 see PDFBOX-3347
-            Log.d("PdfBox-Android", "Buffer could not be decoded using StandardCharsets.UTF_8 - "
+            LOG.debug("Buffer could not be decoded using StandardCharsets.UTF_8 - "
                     + "trying " + ALTERNATIVE_CHARSET.name(), e);
             return buffer.toString(ALTERNATIVE_CHARSET.name());
         }
-    }
-
-    /**
-     * This will parse a boolean object from the stream.
-     *
-     * @return The parsed boolean object.
-     *
-     * @throws IOException If an IO error occurs during parsing.
-     */
-    protected COSBoolean parseBoolean() throws IOException
-    {
-        COSBoolean retval;
-        char c = (char) seqSource.peek();
-        if( c == 't' )
-        {
-            String trueString = new String( seqSource.readFully( 4 ), Charsets.ISO_8859_1 );
-            if( !trueString.equals( TRUE ) )
-            {
-                throw new IOException( "Error parsing boolean: expected='true' actual='" + trueString
-                    + "' at offset " + seqSource.getPosition());
-            }
-            else
-            {
-                retval = COSBoolean.TRUE;
-            }
-        }
-        else if( c == 'f' )
-        {
-            String falseString = new String( seqSource.readFully( 5 ), Charsets.ISO_8859_1 );
-            if( !falseString.equals( FALSE ) )
-            {
-                throw new IOException( "Error parsing boolean: expected='true' actual='" + falseString
-                    + "' at offset " + seqSource.getPosition());
-            }
-            else
-            {
-                retval = COSBoolean.FALSE;
-            }
-        }
-        else
-        {
-            throw new IOException( "Error parsing boolean expected='t or f' actual='" + c
-                + "' at offset " + seqSource.getPosition());
-        }
-        return retval;
     }
 
     /**
@@ -963,19 +972,19 @@ public abstract class BaseParser
             recursionDepth++;
             if (recursionDepth > MAX_RECURSION_DEPTH)
             {
-                throw new IOException(MAX_RECURSION_MSG);
+                throw new IOException(MAX_RECUSRION_MSG);
             }
             skipSpaces();
-            char c = (char) seqSource.peek();
-            switch (c)
+            char c = (char) source.peek();
+            switch(c)
             {
             case '<':
                 // pull off first left bracket
-                int leftBracket = seqSource.read();
+                source.read();
                 // check for second left bracket
-                c = (char) seqSource.peek();
-                seqSource.unread(leftBracket);
-                return c == '<' ? parseCOSDictionary() : parseCOSString();
+                c = (char) source.peek();
+                source.rewind(1);
+                return c == '<' ? parseCOSDictionary(true) : parseCOSString();
             case '[':
                 // array
                 return parseCOSArray();
@@ -986,63 +995,47 @@ public abstract class BaseParser
                 return parseCOSName();
             case 'n':
                 // null
-                readExpectedString(NULL);
+                readExpectedString(NULL, false);
                 return COSNull.NULL;
             case 't':
-                String trueString = new String(seqSource.readFully(4), Charsets.ISO_8859_1);
-                if (trueString.equals(TRUE))
-                {
-                    return COSBoolean.TRUE;
-                }
-                else
-                {
-                    throw new IOException("expected true actual='" + trueString + "' " + seqSource
-                            + "' at offset " + seqSource.getPosition());
-                }
+                readExpectedString(TRUE, false);
+                return COSBoolean.TRUE;
             case 'f':
-                String falseString = new String(seqSource.readFully(5), Charsets.ISO_8859_1);
-                if (falseString.equals(FALSE))
-                {
-                    return COSBoolean.FALSE;
-                }
-                else
-                {
-                    throw new IOException("expected false actual='" + falseString + "' " + seqSource
-                            + "' at offset " + seqSource.getPosition());
-                }
+                readExpectedString(FALSE, false);
+                return COSBoolean.FALSE;
             case 'R':
-                seqSource.read();
+                source.read();
                 return new COSObject(null);
-            case (char) -1:
+            case (char)-1:
                 return null;
             default:
-                if (Character.isDigit(c) || c == '-' || c == '+' || c == '.')
+                if( Character.isDigit(c) || c == '-' || c == '+' || c == '.')
                 {
                     return parseCOSNumber();
                 }
                 // This is not suppose to happen, but we will allow for it
                 // so we are more compatible with POS writers that don't
                 // follow the spec
-                long startOffset = seqSource.getPosition();
+                long startOffset = source.getPosition();
                 String badString = readString();
                 if (badString.isEmpty())
                 {
-                    int peek = seqSource.peek();
+                    int peek = source.peek();
                     // we can end up in an infinite loop otherwise
-                    throw new IOException("Unknown dir object c='" + c + "' cInt=" + (int) c
-                            + " peek='" + (char) peek + "' peekInt=" + peek + " at offset "
-                            + seqSource.getPosition() + " (start offset: " + startOffset + ")");
+                    throw new IOException("Unknown dir object c='" + c + "' cInt=" + (int) c + " peek='"
+                            + (char) peek + "' peekInt=" + peek + " at offset " + source.getPosition()
+                            + " (start offset: " + startOffset + ")");
                 }
 
                 // if it's an endstream/endobj, we want to put it back so the caller will see it
                 if (ENDOBJ_STRING.equals(badString) || ENDSTREAM_STRING.equals(badString))
                 {
-                    seqSource.unread(badString.getBytes(Charsets.ISO_8859_1));
+                    source.rewind(badString.getBytes(StandardCharsets.ISO_8859_1).length);
                 }
                 else
                 {
-                    Log.w("PdfBox-Android", "Skipped unexpected dir object = '" + badString + "' at offset "
-                            + seqSource.getPosition() + " (start offset: " + startOffset + ")");
+                    LOG.warn("Skipped unexpected dir object = '" + badString + "' at offset "
+                            + source.getPosition() + " (start offset: " + startOffset + ")");
                     return this instanceof PDFStreamParser ? null : COSNull.NULL;
                 }
             }
@@ -1057,17 +1050,17 @@ public abstract class BaseParser
     private COSNumber parseCOSNumber() throws IOException
     {
         StringBuilder buf = new StringBuilder();
-        int ic = seqSource.read();
+        int ic = source.read();
         char c = (char) ic;
         while (Character.isDigit(c) || c == '-' || c == '+' || c == '.' || c == 'E' || c == 'e')
         {
             buf.append(c);
-            ic = seqSource.read();
+            ic = source.read();
             c = (char) ic;
         }
         if (ic != -1)
         {
-            seqSource.unread(ic);
+            source.rewind(1);
         }
 
         // PDFBOX-5025: catch "74191endobj"
@@ -1075,7 +1068,7 @@ public abstract class BaseParser
         if (lastc == 'e' || lastc == 'E')
         {
             buf.deleteCharAt(buf.length() - 1);
-            seqSource.unread(lastc);
+            source.rewind(1);
         }
 
         return COSNumber.get(buf.toString());
@@ -1092,33 +1085,21 @@ public abstract class BaseParser
     {
         skipSpaces();
         StringBuilder buffer = new StringBuilder();
-        int c = seqSource.read();
-        while( !isEndOfName((char)c) && c != -1 )
+        int c = source.read();
+        while (!isEndOfName(c))
         {
             buffer.append( (char)c );
-            c = seqSource.read();
+            c = source.read();
         }
         if (c != -1)
         {
-            seqSource.unread(c);
+            source.rewind(1);
         }
         return buffer.toString();
     }
 
     /**
-     * Read one String and throw an exception if it is not the expected value.
-     *
-     * @param expectedString the String value that is expected.
-     * @throws IOException if the String char is not the expected value or if an
-     * I/O error occurs.
-     */
-    protected void readExpectedString(String expectedString) throws IOException
-    {
-        readExpectedString(expectedString.toCharArray(), false);
-    }
-
-    /**
-     * Reads given pattern from {@link #seqSource}. Skipping whitespace at start and end if wanted.
+     * Reads given pattern from {@link #source}. Skipping whitespace at start and end if wanted.
      *
      * @param expectedString pattern to be skipped
      * @param skipSpaces if set to true spaces before and after the string will be skipped
@@ -1129,11 +1110,11 @@ public abstract class BaseParser
         skipSpaces();
         for (char c : expectedString)
         {
-            if (seqSource.read() != c)
+            if (source.read() != c)
             {
                 throw new IOException("Expected string '" + new String(expectedString)
-                    + "' but missed at character '" + c + "' at offset "
-                    + seqSource.getPosition());
+                        + "' but missed at character '" + c + "' at offset "
+                        + source.getPosition());
             }
         }
         skipSpaces();
@@ -1148,10 +1129,11 @@ public abstract class BaseParser
      */
     protected void readExpectedChar(char ec) throws IOException
     {
-        char c = (char) seqSource.read();
+        char c = (char) source.read();
         if (c != ec)
         {
-            throw new IOException("expected='" + ec + "' actual='" + c + "' at offset " + seqSource.getPosition());
+            throw new IOException(
+                    "expected='" + ec + "' actual='" + c + "' at offset " + source.getPosition());
         }
     }
 
@@ -1163,28 +1145,31 @@ public abstract class BaseParser
      * @return The string that was read from the stream of length 0 to length.
      *
      * @throws IOException If there is an error reading from the stream.
+     *
+     * @deprecated this unused method will be removed in 4.0.
      */
+    @Deprecated
     protected String readString( int length ) throws IOException
     {
         skipSpaces();
 
-        int c = seqSource.read();
+        int c = source.read();
 
         //average string size is around 2 and the normal string buffer size is
         //about 16 so lets save some space.
         StringBuilder buffer = new StringBuilder(length);
-        while( !isWhitespace(c) && !isClosing(c) && c != -1 && buffer.length() < length &&
-            c != '[' &&
-            c != '<' &&
-            c != '(' &&
-            c != '/' )
+        while (!isWhitespace(c) && c != -1 && buffer.length() < length &&
+                c != '[' &&
+                c != '<' &&
+                c != '(' &&
+                c != '/' )
         {
             buffer.append( (char)c );
-            c = seqSource.read();
+            c = source.read();
         }
         if (c != -1)
         {
-            seqSource.unread(c);
+            source.rewind(1);
         }
         return buffer.toString();
     }
@@ -1198,7 +1183,7 @@ public abstract class BaseParser
      */
     protected boolean isClosing() throws IOException
     {
-        return isClosing(seqSource.peek());
+        return source.peek() == ']';
     }
 
     /**
@@ -1206,7 +1191,9 @@ public abstract class BaseParser
      *
      * @param c The character to check against end of line
      * @return true if the next byte is ']', false otherwise.
+     * @deprecated This unused method will be removed in 4.0.
      */
+    @Deprecated
     protected boolean isClosing(int c)
     {
         return c == ']';
@@ -1223,16 +1210,16 @@ public abstract class BaseParser
      */
     protected String readLine() throws IOException
     {
-        if (seqSource.isEOF())
+        if (source.isEOF())
         {
             throw new IOException( "Error: End-of-File, expected line at offset " +
-                seqSource.getPosition());
+                    source.getPosition());
         }
 
         StringBuilder buffer = new StringBuilder( 11 );
 
         int c;
-        while ((c = seqSource.read()) != -1)
+        while ((c = source.read()) != -1)
         {
             // CR and LF are valid EOLs
             if (isEOL(c))
@@ -1241,10 +1228,10 @@ public abstract class BaseParser
             }
             buffer.append( (char)c );
         }
-        // CR+LF is also a valid EOL 
-        if (isCR(c) && isLF(seqSource.peek()))
+        // CR+LF is also a valid EOL
+        if (isCR(c) && isLF(source.peek()))
         {
-            seqSource.read();
+            source.read();
         }
         return buffer.toString();
     }
@@ -1258,7 +1245,18 @@ public abstract class BaseParser
      */
     protected boolean isEOL() throws IOException
     {
-        return isEOL(seqSource.peek());
+        return isEOL(source.peek());
+    }
+
+    /**
+     * This will tell if the end of the data is reached.
+     *
+     * @return true if the end of the data is reached.
+     * @throws IOException If there is an error reading from the stream.
+     */
+    protected boolean isEOF() throws IOException
+    {
+        return source.isEOF();
     }
 
     /**
@@ -1291,7 +1289,7 @@ public abstract class BaseParser
      */
     protected boolean isWhitespace() throws IOException
     {
-        return isWhitespace(seqSource.peek());
+        return isWhitespace(source.peek());
     }
 
     /**
@@ -1300,10 +1298,20 @@ public abstract class BaseParser
      * @param c The character to check against whitespace
      * @return true if the character is a whitespace character.
      */
-    protected boolean isWhitespace( int c )
+    protected static boolean isWhitespace( int c )
     {
-        return c == 0 || c == 9 || c == 12  || c == ASCII_LF
-            || c == ASCII_CR || c == ASCII_SPACE;
+        switch (c)
+        {
+        case 0:
+        case 9:
+        case 12:
+        case ASCII_LF:
+        case ASCII_CR:
+        case ASCII_SPACE:
+            return true;
+        default:
+            return false;
+        }
     }
 
     /**
@@ -1315,7 +1323,7 @@ public abstract class BaseParser
      */
     protected boolean isSpace() throws IOException
     {
-        return isSpace(seqSource.peek());
+        return isSpace(source.peek());
     }
 
     /**
@@ -1338,7 +1346,7 @@ public abstract class BaseParser
      */
     protected boolean isDigit() throws IOException
     {
-        return isDigit(seqSource.peek());
+        return isDigit(source.peek());
     }
 
     /**
@@ -1359,27 +1367,27 @@ public abstract class BaseParser
      */
     protected void skipSpaces() throws IOException
     {
-        int c = seqSource.read();
+        int c = source.read();
         // 37 is the % character, a comment
         while( isWhitespace(c) || c == 37)
         {
             if ( c == 37 )
             {
                 // skip past the comment section
-                c = seqSource.read();
+                c = source.read();
                 while(!isEOL(c) && c != -1)
                 {
-                    c = seqSource.read();
+                    c = source.read();
                 }
             }
             else
             {
-                c = seqSource.read();
+                c = source.read();
             }
         }
         if (c != -1)
         {
-            seqSource.unread(c);
+            source.rewind(1);
         }
     }
 
@@ -1437,10 +1445,10 @@ public abstract class BaseParser
         }
         catch( NumberFormatException e )
         {
-            seqSource.unread(intBuffer.toString().getBytes(Charsets.ISO_8859_1));
+            source.rewind(intBuffer.toString().getBytes(StandardCharsets.ISO_8859_1).length);
             throw new IOException("Error: Expected an integer type at offset " +
-                seqSource.getPosition() +
-                ", instead got '" + intBuffer + "'", e);
+                    source.getPosition() +
+                                  ", instead got '" + intBuffer + "'", e);
         }
         return retval;
     }
@@ -1466,9 +1474,9 @@ public abstract class BaseParser
         }
         catch( NumberFormatException e )
         {
-            seqSource.unread(longBuffer.toString().getBytes(Charsets.ISO_8859_1));
+            source.rewind(longBuffer.toString().getBytes(StandardCharsets.ISO_8859_1).length);
             throw new IOException( "Error: Expected a long type at offset "
-                + seqSource.getPosition() + ", instead got '" + longBuffer + "'", e);
+                    + source.getPosition() + ", instead got '" + longBuffer + "'", e);
         }
         return retval;
     }
@@ -1478,24 +1486,24 @@ public abstract class BaseParser
      * delimiters are any non digit values.
      *
      * @return the token to parse as integer or long by the calling method.
-     * @throws IOException throws by the {@link #seqSource} methods.
+     * @throws IOException throws by the {@link #source} methods.
      */
     protected final StringBuilder readStringNumber() throws IOException
     {
         int lastByte;
         StringBuilder buffer = new StringBuilder();
-        while ((lastByte = seqSource.read()) >= '0' && lastByte <= '9')
+        while ((lastByte = source.read()) >= '0' && lastByte <= '9')
         {
             buffer.append( (char)lastByte );
             if (buffer.length() > MAX_LENGTH_LONG)
             {
                 throw new IOException("Number '" + buffer +
-                    "' is getting too long, stop reading at offset " + seqSource.getPosition());
+                        "' is getting too long, stop reading at offset " + source.getPosition());
             }
         }
         if( lastByte != -1 )
         {
-            seqSource.unread(lastByte);
+            source.rewind(1);
         }
         return buffer;
     }

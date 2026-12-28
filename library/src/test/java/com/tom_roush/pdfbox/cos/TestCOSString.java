@@ -105,6 +105,14 @@ public class TestCOSString extends TestCOSBase
         Assert.assertEquals(expected, outStream.toString());
     }
 
+    public void testUtf8TextString() throws IOException
+    {
+        COSString text = COSString.parseHex("EFBBBFD09FD180D0B8D0B2D0B5D18220F09F8C8D");
+        Assert.assertEquals("Привет 🌍", text.getString());
+        Assert.assertEquals("EFBBBFD09FD180D0B8D0B2D0B5D18220F09F8C8D", text.toHexString());
+        Assert.assertEquals("", COSString.parseHex("EFBBBF").getString());
+    }
+
     public void testPaddedHex() throws IOException
     {
         Assert.assertArrayEquals(new byte[] { 0x41, 0x20 }, COSString.parseHex(" 412 ").getBytes());

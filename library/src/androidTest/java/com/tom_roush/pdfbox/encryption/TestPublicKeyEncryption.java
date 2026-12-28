@@ -31,6 +31,8 @@ import java.util.Collection;
 
 import javax.crypto.Cipher;
 
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.io.MemoryUsageSetting;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
@@ -147,7 +149,7 @@ public class TestPublicKeyEncryption
         keyStore1 = "test1.pfx";
         keyStore2 = "test2.pfx";
 
-        document = PDDocument.load(testContext.getAssets().open(path + "test.pdf"));
+        document = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(testContext.getAssets().open(path + "test.pdf")));
         text = new PDFTextStripper().getText(document);
         producer = document.getDocumentInformation().getProducer();
         document.setVersion(1.7f);
@@ -303,8 +305,8 @@ public class TestPublicKeyEncryption
     private PDDocument reload(File file, String decryptionPassword, InputStream keyStore)
         throws IOException, NoSuchAlgorithmException
     {
-        PDDocument doc2 = PDDocument.load(file, decryptionPassword,
-            keyStore, null, MemoryUsageSetting.setupMainMemoryOnly());
+        PDDocument doc2 = Loader.loadPDF(file, decryptionPassword,
+            keyStore, null, MemoryUsageSetting.setupMainMemoryOnly().streamCache);
         Assert.assertEquals("Extracted text is different",
             text,
             new PDFTextStripper().getText(doc2));
@@ -356,7 +358,7 @@ public class TestPublicKeyEncryption
     public void testReadPubkeyEncryptedAES128() throws IOException
     {
         InputStream is = testContext.getAssets().open(path + "AESkeylength128.pdf");
-        PDDocument doc = PDDocument.load(is,
+        PDDocument doc = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(is),
             "w!z%C*F-JaNdRgUk",
             testContext.getAssets().open(path + "PDFBOX-4421-keystore.pfx"),
             "testnutzer");
@@ -370,7 +372,7 @@ public class TestPublicKeyEncryption
     public void testReadPubkeyEncryptedAES256() throws IOException
     {
         InputStream is = testContext.getAssets().open(path + "AESkeylength256.pdf");
-        PDDocument doc = PDDocument.load(is,
+        PDDocument doc = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(is),
             "w!z%C*F-JaNdRgUk",
             testContext.getAssets().open(path + "PDFBOX-4421-keystore.pfx"),
             "testnutzer");
@@ -390,9 +392,9 @@ public class TestPublicKeyEncryption
     public void testReadPubkeyEncryptedAES128withMetadataExposed() throws IOException
     {
         InputStream is = testContext.getAssets().open(path + "AES128ExposedMeta.pdf");
-        PDDocument doc = PDDocument.load(is, "",
+        PDDocument doc = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(is), "",
             testContext.getAssets().open(path + "PDFBOX-5249.p12"), "test",
-            MemoryUsageSetting.setupMainMemoryOnly());
+            MemoryUsageSetting.setupMainMemoryOnly().streamCache);
         Assert.assertEquals("PublicKeySecurityHandler",
             doc.getEncryption().getSecurityHandler().getClass().getSimpleName());
         Assert.assertEquals(128, doc.getEncryption().getSecurityHandler().getKeyLength());
@@ -413,9 +415,9 @@ public class TestPublicKeyEncryption
     public void testReadPubkeyEncryptedAES256withMetadataExposed() throws IOException
     {
         InputStream is = testContext.getAssets().open(path + "AES256ExposedMeta.pdf");
-        PDDocument doc = PDDocument.load(is, "",
+        PDDocument doc = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(is), "",
             testContext.getAssets().open(path + "PDFBOX-5249.p12"), "test",
-            MemoryUsageSetting.setupMainMemoryOnly());
+            MemoryUsageSetting.setupMainMemoryOnly().streamCache);
         Assert.assertEquals("PublicKeySecurityHandler",
             doc.getEncryption().getSecurityHandler().getClass().getSimpleName());
         Assert.assertEquals(256, doc.getEncryption().getSecurityHandler().getKeyLength());

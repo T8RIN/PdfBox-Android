@@ -16,7 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -31,6 +30,8 @@ import com.tom_roush.pdfbox.cos.COSString;
  */
 public final class FieldUtils
 {
+    static final Comparator<KeyValue> BY_VALUE_COMPARATOR = Comparator.comparing(KeyValue::getValue);
+    static final Comparator<KeyValue> BY_KEY_COMPARATOR = Comparator.comparing(KeyValue::getKey);
 
     /**
      * An implementation of a basic key value pair.
@@ -69,36 +70,6 @@ public final class FieldUtils
     }
 
     /**
-     * Comparator to sort KeyValue by key.
-     */
-    static class KeyValueKeyComparator implements Serializable, Comparator<KeyValue>
-    {
-
-        private static final long serialVersionUID = 6715364290007167694L;
-
-        @Override
-        public int compare(KeyValue o1, KeyValue o2)
-        {
-            return o1.key.compareTo(o2.key);
-        }
-    }
-
-    /**
-     * Comparator to sort KeyValue by value.
-     */
-    static class KeyValueValueComparator implements Serializable, Comparator<KeyValue>
-    {
-
-        private static final long serialVersionUID = -3984095679894798265L;
-
-        @Override
-        public int compare(KeyValue o1, KeyValue o2)
-        {
-            return o1.value.compareTo(o2.value);
-        }
-    }
-
-    /**
      * Constructor.
      */
     private FieldUtils()
@@ -114,7 +85,7 @@ public final class FieldUtils
      */
     static List<KeyValue> toKeyValueList(List<String> key, List<String> value)
     {
-        List<KeyValue> list = new ArrayList<KeyValue>(key.size());
+        List<KeyValue> list = new ArrayList<>(key.size());
         for(int i =0; i<key.size(); i++)
         {
             list.add(new FieldUtils.KeyValue(key.get(i),value.get(i)));
@@ -129,7 +100,7 @@ public final class FieldUtils
      */
     static void sortByValue(List<KeyValue> pairs)
     {
-        Collections.sort(pairs, new FieldUtils.KeyValueValueComparator());
+        pairs.sort(BY_VALUE_COMPARATOR);
     }
 
     /**
@@ -139,7 +110,7 @@ public final class FieldUtils
      */
     static void sortByKey(List<KeyValue> pairs)
     {
-        Collections.sort(pairs, new FieldUtils.KeyValueKeyComparator());
+        pairs.sort(BY_KEY_COMPARATOR);
     }
 
     /**
@@ -168,13 +139,13 @@ public final class FieldUtils
 
         if (items instanceof COSString)
         {
-            List<String> array = new ArrayList<String>(1);
+            List<String> array = new ArrayList<>(1);
             array.add(((COSString) items).getString());
             return array;
         }
         else if (items instanceof COSArray)
         {
-            List<String> entryList = new ArrayList<String>();
+            List<String> entryList = new ArrayList<>();
             for (COSBase entry : (COSArray) items)
             {
                 if (entry instanceof COSString)

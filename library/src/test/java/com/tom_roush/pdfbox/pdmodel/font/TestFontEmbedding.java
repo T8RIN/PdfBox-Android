@@ -28,6 +28,7 @@ import java.util.Set;
 import com.tom_roush.fontbox.ttf.OS2WindowsMetricsTable;
 import com.tom_roush.fontbox.ttf.TTFParser;
 import com.tom_roush.fontbox.ttf.TrueTypeFont;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
@@ -35,7 +36,9 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode;
+import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
+import com.tom_roush.pdfbox.pdmodel.font.encoding.WinAnsiEncoding;
 import com.tom_roush.pdfbox.text.PDFTextStripper;
 
 import org.junit.Before;
@@ -81,6 +84,59 @@ public class TestFontEmbedding
     public void testCIDFontType2Subset() throws Exception
     {
         validateCIDFontType2(true);
+    }
+
+    @Test
+    public void testSpaceWidthPDFBOX5920() throws IOException
+    {
+        String path = "/com/tom_roush/pdfbox/resources/ttf/LiberationSans-Regular.ttf";
+        String sample = "The quick brown fox jumps over the lazy dog.";
+        try (PDDocument document = new PDDocument();
+             InputStream cid = PDFont.class.getResourceAsStream(path);
+             InputStream ttf = PDFont.class.getResourceAsStream(path))
+        {
+            PDFont type0 = PDType0Font.load(document, cid, false);
+            PDFont trueType = PDTrueTypeFont.load(document, ttf, WinAnsiEncoding.INSTANCE);
+            assertEquals(20064, type0.getStringWidth(sample), 0);
+            assertEquals(278, type0.getSpaceWidth(), 0);
+            assertEquals(20064, trueType.getStringWidth(sample), 0);
+            assertEquals(278, trueType.getSpaceWidth(), 0);
+        }
+    }
+
+    @Test
+    public void testEmbeddedFontWithZeroWidthChars() throws IOException
+    {
+        String text = "AAA\u200CBBB";
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (PDDocument document = new PDDocument();
+             InputStream input = PDFont.class.getResourceAsStream(
+                 "/com/tom_roush/pdfbox/resources/ttf/LiberationSans-Regular.ttf"))
+        {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            PDType0Font font = PDType0Font.load(document, input);
+            try (PDPageContentStream stream = new PDPageContentStream(document, page))
+            {
+                stream.beginText();
+                stream.setFont(font, 20);
+                stream.newLineAtOffset(50, 600);
+                stream.showText(text);
+                stream.endText();
+            }
+            document.save(output);
+        }
+        try (PDDocument document = Loader.loadPDF(output.toByteArray()))
+        {
+            assertEquals(text, new PDFTextStripper().getText(document).trim());
+            PDResources resources = document.getPage(0).getResources();
+            PDType0Font font = (PDType0Font) resources.getFont(resources.getFontNames().iterator().next());
+            byte[] encoded = font.encode('\u200C');
+            int code = ((encoded[0] & 0xFF) << 8) | (encoded[1] & 0xFF);
+            assertEquals(0, font.getWidth(code), 0);
+            assertEquals(0, font.getWidthFromFont(code), 0);
+            assertFalse(font.isDamaged());
+        }
     }
 
     /**
@@ -272,7 +328,7 @@ public class TestFontEmbedding
 
     private String getUnicodeText(File file) throws IOException
     {
-        PDDocument document = PDDocument.load(file);
+        PDDocument document = Loader.loadPDF(file);
         PDFTextStripper stripper = new PDFTextStripper();
         String text = stripper.getText(document);
         document.close();
@@ -306,7 +362,7 @@ public class TestFontEmbedding
         document.save(baos);
         document.close();
         // Append, while reusing the font subset
-        document = PDDocument.load(baos.toByteArray());
+        document = Loader.loadPDF(baos.toByteArray());
         page = document.getPage(0);
         font = (PDType0Font) page.getResources().getFont(COSName.getPDFName("F1"));
         stream = new PDPageContentStream(document, page, AppendMode.APPEND, true);
@@ -320,7 +376,7 @@ public class TestFontEmbedding
         document.save(baos);
         document.close();
         // Test that both texts are there
-        document = PDDocument.load(baos.toByteArray());
+        document = Loader.loadPDF(baos.toByteArray());
         PDFTextStripper stripper = new PDFTextStripper();
         String extractedText = stripper.getText(document);
         assertEquals(text1 + " " + text2, extractedText.trim());

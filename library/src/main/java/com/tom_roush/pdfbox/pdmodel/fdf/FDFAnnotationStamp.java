@@ -16,26 +16,25 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
-import android.util.Log;
-
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBoolean;
+
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNumber;
 import com.tom_roush.pdfbox.cos.COSStream;
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.util.Charsets;
 import com.tom_roush.pdfbox.util.Hex;
-
+import com.tom_roush.pdfbox.util.XMLUtil;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -49,6 +48,8 @@ import org.w3c.dom.NodeList;
  */
 public class FDFAnnotationStamp extends FDFAnnotation
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FDFAnnotationStamp.class);
+
     /**
      * COS Model value for SubType entry.
      */
@@ -90,7 +91,7 @@ public class FDFAnnotationStamp extends FDFAnnotation
         XPath xpath = XPathFactory.newInstance().newXPath();
 
         // Set the Appearance to the annotation
-        Log.d("PdfBox-Android", "Get the DOM Document for the stamp appearance");
+        LOG.debug("Get the DOM Document for the stamp appearance");
         String base64EncodedAppearance;
         try
         {
@@ -99,7 +100,7 @@ public class FDFAnnotationStamp extends FDFAnnotation
         catch (XPathExpressionException e)
         {
             // should not happen
-            Log.e("PdfBox-Android", "Error while evaluating XPath expression for appearance: " + e);
+            LOG.error("Error while evaluating XPath expression for appearance: " + e);
             return;
         }
         byte[] decodedAppearanceXML;
@@ -109,15 +110,15 @@ public class FDFAnnotationStamp extends FDFAnnotation
         }
         catch (IllegalArgumentException ex)
         {
-            Log.e("PdfBox-Android", "Bad base64 encoded appearance ignored", ex);
+            LOG.error("Bad base64 encoded appearance ignored", ex);
             return;
         }
         if (base64EncodedAppearance != null && !base64EncodedAppearance.isEmpty())
         {
-            Log.d("PdfBox-Android", "Decoded XML: " + new String(decodedAppearanceXML, Charsets.UTF_8));
+            LOG.debug("Decoded XML: " + new String(decodedAppearanceXML, StandardCharsets.UTF_8));
 
-            Document stampAppearance = com.tom_roush.pdfbox.util.XMLUtil
-                .parse(new ByteArrayInputStream(decodedAppearanceXML));
+            Document stampAppearance = XMLUtil
+                    .parse(new ByteArrayInputStream(decodedAppearanceXML));
 
             Element appearanceEl = stampAppearance.getDocumentElement();
 
@@ -125,9 +126,9 @@ public class FDFAnnotationStamp extends FDFAnnotation
             if (!"dict".equalsIgnoreCase(appearanceEl.getNodeName()))
             {
                 throw new IOException("Error while reading stamp document, "
-                    + "root should be 'dict' and not '" + appearanceEl.getNodeName() + "'");
+                        + "root should be 'dict' and not '" + appearanceEl.getNodeName() + "'");
             }
-            Log.d("PdfBox-Android", "Generate and set the appearance dictionary to the stamp annotation");
+            LOG.debug("Generate and set the appearance dictionary to the stamp annotation");
             annot.setItem(COSName.AP, parseStampAnnotationAppearanceXML(appearanceEl));
         }
     }
@@ -142,19 +143,19 @@ public class FDFAnnotationStamp extends FDFAnnotation
         COSDictionary dictionary = new COSDictionary();
         // the N entry is required.
         dictionary.setItem(COSName.N, new COSStream());
-        Log.d("PdfBox-Android", "Build dictionary for Appearance based on the appearanceXML");
+        LOG.debug("Build dictionary for Appearance based on the appearanceXML");
 
         NodeList nodeList = appearanceXML.getChildNodes();
         String parentAttrKey = appearanceXML.getAttribute("KEY");
-        Log.d("PdfBox-Android", "Appearance Root - tag: " + appearanceXML.getTagName() + ", name: " +
-            appearanceXML.getNodeName() + ", key: " + parentAttrKey + ", children: " +
-            nodeList.getLength());
+        LOG.debug("Appearance Root - tag: " + appearanceXML.getTagName() + ", name: " +
+                appearanceXML.getNodeName() + ", key: " + parentAttrKey + ", children: " +
+                nodeList.getLength());
 
         // Currently only handles Appearance dictionary (AP key on the root)
         if (!"AP".equals(appearanceXML.getAttribute("KEY")))
         {
-            Log.w("PdfBox-Android", parentAttrKey + " => Not handling element: " + appearanceXML.getTagName() +
-                " with key: " + appearanceXML.getAttribute("KEY"));
+            LOG.warn(parentAttrKey + " => Not handling element: " + appearanceXML.getTagName() +
+                                     " with key: " + appearanceXML.getAttribute("KEY"));
             return dictionary;
         }
         for (int i = 0; i < nodeList.getLength(); i++)
@@ -163,18 +164,19 @@ public class FDFAnnotationStamp extends FDFAnnotation
             if (node instanceof Element)
             {
                 Element child = (Element) node;
-                if ("STREAM".equalsIgnoreCase(child.getTagName()))
+                String childTagName = child.getTagName();
+                if ("STREAM".equalsIgnoreCase(childTagName))
                 {
-                    Log.d("PdfBox-Android", parentAttrKey +
-                        " => Process " + child.getAttribute("KEY") +
-                        " item in the dictionary after processing the " +
-                        child.getTagName());
+                    LOG.debug(parentAttrKey +
+                            " => Process " + child.getAttribute("KEY") +
+                            " item in the dictionary after processing the " +
+                            childTagName);
                     dictionary.setItem(child.getAttribute("KEY"), parseStreamElement(child));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + child.getAttribute("KEY"));
+                    LOG.debug(parentAttrKey + " => Set " + child.getAttribute("KEY"));
                 }
                 else
                 {
-                    Log.w("PdfBox-Android", parentAttrKey + " => Not handling element: " + child.getTagName());
+                    LOG.warn(parentAttrKey + " => Not handling element: " + childTagName);
                 }
             }
         }
@@ -183,7 +185,7 @@ public class FDFAnnotationStamp extends FDFAnnotation
 
     private COSStream parseStreamElement(Element streamEl) throws IOException
     {
-        Log.d("PdfBox-Android", "Parse " + streamEl.getAttribute("KEY") + " Stream");
+        LOG.debug("Parse " + streamEl.getAttribute("KEY") + " Stream");
         COSStream stream = new COSStream();
 
         NodeList nodeList = streamEl.getChildNodes();
@@ -197,96 +199,84 @@ public class FDFAnnotationStamp extends FDFAnnotation
                 Element child = (Element) node;
                 String childAttrKey = child.getAttribute("KEY");
                 String childAttrVal = child.getAttribute("VAL");
-                Log.d("PdfBox-Android", parentAttrKey + " => reading child: " + child.getTagName() +
-                    " with key: " + childAttrKey);
-                if ("INT".equalsIgnoreCase(child.getTagName()))
+                String childTagName = child.getTagName();
+                LOG.debug(parentAttrKey + " => reading child: " + child.getTagName() +
+                           " with key: " + childAttrKey);
+                if (childTagName == null)
                 {
-                    if (!"Length".equals(childAttrKey))
-                    {
-                        stream.setInt(COSName.getPDFName(childAttrKey), Integer.parseInt(childAttrVal));
-                        Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
-                    }
+                    LOG.warn(parentAttrKey + " => Not handling child element: null");
+                    continue;
                 }
-                else if ("FIXED".equalsIgnoreCase(child.getTagName()))
+                switch (childTagName.toUpperCase())
                 {
-                    stream.setFloat(COSName.getPDFName(childAttrKey), Float.parseFloat(childAttrVal));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
-                }
-                else if ("NAME".equalsIgnoreCase(child.getTagName()))
-                {
-                    stream.setName(COSName.getPDFName(childAttrKey), childAttrVal);
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
-                }
-                else if ("BOOL".equalsIgnoreCase(child.getTagName()))
-                {
-                    stream.setBoolean(COSName.getPDFName(childAttrKey), Boolean.parseBoolean(childAttrVal));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrVal);
-                }
-                else if ("ARRAY".equalsIgnoreCase(child.getTagName()))
-                {
-                    stream.setItem(COSName.getPDFName(childAttrKey), parseArrayElement(child));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey);
-                }
-                else if ("DICT".equalsIgnoreCase(child.getTagName()))
-                {
-                    stream.setItem(COSName.getPDFName(childAttrKey), parseDictElement(child));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey);
-                }
-                else if ("STREAM".equalsIgnoreCase(child.getTagName()))
-                {
-                    stream.setItem(COSName.getPDFName(childAttrKey), parseStreamElement(child));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey);
-                }
-                else if ("DATA".equalsIgnoreCase(child.getTagName()))
-                {
-                    Log.d("PdfBox-Android", parentAttrKey + " => Handling DATA with encoding: " +
-                        child.getAttribute("ENCODING"));
-                    if ("HEX".equals(child.getAttribute("ENCODING")))
-                    {
-                        OutputStream os = null;
-                        try
+                    case "INT":
+                        if (!"Length".equals(childAttrKey))
                         {
-                            os = stream.createRawOutputStream();
-                            os.write(Hex.decodeHex(child.getTextContent()));
-                            Log.d("PdfBox-Android", parentAttrKey + " => Data was streamed");
+                            stream.setInt(COSName.getPDFName(childAttrKey), Integer.parseInt(childAttrVal));
+                            LOG.debug(parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
                         }
-                        finally
+                        break;
+                    case "FIXED":
+                        stream.setFloat(COSName.getPDFName(childAttrKey), Float.parseFloat(childAttrVal));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
+                        break;
+                    case "NAME":
+                        stream.setName(COSName.getPDFName(childAttrKey), childAttrVal);
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
+                        break;
+                    case "BOOL":
+                        stream.setBoolean(COSName.getPDFName(childAttrKey), Boolean.parseBoolean(childAttrVal));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrVal);
+                        break;
+                    case "ARRAY":
+                        stream.setItem(COSName.getPDFName(childAttrKey), parseArrayElement(child));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey);
+                        break;
+                    case "DICT":
+                        stream.setItem(COSName.getPDFName(childAttrKey), parseDictElement(child));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey);
+                        break;
+                    case "STREAM":
+                        stream.setItem(COSName.getPDFName(childAttrKey), parseStreamElement(child));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey);
+                        break;
+                    case "DATA":
+                        String childEncodingAttr = child.getAttribute("ENCODING");
+                        LOG.debug(parentAttrKey + " => Handling DATA with encoding: " + childEncodingAttr);
+                        if ("HEX".equals(childEncodingAttr))
                         {
-                            IOUtils.closeQuietly(os);
-                        }
-                    }
-                    else if ("ASCII".equals(child.getAttribute("ENCODING")))
-                    {
-                        OutputStream os = null;
-                        try
-                        {
-                            os = stream.createOutputStream();
-                            String encoding = child.getOwnerDocument().getXmlEncoding();
-                            if (encoding == null)
+                            try (OutputStream os = stream.createRawOutputStream())
                             {
-                                encoding = child.getOwnerDocument().getInputEncoding();
+                                os.write(Hex.decodeHex(child.getTextContent()));
+                                LOG.debug(parentAttrKey + " => Data was streamed");
                             }
-                            if (encoding == null)
-                            {
-                                encoding = "UTF-8";
-                            }
-                            os.write(child.getTextContent().getBytes(encoding));
-                            Log.d("PdfBox-Android", parentAttrKey + " => Data was streamed");
                         }
-                        finally
+                        else if ("ASCII".equals(childEncodingAttr))
                         {
-                            IOUtils.closeQuietly(os);
+                            try (OutputStream os = stream.createOutputStream())
+                            {
+                                String encoding = child.getOwnerDocument().getXmlEncoding();
+                                if (encoding == null)
+                                {
+                                    encoding = child.getOwnerDocument().getInputEncoding();
+                                }
+                                if (encoding == null)
+                                {
+                                    encoding = "UTF-8";
+                                }
+                                os.write(child.getTextContent().getBytes(encoding));
+                                LOG.debug(parentAttrKey + " => Data was streamed");
+                            }
                         }
-                    }
-                    else
-                    {
-                        Log.w("PdfBox-Android", parentAttrKey + " => Not handling element DATA encoding: " +
-                            child.getAttribute("ENCODING"));
-                    }
-                }
-                else
-                {
-                    Log.w("PdfBox-Android", parentAttrKey + " => Not handling child element: " + child.getTagName());
+                        else
+                        {
+                            LOG.warn(parentAttrKey + " => Not handling element DATA encoding: " +
+                                    childEncodingAttr);
+                        }
+                        break;
+                    default:
+                        LOG.warn(parentAttrKey + " => Not handling child element: " + childTagName);
+                        break;
                 }
             }
         }
@@ -296,7 +286,7 @@ public class FDFAnnotationStamp extends FDFAnnotation
 
     private COSArray parseArrayElement(Element arrayEl) throws IOException
     {
-        Log.d("PdfBox-Android", "Parse " + arrayEl.getAttribute("KEY") + " Array");
+        LOG.debug("Parse " + arrayEl.getAttribute("KEY") + " Array");
         COSArray array = new COSArray();
 
         NodeList nodeList = arrayEl.getChildNodes();
@@ -305,12 +295,12 @@ public class FDFAnnotationStamp extends FDFAnnotation
         if ("BBox".equals(parentAttrKey) && nodeList.getLength() < 4)
         {
             throw new IOException("BBox does not have enough coordinates, only has: " +
-                nodeList.getLength());
+                    nodeList.getLength());
         }
         else if ("Matrix".equals(parentAttrKey) && nodeList.getLength() < 6)
         {
             throw new IOException("Matrix does not have enough coordinates, only has: " +
-                nodeList.getLength());
+                    nodeList.getLength());
         }
 
         for (int i = 0; i < nodeList.getLength(); i++)
@@ -321,41 +311,44 @@ public class FDFAnnotationStamp extends FDFAnnotation
                 Element child = (Element) node;
                 String childAttrKey = child.getAttribute("KEY");
                 String childAttrVal = child.getAttribute("VAL");
-                Log.d("PdfBox-Android", parentAttrKey + " => reading child: " + child.getTagName() +
-                    " with key: " + childAttrKey);
-                if ("INT".equalsIgnoreCase(child.getTagName()) || "FIXED".equalsIgnoreCase(child.getTagName()))
+                String childTagName = child.getTagName();
+                LOG.debug(parentAttrKey + " => reading child: " + childTagName +
+                           " with key: " + childAttrKey);
+                if (childTagName == null)
                 {
-                    Log.d("PdfBox-Android", parentAttrKey + " value(" + i + "): " + childAttrVal);
-                    array.add(COSNumber.get(childAttrVal));
+                    LOG.warn(parentAttrKey + " => Not handling child element: null");
+                    continue;
                 }
-                else if ("NAME".equalsIgnoreCase(child.getTagName()))
+                switch (childTagName.toUpperCase())
                 {
-                    Log.d("PdfBox-Android", parentAttrKey + " value(" + i + "): " + childAttrVal);
-                    array.add(COSName.getPDFName(childAttrVal));
-                }
-                else if ("BOOL".equalsIgnoreCase(child.getTagName()))
-                {
-                    Log.d("PdfBox-Android", parentAttrKey + " value(" + i + "): " + childAttrVal);
-                    array.add(COSBoolean.getBoolean(Boolean.parseBoolean(childAttrVal)));
-                }
-                else if ("DICT".equalsIgnoreCase(child.getTagName()))
-                {
-                    Log.d("PdfBox-Android", parentAttrKey + " value(" + i + "): " + childAttrVal);
-                    array.add(parseDictElement(child));
-                }
-                else if ("STREAM".equalsIgnoreCase(child.getTagName()))
-                {
-                    Log.d("PdfBox-Android", parentAttrKey + " value(" + i + "): " + childAttrVal);
-                    array.add(parseStreamElement(child));
-                }
-                else if ("ARRAY".equalsIgnoreCase(child.getTagName()))
-                {
-                    Log.d("PdfBox-Android", parentAttrKey + " value(" + i + "): " + childAttrVal);
-                    array.add(parseArrayElement(child));
-                }
-                else
-                {
-                    Log.w("PdfBox-Android", parentAttrKey + " => Not handling child element: " + child.getTagName());
+                    case "INT":
+                    case "FIXED":
+                        LOG.debug(parentAttrKey + " value(" + i + "): " + childAttrVal);
+                        array.add(COSNumber.get(childAttrVal));
+                        break;
+                    case "NAME":
+                        LOG.debug(parentAttrKey + " value(" + i + "): " + childAttrVal);
+                        array.add(COSName.getPDFName(childAttrVal));
+                        break;
+                    case "BOOL":
+                        LOG.debug(parentAttrKey + " value(" + i + "): " + childAttrVal);
+                        array.add(COSBoolean.getBoolean(Boolean.parseBoolean(childAttrVal)));
+                        break;
+                    case "DICT":
+                        LOG.debug(parentAttrKey + " value(" + i + "): " + childAttrVal);
+                        array.add(parseDictElement(child));
+                        break;
+                    case "STREAM":
+                        LOG.debug(parentAttrKey + " value(" + i + "): " + childAttrVal);
+                        array.add(parseStreamElement(child));
+                        break;
+                    case "ARRAY":
+                        LOG.debug(parentAttrKey + " value(" + i + "): " + childAttrVal);
+                        array.add(parseArrayElement(child));
+                        break;
+                    default:
+                        LOG.warn(parentAttrKey + " => Not handling child element: " + childTagName);
+                        break;
                 }
             }
         }
@@ -365,7 +358,7 @@ public class FDFAnnotationStamp extends FDFAnnotation
 
     private COSDictionary parseDictElement(Element dictEl) throws IOException
     {
-        Log.d("PdfBox-Android", "Parse " + dictEl.getAttribute("KEY") + " Dictionary");
+        LOG.debug("Parse " + dictEl.getAttribute("KEY") + " Dictionary");
         COSDictionary dict = new COSDictionary();
 
         NodeList nodeList = dictEl.getChildNodes();
@@ -379,47 +372,48 @@ public class FDFAnnotationStamp extends FDFAnnotation
                 Element child = (Element) node;
                 String childAttrKey = child.getAttribute("KEY");
                 String childAttrVal = child.getAttribute("VAL");
+                String childTagName = child.getTagName();
 
-                if ("DICT".equals(child.getTagName()))
+                if (childTagName == null)
                 {
-                    Log.d("PdfBox-Android", parentAttrKey + " => Handling DICT element with key: " + childAttrKey);
-                    dict.setItem(COSName.getPDFName(childAttrKey), parseDictElement(child));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey);
+                    LOG.warn(parentAttrKey + " => NOT handling child element: null");
+                    continue;
                 }
-                else if ("STREAM".equals(child.getTagName()))
+                switch (childTagName)
                 {
-                    Log.d("PdfBox-Android", parentAttrKey + " => Handling STREAM element with key: " + childAttrKey);
-                    dict.setItem(COSName.getPDFName(childAttrKey), parseStreamElement(child));
-                }
-                else if ("NAME".equals(child.getTagName()))
-                {
-                    Log.d("PdfBox-Android", parentAttrKey + " => Handling NAME element with key: " + childAttrKey);
-                    dict.setName(COSName.getPDFName(childAttrKey), childAttrVal);
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
-                }
-                else if ("INT".equalsIgnoreCase(child.getTagName()))
-                {
-                    dict.setInt(COSName.getPDFName(childAttrKey), Integer.parseInt(childAttrVal));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
-                }
-                else if ("FIXED".equalsIgnoreCase(child.getTagName()))
-                {
-                    dict.setFloat(COSName.getPDFName(childAttrKey), Float.parseFloat(childAttrVal));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
-                }
-                else if ("BOOL".equalsIgnoreCase(child.getTagName()))
-                {
-                    dict.setBoolean(COSName.getPDFName(childAttrKey), Boolean.parseBoolean(childAttrVal));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrVal);
-                }
-                else if ("ARRAY".equalsIgnoreCase(child.getTagName()))
-                {
-                    dict.setItem(COSName.getPDFName(childAttrKey), parseArrayElement(child));
-                    Log.d("PdfBox-Android", parentAttrKey + " => Set " + childAttrKey);
-                }
-                else
-                {
-                    Log.w("PdfBox-Android", parentAttrKey + " => NOT handling child element: " + child.getTagName());
+                    case "DICT":
+                        LOG.debug(parentAttrKey + " => Handling DICT element with key: " + childAttrKey);
+                        dict.setItem(COSName.getPDFName(childAttrKey), parseDictElement(child));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey);
+                        break;
+                    case "STREAM":
+                        LOG.debug(parentAttrKey + " => Handling STREAM element with key: " + childAttrKey);
+                        dict.setItem(COSName.getPDFName(childAttrKey), parseStreamElement(child));
+                        break;
+                    case "NAME":
+                        LOG.debug(parentAttrKey + " => Handling NAME element with key: " + childAttrKey);
+                        dict.setName(COSName.getPDFName(childAttrKey), childAttrVal);
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
+                        break;
+                    case "INT":
+                        dict.setInt(COSName.getPDFName(childAttrKey), Integer.parseInt(childAttrVal));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
+                        break;
+                    case "FIXED":
+                        dict.setFloat(COSName.getPDFName(childAttrKey), Float.parseFloat(childAttrVal));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey + ": " + childAttrVal);
+                        break;
+                    case "BOOL":
+                        dict.setBoolean(COSName.getPDFName(childAttrKey), Boolean.parseBoolean(childAttrVal));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrVal);
+                        break;
+                    case "ARRAY":
+                        dict.setItem(COSName.getPDFName(childAttrKey), parseArrayElement(child));
+                        LOG.debug(parentAttrKey + " => Set " + childAttrKey);
+                        break;
+                    default:
+                        LOG.warn(parentAttrKey + " => NOT handling child element: " + childTagName);
+                        break;
                 }
             }
         }

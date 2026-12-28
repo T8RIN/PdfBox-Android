@@ -18,14 +18,13 @@
 package com.tom_roush.fontbox.cff;
 
 import android.graphics.Path;
-
+import com.tom_roush.fontbox.type1.Type1CharStringReader;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
-import com.tom_roush.fontbox.type1.Type1CharStringReader;
 
 /**
  * A Type 0 CIDFont represented in a CFF file. Thread safe.
@@ -44,13 +43,15 @@ public class CFFCIDFont extends CFFFont
     private FDSelect fdSelect;
 
     private final Map<Integer, CIDKeyedType2CharString> charStringCache =
-        new ConcurrentHashMap<Integer, CIDKeyedType2CharString>();
+            new ConcurrentHashMap<>();
+    private Type2CharStringParser charStringParser = null;
 
     private final PrivateType1CharStringReader reader = new PrivateType1CharStringReader();
 
     /**
      * Returns the registry value.
-     * * @return the registry
+     *
+     * @return the registry
      */
     public String getRegistry()
     {
@@ -227,27 +228,29 @@ public class CFFCIDFont extends CFFFont
         CIDKeyedType2CharString type2 = charStringCache.get(cid);
         if (type2 == null)
         {
-            int gid = charset.getGIDForCID(cid);
+            int gid = getCharset().getGIDForCID(cid);
 
             byte[] bytes = charStrings[gid];
             if (bytes == null)
             {
                 bytes = charStrings[0]; // .notdef
             }
-            Type2CharStringParser parser = new Type2CharStringParser(fontName, cid);
-            List<Object> type2seq = parser.parse(bytes, globalSubrIndex, getLocalSubrIndex(gid));
-            type2 = new CIDKeyedType2CharString(reader, fontName, cid, gid, type2seq,
-                getDefaultWidthX(gid), getNominalWidthX(gid));
+            List<Object> type2seq = getParser().parse(bytes, globalSubrIndex,
+                    getLocalSubrIndex(gid), String.format(Locale.US, "%04x", cid));
+            type2 = new CIDKeyedType2CharString(reader, getName(), cid, gid, type2seq,
+                                                getDefaultWidthX(gid), getNominalWidthX(gid));
             charStringCache.put(cid, type2);
         }
         return type2;
     }
 
-    @Override
-    public List<Number> getFontMatrix()
+    private Type2CharStringParser getParser()
     {
-        // our parser guarantees that FontMatrix will be present and correct in the Top DICT
-        return (List<Number>)topDict.get("FontMatrix");
+        if (charStringParser == null)
+        {
+            charStringParser = new Type2CharStringParser(getName());
+        }
+        return charStringParser;
     }
 
     @Override

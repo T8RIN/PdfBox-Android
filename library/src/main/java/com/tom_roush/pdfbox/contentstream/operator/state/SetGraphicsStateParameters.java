@@ -16,18 +16,18 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.state;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.List;
 
-import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
-import com.tom_roush.pdfbox.contentstream.operator.Operator;
-import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
-import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
+import com.tom_roush.pdfbox.contentstream.operator.Operator;
+import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
+import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor;
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
+import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
 
 /**
  * gs: Set parameters from graphics state parameter dictionary.
@@ -36,6 +36,13 @@ import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
  */
 public class SetGraphicsStateParameters extends OperatorProcessor
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(SetGraphicsStateParameters.class);
+
+    public SetGraphicsStateParameters(PDFStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> arguments) throws IOException
     {
@@ -51,10 +58,11 @@ public class SetGraphicsStateParameters extends OperatorProcessor
 
         // set parameters from graphics state parameter dictionary
         COSName graphicsName = (COSName) base0;
+        PDFStreamEngine context = getContext();
         PDExtendedGraphicsState gs = context.getResources().getExtGState(graphicsName);
         if (gs == null)
         {
-            Log.e("PdfBox-Android", "name for 'gs' operator not found in resources: /" + graphicsName.getName());
+            LOG.error("name for 'gs' operator not found in resources: /" + graphicsName.getName());
             return;
         }
         gs.copyIntoGraphicsState( context.getGraphicsState() );

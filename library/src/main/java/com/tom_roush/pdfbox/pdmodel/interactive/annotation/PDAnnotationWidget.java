@@ -16,12 +16,23 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation;
 
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.Set;
+
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.pdmodel.interactive.action.PDAction;
+import com.tom_roush.pdfbox.cos.COSNumber;
+import com.tom_roush.pdfbox.cos.COSStream;
+import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionFactory;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDAnnotationAdditionalActions;
+import com.tom_roush.pdfbox.pdmodel.interactive.action.PDAction;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTerminalField;
 
 /**
@@ -37,6 +48,8 @@ public class PDAnnotationWidget extends PDAnnotation
      * The type of annotation.
      */
     public static final String SUB_TYPE = "Widget";
+
+    private PDAppearanceStream borderAppearance;
 
     /**
      * Constructor.
@@ -55,6 +68,93 @@ public class PDAnnotationWidget extends PDAnnotation
     {
         super(field);
         getCOSObject().setName(COSName.SUBTYPE, SUB_TYPE);
+    }
+
+    @Override
+    public PDAppearanceStream getNormalAppearanceStream()
+    {
+        return getCOSObject().containsKey(COSName.AP) ? super.getNormalAppearanceStream() : borderAppearance;
+    }
+
+    /**
+     * A button without an appearance may still have a visible border. Keep this fallback on
+     * the widget wrapper so rendering never adds an /AP or changes the button's selected state.
+     */
+    @Override
+    public void constructAppearances(PDDocument document)
+    {
+        borderAppearance = null;
+        if (isHidden() || isInvisible() || isNoView() || getCOSObject().containsKey(COSName.AP)
+                || !isButton())
+        {
+            return;
+        }
+        PDRectangle rect = getRectangle();
+        if (rect == null)
+        {
+            return;
+        }
+        // ISO 32000-1, 12.5.4: /BS takes precedence over /Border. Draw inside the rectangle.
+        PDBorderStyleDictionary style = getBorderStyle();
+        COSArray border = getBorder();
+        COSBase borderWidth = border.getObject(2);
+        float width = borderWidth instanceof COSNumber ? ((COSNumber) borderWidth).floatValue() : 0;
+        if (style != null)
+        {
+            width = style.getWidth();
+        }
+        if (!(width > 0) || rect.getWidth() <= width || rect.getHeight() <= width
+                || !Float.isFinite(rect.getWidth()) || !Float.isFinite(rect.getHeight()))
+        {
+            return;
+        }
+        COSDictionary mk = getCOSObject().getCOSDictionary(COSName.MK);
+        COSArray color = mk != null ? mk.getCOSArray(COSName.BC) : null;
+        if (color != null && color.size() != 1 && color.size() != 3 && color.size() != 4)
+        {
+            // An empty /BC specifies a transparent border.
+            return;
+        }
+
+        PDAppearanceStream appearance = new PDAppearanceStream(new COSStream());
+        appearance.setBBox(new PDRectangle(rect.getWidth(), rect.getHeight()));
+        try (PDAppearanceContentStream stream = new PDAppearanceContentStream(appearance))
+        {
+            stream.setBorderLine(width, style, border);
+            stream.setStrokingColor(color == null ? new float[] { 0 } : color.toFloatArray());
+            if (style != null && PDBorderStyleDictionary.STYLE_UNDERLINE.equals(style.getStyle()))
+            {
+                stream.moveTo(0, width / 2);
+                stream.lineTo(rect.getWidth(), width / 2);
+            }
+            else
+            {
+                stream.addRect(width / 2, width / 2, rect.getWidth() - width, rect.getHeight() - width);
+            }
+            stream.stroke();
+        }
+        catch (IOException e)
+        {
+            PDFBoxLog.getLog(PDAnnotationWidget.class).warn("Could not draw widget border", e);
+            return;
+        }
+        borderAppearance = appearance;
+    }
+
+    private boolean isButton()
+    {
+        Set<COSDictionary> seen = new HashSet<>();
+        COSDictionary field = getCOSObject();
+        while (field != null && seen.add(field))
+        {
+            COSName type = field.getCOSName(COSName.FT);
+            if (type != null)
+            {
+                return COSName.BTN.equals(type);
+            }
+            field = field.getCOSDictionary(COSName.PARENT);
+        }
+        return false;
     }
 
     /**
@@ -77,7 +177,7 @@ public class PDAnnotationWidget extends PDAnnotation
      */
     public String getHighlightingMode()
     {
-        return this.getCOSObject().getNameAsString(COSName.H, "I");
+        return getCOSObject().getNameAsString(COSName.H, "I");
     }
 
     /**
@@ -101,15 +201,15 @@ public class PDAnnotationWidget extends PDAnnotation
     public void setHighlightingMode(String highlightingMode)
     {
         if ((highlightingMode == null) || "N".equals(highlightingMode)
-            || "I".equals(highlightingMode) || "O".equals(highlightingMode)
-            || "P".equals(highlightingMode) || "T".equals(highlightingMode))
+                || "I".equals(highlightingMode) || "O".equals(highlightingMode)
+                || "P".equals(highlightingMode) || "T".equals(highlightingMode))
         {
             this.getCOSObject().setName(COSName.H, highlightingMode);
         }
         else
         {
             throw new IllegalArgumentException("Valid values for highlighting mode are "
-                + "'N', 'N', 'O', 'P' or 'T'");
+                    + "'N', 'N', 'O', 'P' or 'T'");
         }
     }
 
@@ -120,12 +220,8 @@ public class PDAnnotationWidget extends PDAnnotation
      */
     public PDAppearanceCharacteristicsDictionary getAppearanceCharacteristics()
     {
-        COSBase mk = this.getCOSObject().getDictionaryObject(COSName.MK);
-        if (mk instanceof COSDictionary)
-        {
-            return new PDAppearanceCharacteristicsDictionary((COSDictionary) mk);
-        }
-        return null;
+        COSDictionary mk = getCOSObject().getCOSDictionary(COSName.MK);
+        return mk != null ? new PDAppearanceCharacteristicsDictionary(mk) : null;
     }
 
     /**
@@ -134,9 +230,9 @@ public class PDAnnotationWidget extends PDAnnotation
      * @param appearanceCharacteristics the appearance characteristics dictionary
      */
     public void setAppearanceCharacteristics(
-        PDAppearanceCharacteristicsDictionary appearanceCharacteristics)
+            PDAppearanceCharacteristicsDictionary appearanceCharacteristics)
     {
-        this.getCOSObject().setItem(COSName.MK, appearanceCharacteristics);
+        getCOSObject().setItem(COSName.MK, appearanceCharacteristics);
     }
 
     /**
@@ -146,12 +242,8 @@ public class PDAnnotationWidget extends PDAnnotation
      */
     public PDAction getAction()
     {
-        COSBase base = this.getCOSObject().getDictionaryObject(COSName.A);
-        if (base instanceof COSDictionary)
-        {
-            return PDActionFactory.createAction((COSDictionary) base);
-        }
-        return null;
+        COSDictionary action = getCOSObject().getCOSDictionary(COSName.A);
+        return action != null ? PDActionFactory.createAction(action) : null;
     }
 
     /**
@@ -172,12 +264,8 @@ public class PDAnnotationWidget extends PDAnnotation
      */
     public PDAnnotationAdditionalActions getActions()
     {
-        COSBase base = this.getCOSObject().getDictionaryObject(COSName.AA);
-        if (base instanceof COSDictionary)
-        {
-            return new PDAnnotationAdditionalActions((COSDictionary) base);
-        }
-        return null;
+        COSDictionary actions = getCOSObject().getCOSDictionary(COSName.AA);
+        return actions != null ? new PDAnnotationAdditionalActions(actions) : null;
     }
 
     /**
@@ -198,7 +286,7 @@ public class PDAnnotationWidget extends PDAnnotation
      */
     public void setBorderStyle(PDBorderStyleDictionary bs)
     {
-        this.getCOSObject().setItem(COSName.BS, bs);
+        getCOSObject().setItem(COSName.BS, bs);
     }
 
     /**
@@ -208,12 +296,8 @@ public class PDAnnotationWidget extends PDAnnotation
      */
     public PDBorderStyleDictionary getBorderStyle()
     {
-        COSBase bs = getCOSObject().getDictionaryObject(COSName.BS);
-        if (bs instanceof COSDictionary)
-        {
-            return new PDBorderStyleDictionary((COSDictionary) bs);
-        }
-        return null;
+        COSDictionary bs = getCOSObject().getCOSDictionary(COSName.BS);
+        return bs != null ? new PDBorderStyleDictionary(bs) : null;
     }
 
     // TODO where to get acroForm from?
@@ -240,10 +324,10 @@ public class PDAnnotationWidget extends PDAnnotation
      */
     public void setParent(PDTerminalField field)
     {
-        if (this.getCOSObject().equals(field.getCOSObject()))
+        if (getCOSObject().equals(field.getCOSObject()))
         {
             throw new IllegalArgumentException("setParent() is not to be called for a field that shares a dictionary with its only widget");
         }
-        this.getCOSObject().setItem(COSName.PARENT, field);
+        getCOSObject().setItem(COSName.PARENT, field);
     }
 }

@@ -17,19 +17,13 @@
 package com.tom_roush.pdfbox.pdmodel.font;
 
 import android.graphics.Path;
-import android.util.Log;
-
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.List;
-
 import com.tom_roush.fontbox.FontBoxFont;
 import com.tom_roush.fontbox.util.BoundingBox;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.cos.COSNumber;
 import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.ResourceCache;
@@ -39,6 +33,10 @@ import com.tom_roush.pdfbox.pdmodel.font.encoding.Encoding;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.GlyphList;
 import com.tom_roush.pdfbox.util.Matrix;
 import com.tom_roush.pdfbox.util.Vector;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * A PostScript Type 3 Font.
@@ -47,6 +45,11 @@ import com.tom_roush.pdfbox.util.Vector;
  */
 public class PDType3Font extends PDSimpleFont
 {
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDType3Font.class);
+
     private PDResources resources;
     private COSDictionary charProcs;
     private Matrix fontMatrix;
@@ -57,6 +60,8 @@ public class PDType3Font extends PDSimpleFont
      * Constructor.
      *
      * @param fontDictionary The font dictionary according to the PDF specification.
+     *
+     * @throws IOException if the font could not be created
      */
     public PDType3Font(COSDictionary fontDictionary) throws IOException
     {
@@ -68,6 +73,8 @@ public class PDType3Font extends PDSimpleFont
      *
      * @param fontDictionary The font dictionary according to the PDF specification.
      * @param resourceCache Resource cache, can be null.
+     *
+     * @throws IOException if the font could not be created
      */
     public PDType3Font(COSDictionary fontDictionary, ResourceCache resourceCache) throws IOException
     {
@@ -92,7 +99,7 @@ public class PDType3Font extends PDSimpleFont
             encoding = Encoding.getInstance(encodingName);
             if (encoding == null)
             {
-                Log.w("PdfBox-Android", "Unknown encoding: " + encodingName.getName());
+                LOG.warn("Unknown encoding: " + encodingName.getName());
             }
         }
         else if (encodingBase instanceof COSDictionary)
@@ -175,7 +182,7 @@ public class PDType3Font extends PDSimpleFont
     public float getWidthFromFont(int code) throws IOException
     {
         PDType3CharProc charProc = getCharProc(code);
-        if (charProc == null || charProc.getContentStream().getLength() == 0)
+        if (charProc == null || charProc.getCOSObject().getLength() == 0)
         {
             return 0;
         }
@@ -208,15 +215,15 @@ public class PDType3Font extends PDSimpleFont
             {
                 retval = bbox.getHeight() / 2;
             }
-            if (retval == 0)
+            if (Float.compare(retval, 0) == 0)
             {
                 retval = desc.getCapHeight();
             }
-            if (retval == 0)
+            if (Float.compare(retval, 0) == 0)
             {
                 retval = desc.getAscent();
             }
-            if (retval == 0)
+            if (Float.compare(retval, 0) == 0)
             {
                 retval = desc.getXHeight();
                 if (retval > 0)
@@ -248,23 +255,15 @@ public class PDType3Font extends PDSimpleFont
         {
             COSArray matrix = dict.getCOSArray(COSName.FONT_MATRIX);
             fontMatrix = checkFontMatrixValues(matrix) ? Matrix.createMatrix(matrix)
-                : super.getFontMatrix();
+                    : super.getFontMatrix();
         }
         return fontMatrix;
     }
 
     private boolean checkFontMatrixValues(COSArray matrix)
     {
-        if (matrix == null || matrix.size() != 6)
-        {
-            return false;
-        }
-        for (COSBase element : matrix.toList())
-        {
-            if (!(element instanceof COSNumber))
-                return false;
-        }
-        return true;
+        return matrix != null && matrix.size() == 6
+                && matrix.toCOSNumberFloatList().stream().allMatch(Objects::nonNull);
     }
 
     @Override
@@ -289,10 +288,10 @@ public class PDType3Font extends PDSimpleFont
     {
         if (resources == null)
         {
-            COSBase base = dict.getDictionaryObject(COSName.RESOURCES);
-            if (base instanceof COSDictionary)
+            COSDictionary resDict = dict.getCOSDictionary(COSName.RESOURCES);
+            if (resDict != null)
             {
-                this.resources = new PDResources((COSDictionary) base, resourceCache);
+                resources = new PDResources(resDict, resourceCache);
             }
         }
         return resources;
@@ -305,13 +304,8 @@ public class PDType3Font extends PDSimpleFont
      */
     public PDRectangle getFontBBox()
     {
-        COSBase base = dict.getDictionaryObject(COSName.FONT_BBOX);
-        PDRectangle retval = null;
-        if (base instanceof COSArray)
-        {
-            retval = new PDRectangle((COSArray) base);
-        }
-        return retval;
+        COSArray bBox = dict.getCOSArray(COSName.FONT_BBOX);
+        return bBox != null ? new PDRectangle(bBox) : null;
     }
 
     @Override
@@ -329,11 +323,10 @@ public class PDType3Font extends PDSimpleFont
         PDRectangle rect = getFontBBox();
         if (rect == null)
         {
-            Log.w("PdfBox-Android", "FontBBox missing, returning empty rectangle");
+            LOG.warn("FontBBox missing, returning empty rectangle");
             return new BoundingBox();
         }
-        if (rect.getLowerLeftX() == 0 && rect.getLowerLeftY() == 0
-            && rect.getUpperRightX() == 0 && rect.getUpperRightY() == 0)
+        if (!isNonZeroBoundingBox(rect))
         {
             // Plan B: get the max bounding box of the glyphs
             COSDictionary cp = getCharProcs();
@@ -353,24 +346,27 @@ public class PDType3Font extends PDSimpleFont
                                 continue;
                             }
                             rect.setLowerLeftX(
-                                Math.min(rect.getLowerLeftX(), glyphBBox.getLowerLeftX()));
+                                    Math.min(rect.getLowerLeftX(), glyphBBox.getLowerLeftX()));
                             rect.setLowerLeftY(
-                                Math.min(rect.getLowerLeftY(), glyphBBox.getLowerLeftY()));
+                                    Math.min(rect.getLowerLeftY(), glyphBBox.getLowerLeftY()));
                             rect.setUpperRightX(
-                                Math.max(rect.getUpperRightX(), glyphBBox.getUpperRightX()));
+                                    Math.max(rect.getUpperRightX(), glyphBBox.getUpperRightX()));
                             rect.setUpperRightY(
-                                Math.max(rect.getUpperRightY(), glyphBBox.getUpperRightY()));
+                                    Math.max(rect.getUpperRightY(), glyphBBox.getUpperRightY()));
                         }
                         catch (IOException ex)
                         {
                             // ignore
+                            LOG.debug(
+                                    "error getting the glyph bounding box - font bounding box will be used",
+                                    ex);
                         }
                     }
                 }
             }
         }
         return new BoundingBox(rect.getLowerLeftX(), rect.getLowerLeftY(),
-            rect.getUpperRightX(), rect.getUpperRightY());
+                rect.getUpperRightX(), rect.getUpperRightY());
     }
 
     /**

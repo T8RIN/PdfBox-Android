@@ -29,7 +29,7 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRange;
  */
 public class FDFIconFit implements COSObjectable
 {
-    private COSDictionary fit;
+    private final COSDictionary fit;
 
     /**
      * A scale option.
@@ -151,7 +151,7 @@ public class FDFIconFit implements COSObjectable
     public PDRange getFractionalSpaceToAllocate()
     {
         PDRange retval = null;
-        COSArray array = (COSArray) fit.getDictionaryObject(COSName.A);
+        COSArray array = fit.getCOSArray(COSName.A);
         if (array == null)
         {
             retval = new PDRange();
@@ -167,7 +167,7 @@ public class FDFIconFit implements COSObjectable
     }
 
     /**
-     * This will set frational space to allocate.
+     * This will set fractional space to allocate.
      *
      * @param space The space to allocate.
      */

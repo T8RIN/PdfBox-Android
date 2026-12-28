@@ -19,9 +19,27 @@ public class SpecialColorSpaceTest
     public void cmykReturnsNormalizedRgb() throws IOException
     {
         PDColor color = new PDColor(new float[] { 1, 0, 0, 0 }, PDDeviceCMYK.INSTANCE);
-        assertEquals(0x00ffff, color.toRGB());
-        assertArrayEquals(new float[] { 0.5f, 0.25f, 0 },
-            PDDeviceCMYK.INSTANCE.toRGB(new float[] { 0, 0.5f, 1, 0.5f }), 0);
+        // Apache PDFBox 3.0.8, CGATS001Compat-v2-micro.icc.
+        assertEquals(0x00aeef, color.toRGB());
+        assertArrayEquals(new float[] { 0.56416f, 0.33518f, 0 },
+            PDDeviceCMYK.INSTANCE.toRGB(new float[] { 0, 0.5f, 1, 0.5f }), 0.001f);
+    }
+
+    @Test
+    public void indexedFactoryKeepsAnIndependentLookupTable() throws IOException
+    {
+        byte[] entries = { -1, 0, 0, 0, 0, -1 };
+        PDIndexed indexed = PDIndexed.create(PDDeviceRGB.INSTANCE, 1, entries);
+        entries[0] = 0;
+        PDColorSpace reopened = PDColorSpace.create(indexed.getCOSObject());
+        assertArrayEquals(new float[] { 1, 0, 0 }, reopened.toRGB(new float[] { 0 }), 0);
+        assertArrayEquals(new float[] { 0, 0, 1 }, indexed.toRGB(new float[] { 1 }), 0);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void indexedFactoryRejectsTruncatedLookupTable() throws IOException
+    {
+        PDIndexed.create(PDDeviceRGB.INSTANCE, 1, new byte[5]);
     }
 
     @Test

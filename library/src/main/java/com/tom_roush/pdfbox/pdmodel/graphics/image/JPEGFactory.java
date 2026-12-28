@@ -17,21 +17,19 @@
 package com.tom_roush.pdfbox.pdmodel.graphics.image;
 
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
+import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceCMYK;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
 
@@ -58,7 +56,17 @@ public final class JPEGFactory
     public static PDImageXObject createFromStream(PDDocument document, InputStream stream)
         throws IOException
     {
-        return createFromByteArray(document, IOUtils.toByteArray(stream));
+        PDImageXObject image = new PDImageXObject(document);
+        try (OutputStream out = image.getCOSObject().createRawOutputStream())
+        {
+            IOUtils.copy(stream, out);
+        }
+        try (DataInputStream input = new DataInputStream(image.getCOSObject().createRawInputStream()))
+        {
+            readFrameHeader(input, image);
+        }
+        image.getCOSObject().setItem(COSName.FILTER, COSName.DCT_DECODE);
+        return image;
     }
 
     /**
@@ -73,43 +81,71 @@ public final class JPEGFactory
     public static PDImageXObject createFromByteArray(PDDocument document, byte[] byteArray)
         throws IOException
     {
-        // copy stream
-        ByteArrayInputStream byteStream = new ByteArrayInputStream(byteArray);
-
-        Dimensions meta = retrieveDimensions(byteStream);
-
-        PDColorSpace colorSpace = PDDeviceRGB.INSTANCE; // All images are RGB after being loaded by Bitmaps
-
-        // create PDImageXObject from stream
-        PDImageXObject pdImage = new PDImageXObject(document, byteStream,
-            COSName.DCT_DECODE, meta.width, meta.height, 8, colorSpace);
-
-        return pdImage;
+        return createFromStream(document, new ByteArrayInputStream(byteArray));
     }
 
-    private static class Dimensions
+    // Read the frame component count, not the number of components of an individual scan.
+    // BitmapFactory reports RGB after conversion, including for gray and CMYK JPEGs.
+    private static void readFrameHeader(DataInputStream input, PDImageXObject image) throws IOException
     {
-        private int width;
-        private int height;
-        private int numComponents;
-    }
-
-    private static Dimensions retrieveDimensions(ByteArrayInputStream stream) throws IOException
-    {
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
-        BitmapFactory.decodeStream(stream, null, options);
-        stream.reset();
-
-        if (options.outWidth <= 0 || options.outHeight <= 0)
+        if (input.readUnsignedShort() != 0xffd8)
         {
-            throw new IOException("Invalid JPEG image dimensions");
+            throw new IOException("Missing JPEG SOI marker");
         }
-        Dimensions meta = new Dimensions();
-        meta.width = options.outWidth;
-        meta.height = options.outHeight;
-
-        return meta;
+        while (input.readUnsignedByte() == 0xff)
+        {
+            int marker;
+            do
+            {
+                marker = input.readUnsignedByte();
+            }
+            while (marker == 0xff);
+            if (marker == 0xd9 || marker == 0xda)
+            {
+                break;
+            }
+            if (marker == 1 || marker >= 0xd0 && marker <= 0xd7)
+            {
+                continue;
+            }
+            int length = input.readUnsignedShort();
+            if (marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc)
+            {
+                int precision = input.readUnsignedByte();
+                int height = input.readUnsignedShort();
+                int width = input.readUnsignedShort();
+                int components = input.readUnsignedByte();
+                if (width == 0 || height == 0 || precision != 8 || length != 8 + 3 * components)
+                {
+                    throw new IOException("Invalid or unsupported JPEG frame header");
+                }
+                image.setWidth(width);
+                image.setHeight(height);
+                image.setBitsPerComponent(precision);
+                switch (components)
+                {
+                    case 1:
+                        image.setColorSpace(PDDeviceGray.INSTANCE);
+                        return;
+                    case 3:
+                        image.setColorSpace(PDDeviceRGB.INSTANCE);
+                        return;
+                    case 4:
+                        image.setColorSpace(PDDeviceCMYK.INSTANCE);
+                        COSArray decode = new COSArray();
+                        decode.setFloatArray(new float[] { 1, 0, 1, 0, 1, 0, 1, 0 });
+                        image.setDecode(decode);
+                        return;
+                    default:
+                        throw new IOException("Unsupported JPEG component count: " + components);
+                }
+            }
+            if (length < 2 || input.skipBytes(length - 2) != length - 2)
+            {
+                throw new IOException("Invalid JPEG segment length");
+            }
+        }
+        throw new IOException("Missing JPEG frame header");
     }
 
     /**
@@ -172,110 +208,56 @@ public final class JPEGFactory
     public static PDImageXObject createFromImage(PDDocument document, Bitmap image,
         float quality, int dpi) throws IOException
     {
-        return createJPEG(document, image, quality, dpi);
+        return createJPEG(document, image, quality);
     }
 
-    // returns the alpha channel of an image
-    private static Bitmap getAlphaImage(Bitmap image)
+    private static PDImageXObject createJPEG(PDDocument document, Bitmap image, float quality)
+        throws IOException
     {
-        if (!image.hasAlpha())
+        PDImageXObject jpeg = new PDImageXObject(document);
+        jpeg.setWidth(image.getWidth());
+        jpeg.setHeight(image.getHeight());
+        jpeg.setBitsPerComponent(8);
+        jpeg.setColorSpace(PDDeviceRGB.INSTANCE);
+        try (OutputStream output = jpeg.getCOSObject().createRawOutputStream())
         {
-            return null;
+            if (!image.compress(Bitmap.CompressFormat.JPEG, (int) (quality * 100), output))
+            {
+                throw new IOException("JPEG compression failed");
+            }
         }
-        return image.extractAlpha();
-    }
-
-    // Creates an Image XObject from a Buffered Image using JAI Image I/O
-    private static PDImageXObject createJPEG(PDDocument document, Bitmap image,
-        float quality, int dpi) throws IOException
-    {
-        // create XObject
-        byte[] encoded = encodeImageToJPEGStream(image, quality, dpi);
-        ByteArrayInputStream encodedByteStream = new ByteArrayInputStream(encoded);
-
-        PDImageXObject pdImage = new PDImageXObject(document, encodedByteStream, COSName.DCT_DECODE,
-            image.getWidth(), image.getHeight(), 8,
-            PDDeviceRGB.INSTANCE
-        );
-
-        // extract alpha channel (if any)
+        jpeg.getCOSObject().setItem(COSName.FILTER, COSName.DCT_DECODE);
         if (image.hasAlpha())
         {
-            // alpha -> soft mask
-            PDImage xAlpha = JPEGFactory.createAlphaFromARGBImage(document, image);
-            pdImage.getCOSObject().setItem(COSName.SMASK, xAlpha);
+            jpeg.getCOSObject().setItem(COSName.SMASK, createAlphaFromARGBImage(document, image));
         }
-
-        return pdImage;
+        return jpeg;
     }
 
-    /**
-     * Creates a grayscale Flate encoded PDImageXObject from the alpha channel
-     * of an image.
-     *
-     * @param document the document where the image will be created.
-     * @param image an ARGB image.
-     *
-     * @return the alpha channel of an image as a grayscale image.
-     *
-     * @throws IOException if something goes wrong
-     */
     private static PDImageXObject createAlphaFromARGBImage(PDDocument document, Bitmap image)
         throws IOException
     {
         int width = image.getWidth();
         int height = image.getHeight();
-        int[] row = new int[width];
-        byte[] alpha = new byte[width * height];
-        int offset = 0;
-        for (int y = 0; y < height; y++)
+        PDImageXObject mask = new PDImageXObject(document);
+        mask.setWidth(width);
+        mask.setHeight(height);
+        mask.setBitsPerComponent(8);
+        mask.setColorSpace(PDDeviceGray.INSTANCE);
+        try (OutputStream output = LosslessFactory.flateStream(mask))
         {
-            image.getPixels(row, 0, width, 0, y, width, 1);
-            for (int pixel : row)
+            int[] row = new int[width];
+            byte[] alpha = new byte[width];
+            for (int y = 0; y < height; y++)
             {
-                alpha[offset++] = (byte) Color.alpha(pixel);
+                image.getPixels(row, 0, width, 0, y, width, 1);
+                for (int x = 0; x < width; x++)
+                {
+                    alpha[x] = (byte) Color.alpha(row[x]);
+                }
+                output.write(alpha);
             }
         }
-        return LosslessFactory.prepareImageXObject(document, alpha, width, height, 8, PDDeviceGray.INSTANCE);
-    }
-
-    private static byte[] encodeImageToJPEGStream(Bitmap image, float quality, int dpi) throws IOException
-    {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        if (!image.compress(Bitmap.CompressFormat.JPEG, (int)(quality * 100), baos))
-        {
-            throw new IOException("JPEG compression failed");
-        }
-        return baos.toByteArray();
-    }
-
-    // returns a PDColorSpace for a given BufferedImage
-    //	private static PDColorSpace getColorSpaceFromAWT(Bitmap awtImage) TODO: PdfBox-Android
-
-    // returns the color channels of an image
-    private static Bitmap getColorImage(Bitmap image)
-    {
-        if (!image.hasAlpha())
-        {
-            return image;
-        }
-
-        if (!image.getConfig().name().contains("RGB"))
-        {
-            throw new UnsupportedOperationException("only RGB color spaces are implemented");
-        }
-
-        // create an RGB image without alpha
-        //BEWARE: the previous solution in the history
-        // g.setComposite(AlphaComposite.Src) and g.drawImage()
-        // didn't work properly for TYPE_4BYTE_ABGR.
-        // alpha values of 0 result in a black dest pixel!!!
-        Bitmap rgbImage = Bitmap.createBitmap(image.getWidth(), image.getHeight(), Bitmap.Config.ARGB_8888);
-        //		return new ColorConvertOp(null).filter(image, rgbImage); TODO: PdfBox-Android
-        Paint alphaPaint = new Paint();
-        alphaPaint.setAlpha(0);
-        Canvas canvas = new Canvas(rgbImage);
-        canvas.drawBitmap(image, 0, 0, alphaPaint);
-        return rgbImage;
+        return mask;
     }
 }

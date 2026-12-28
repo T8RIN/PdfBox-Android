@@ -18,6 +18,7 @@ package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
 import java.io.IOException;
 
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts.FontName;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSString;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
@@ -33,6 +34,7 @@ public class PDDefaultAppearanceStringTest
     // Used to check resources lookup 
     private PDResources resources;
     private COSName fontResourceName;
+    private PDType1Font helvetica;
 
     @Before
     public void setUp()
@@ -40,7 +42,8 @@ public class PDDefaultAppearanceStringTest
         resources = new PDResources();
         // the resource name is created when the font is added so need
         // to capture that
-        fontResourceName = resources.add(PDType1Font.HELVETICA);
+        helvetica = new PDType1Font(FontName.HELVETICA);
+        fontResourceName = resources.add(helvetica);
     }
 
     @Test
@@ -51,7 +54,7 @@ public class PDDefaultAppearanceStringTest
         PDDefaultAppearanceString defaultAppearanceString = new PDDefaultAppearanceString(sampleString, resources);
 
         assertEquals(12, defaultAppearanceString.getFontSize(), 0.001);
-        assertEquals(PDType1Font.HELVETICA, defaultAppearanceString.getFont());
+        assertEquals(helvetica, defaultAppearanceString.getFont());
         assertEquals(PDDeviceRGB.INSTANCE, defaultAppearanceString.getFontColor().getColorSpace());
         assertEquals(0.019, defaultAppearanceString.getFontColor().getComponents()[0], 0.0001);
         assertEquals(0.305, defaultAppearanceString.getFontColor().getComponents()[1], 0.0001);

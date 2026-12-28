@@ -27,7 +27,6 @@ import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.cos.COSString;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 
 import org.junit.Test;
 
@@ -85,7 +84,7 @@ public class FDFFieldTest
         testList.add("A");
         testList.add("B");
 
-        COSArray testCOSArray = COSArrayList.convertStringListToCOSStringCOSArray(testList);
+        COSArray testCOSArray = COSArray.ofCOSStrings(testList);
 
         FDFField field = new FDFField();
         field.setValue(testCOSArray);

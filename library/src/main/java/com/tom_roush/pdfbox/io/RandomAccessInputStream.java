@@ -16,10 +16,10 @@
  */
 package com.tom_roush.pdfbox.io;
 
-import android.util.Log;
-
-import java.io.IOException;
 import java.io.InputStream;
+import java.io.IOException;
+
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 /**
  * An InputStream which reads from a RandomAccessRead.
@@ -29,6 +29,8 @@ import java.io.InputStream;
  */
 public class RandomAccessInputStream extends InputStream
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(RandomAccessInputStream.class);
+
     private final RandomAccessRead input;
     private long position;
 
@@ -52,13 +54,7 @@ public class RandomAccessInputStream extends InputStream
     @Override
     public int available() throws IOException
     {
-        restorePosition();
-        long available = input.length() - input.getPosition();
-        if (available > Integer.MAX_VALUE)
-        {
-            return Integer.MAX_VALUE;
-        }
-        return (int)available;
+        return (int) Math.max(0, Math.min(input.length() - position, Integer.MAX_VALUE));
     }
 
     @Override
@@ -78,8 +74,8 @@ public class RandomAccessInputStream extends InputStream
         {
             // should never happen due to prior isEOF() check
             // unless there is an unsynchronized concurrent access
-            Log.e("PdfBox-Android", "read() returns -1, assumed position: " +
-                position + ", actual position: " + input.getPosition());
+            LOG.error("read() returns -1, assumed position: " +
+                       position + ", actual position: " + input.getPosition());
         }
         return b;
     }
@@ -101,8 +97,8 @@ public class RandomAccessInputStream extends InputStream
         {
             // should never happen due to prior isEOF() check
             // unless there is an unsynchronized concurrent access
-            Log.e("PdfBox-Android", "read() returns -1, assumed position: " +
-                position + ", actual position: " + input.getPosition());
+            LOG.error("read() returns -1, assumed position: " +
+                       position + ", actual position: " + input.getPosition());
         }
         return n;
     }
@@ -110,6 +106,10 @@ public class RandomAccessInputStream extends InputStream
     @Override
     public long skip(long n) throws IOException
     {
+        if (n <= 0)
+        {
+            return 0;
+        }
         restorePosition();
         input.seek(position + n);
         position += n;

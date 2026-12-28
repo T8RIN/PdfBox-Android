@@ -206,11 +206,12 @@ public final class PDTextField extends PDVariableText
     }
 
     /**
-     * Sets the plain text value of this field. It also tries to update the visual appearance,
-     * unless {@link PDAcroForm#getNeedAppearances()} is true.
+     * Set the plain text value of this field, and try to update the visual appearance.
      *
      * @param value Plain text
      * @throws IOException if the value could not be set
+     * @throws IllegalArgumentException if the string contains a character that is not in the field
+     * font, see {@link #setDefaultAppearance(java.lang.String)}.
      */
     @Override
     public void setValue(String value) throws IOException
@@ -223,9 +224,8 @@ public final class PDTextField extends PDVariableText
      * Sets the default value of this field.
      *
      * @param value Plain text
-     * @throws IOException if the value could not be set
      */
-    public void setDefaultValue(String value) throws IOException
+    public void setDefaultValue(String value)
     {
         getCOSObject().setString(COSName.DV, value);
     }

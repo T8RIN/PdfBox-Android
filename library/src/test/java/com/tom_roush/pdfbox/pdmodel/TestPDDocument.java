@@ -16,7 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -27,6 +26,7 @@ import java.io.InputStream;
 import java.io.PrintWriter;
 import java.util.Arrays;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.io.IOUtils;
 
 import junit.framework.TestCase;
@@ -64,11 +64,11 @@ public class TestPDDocument extends TestCase
         // Verify content
         byte[] pdf = baos.toByteArray();
         assertTrue(pdf.length > 200);
-        assertEquals("%PDF-1.4", new String(Arrays.copyOfRange(pdf, 0, 8), "UTF-8"));
+        assertEquals("%PDF-1.6", new String(Arrays.copyOfRange(pdf, 0, 8), "UTF-8"));
         assertEquals("%%EOF\n", new String(Arrays.copyOfRange(pdf, pdf.length - 6, pdf.length), "UTF-8"));
 
         // Load
-        PDDocument loadDoc = PDDocument.load(new ByteArrayInputStream(pdf));
+        PDDocument loadDoc = Loader.loadPDF(pdf);
         assertEquals(1, loadDoc.getNumberOfPages());
         loadDoc.close();
     }
@@ -94,11 +94,11 @@ public class TestPDDocument extends TestCase
         byte[] pdf = IOUtils.toByteArray(in);
         in.close();
         assertTrue(pdf.length > 200);
-        assertEquals("%PDF-1.4", new String(Arrays.copyOfRange(pdf, 0, 8), "UTF-8"));
+        assertEquals("%PDF-1.6", new String(Arrays.copyOfRange(pdf, 0, 8), "UTF-8"));
         assertEquals("%%EOF\n", new String(Arrays.copyOfRange(pdf, pdf.length - 6, pdf.length), "UTF-8"));
 
         // Load
-        PDDocument loadDoc = PDDocument.load(targetFile);
+        PDDocument loadDoc = Loader.loadPDF(targetFile);
         assertEquals(1, loadDoc.getNumberOfPages());
         loadDoc.close();
     }
@@ -156,7 +156,7 @@ public class TestPDDocument extends TestCase
         PDDocument doc = null;
         try
         {
-            doc = PDDocument.load(f);
+            doc = Loader.loadPDF(f);
             fail("parsing should fail");
         }
         catch (IOException ex)
@@ -185,7 +185,7 @@ public class TestPDDocument extends TestCase
         doc.save(f);
         doc.close();
 
-        PDDocument.load(f).close();
+        Loader.loadPDF(f).close();
 
         boolean deleted = f.delete();
         assertTrue("delete good file failed after successful load() and close()", deleted);

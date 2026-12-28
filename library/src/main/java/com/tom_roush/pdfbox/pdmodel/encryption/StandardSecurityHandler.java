@@ -16,13 +16,12 @@
  */
 package com.tom_roush.pdfbox.pdmodel.encryption;
 
-import android.util.Log;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -33,12 +32,12 @@ import java.util.Random;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSString;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
-import com.tom_roush.pdfbox.util.Charsets;
 
 /**
  * The standard security handler. This security handler protects document with password.
@@ -47,8 +46,19 @@ import com.tom_roush.pdfbox.util.Charsets;
  * @author Benoit Guillon
  * @author Manuel Kasper
  */
-public final class StandardSecurityHandler extends SecurityHandler
+public final class StandardSecurityHandler extends SecurityHandler<StandardProtectionPolicy>
 {
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(StandardSecurityHandler.class);
+
+    private static final int REVISION_2 = 2;
+    private static final int REVISION_3 = 3;
+    private static final int REVISION_4 = 4;
+    private static final int REVISION_5 = 5;
+    private static final int REVISION_6 = 6;
+
     /** Type of security handler. */
     public static final String FILTER = "Standard";
 
@@ -57,15 +67,15 @@ public final class StandardSecurityHandler extends SecurityHandler
 
     /** Standard padding for encryption. */
     private static final byte[] ENCRYPT_PADDING =
-        {
-            (byte)0x28, (byte)0xBF, (byte)0x4E, (byte)0x5E, (byte)0x4E,
-            (byte)0x75, (byte)0x8A, (byte)0x41, (byte)0x64, (byte)0x00,
-            (byte)0x4E, (byte)0x56, (byte)0xFF, (byte)0xFA, (byte)0x01,
-            (byte)0x08, (byte)0x2E, (byte)0x2E, (byte)0x00, (byte)0xB6,
-            (byte)0xD0, (byte)0x68, (byte)0x3E, (byte)0x80, (byte)0x2F,
-            (byte)0x0C, (byte)0xA9, (byte)0xFE, (byte)0x64, (byte)0x53,
-            (byte)0x69, (byte)0x7A
-        };
+    {
+        (byte)0x28, (byte)0xBF, (byte)0x4E, (byte)0x5E, (byte)0x4E,
+        (byte)0x75, (byte)0x8A, (byte)0x41, (byte)0x64, (byte)0x00,
+        (byte)0x4E, (byte)0x56, (byte)0xFF, (byte)0xFA, (byte)0x01,
+        (byte)0x08, (byte)0x2E, (byte)0x2E, (byte)0x00, (byte)0xB6,
+        (byte)0xD0, (byte)0x68, (byte)0x3E, (byte)0x80, (byte)0x2F,
+        (byte)0x0C, (byte)0xA9, (byte)0xFE, (byte)0x64, (byte)0x53,
+        (byte)0x69, (byte)0x7A
+    };
 
     // hashes used for Algorithm 2.B, depending on remainder from E modulo 3
     private static final String[] HASHES_2B = new String[] {"SHA-256", "SHA-384", "SHA-512"};
@@ -87,8 +97,7 @@ public final class StandardSecurityHandler extends SecurityHandler
      */
     public StandardSecurityHandler(StandardProtectionPolicy standardProtectionPolicy)
     {
-        setProtectionPolicy(standardProtectionPolicy);
-        setKeyLength(standardProtectionPolicy.getEncryptionKeyLength());
+        super(standardProtectionPolicy);
     }
 
     /**
@@ -102,26 +111,26 @@ public final class StandardSecurityHandler extends SecurityHandler
      */
     private int computeRevisionNumber(int version)
     {
-        StandardProtectionPolicy protectionPolicy = (StandardProtectionPolicy) getProtectionPolicy();
+        StandardProtectionPolicy protectionPolicy = getProtectionPolicy();
         AccessPermission permissions = protectionPolicy.getPermissions();
-        if (version < 2 && !permissions.hasAnyRevision3PermissionSet())
+        if (version < REVISION_2 && !permissions.hasAnyRevision3PermissionSet())
         {
-            return 2;
+            return REVISION_2;
         }
-        if (version == 5)
+        if (version == REVISION_5)
         {
             // note about revision 5: "Shall not be used. This value was used by a deprecated Adobe extension."
-            return 6;
+            return REVISION_6;
         }
-        if (version == 4)
+        if (version == REVISION_4)
         {
-            return 4;
+            return REVISION_4;
         }
-        if (version == 2 || version == 3 || permissions.hasAnyRevision3PermissionSet())
+        if (version == REVISION_2 || version == REVISION_3 || permissions.hasAnyRevision3PermissionSet())
         {
-            return 3;
+            return REVISION_3;
         }
-        return 4;
+        return REVISION_4;
     }
 
     /**
@@ -138,8 +147,8 @@ public final class StandardSecurityHandler extends SecurityHandler
      */
     @Override
     public void prepareForDecryption(PDEncryption encryption, COSArray documentIDArray,
-        DecryptionMaterial decryptionMaterial)
-        throws IOException
+                                     DecryptionMaterial decryptionMaterial)
+                                     throws IOException
     {
         if(!(decryptionMaterial instanceof StandardDecryptionMaterial))
         {
@@ -148,7 +157,7 @@ public final class StandardSecurityHandler extends SecurityHandler
 
         int encryptionVersion = encryption.getVersion();
         // This is only used with security version 4 and 5.
-        if (encryptionVersion >= 4)
+        if (encryptionVersion >= REVISION_4)
         {
             setStreamFilterName(encryption.getStreamFilterName());
             setStringFilterName(encryption.getStringFilterName());
@@ -166,9 +175,9 @@ public final class StandardSecurityHandler extends SecurityHandler
         int dicRevision = encryption.getRevision();
         int dicLength = encryptionVersion == 1 ? 5 : encryption.getLength() / 8;
 
-        if (encryptionVersion == 4 || encryptionVersion == 5)
+        if (encryptionVersion == REVISION_4 || encryptionVersion == REVISION_5)
         {
-            // detect whether AES encryption is used. This assumes that the encryption algo is 
+            // detect whether AES encryption is used. This assumes that the encryption algo is
             // stored in the PDCryptFilterDictionary
             // However, crypt filters are used only when V is 4 or 5.
             PDCryptFilterDictionary stdCryptFilterDictionary = encryption.getStdCryptFilterDictionary();
@@ -185,8 +194,8 @@ public final class StandardSecurityHandler extends SecurityHandler
                         int newLength = encryption.getLength() / 8;
                         if (newLength < dicLength)
                         {
-                            Log.w("PdfBox-Android", "Using " + newLength + " bytes key length instead of " +
-                                dicLength + " in AESV2 encryption?!");
+                            LOG.warn("Using " + newLength + " bytes key length instead of " +
+                                    dicLength + " in AESV2 encryption?!");
                             dicLength = newLength;
                         }
                     }
@@ -201,8 +210,8 @@ public final class StandardSecurityHandler extends SecurityHandler
                         int newLength = encryption.getLength() / 8;
                         if (newLength < dicLength)
                         {
-                            Log.w("PdfBox-Android", "Using " + newLength + " bytes key length instead of " +
-                                dicLength + " in AESV3 encryption?!");
+                            LOG.warn("Using " + newLength + " bytes key length instead of " +
+                                    dicLength + " in AESV3 encryption?!");
                             dicLength = newLength;
                         }
                     }
@@ -219,15 +228,15 @@ public final class StandardSecurityHandler extends SecurityHandler
         byte[] ownerKey = encryption.getOwnerKey();
         byte[] ue = null, oe = null;
 
-        Charset passwordCharset = Charsets.ISO_8859_1;
-        if (dicRevision == 6 || dicRevision == 5)
+        Charset passwordCharset = StandardCharsets.ISO_8859_1;
+        if (dicRevision == REVISION_5 || dicRevision == REVISION_6)
         {
-            passwordCharset = Charsets.UTF_8;
+            passwordCharset = StandardCharsets.UTF_8;
             ue = encryption.getUserEncryptionKey();
             oe = encryption.getOwnerEncryptionKey();
         }
 
-        if (dicRevision == 6)
+        if (dicRevision == REVISION_6)
         {
             password = SaslPrep.saslPrepQuery(password); // PDFBOX-4155
         }
@@ -238,22 +247,22 @@ public final class StandardSecurityHandler extends SecurityHandler
         byte[] passwordBytes = password.getBytes(passwordCharset);
         boolean isOwnerPassword;
         if (isOwnerPassword(passwordBytes, userKey, ownerKey,
-            dicPermissions, documentIDBytes, dicRevision,
-            dicLength, encryptMetadata) )
+                                 dicPermissions, documentIDBytes, dicRevision,
+                                 dicLength, encryptMetadata) )
         {
             currentAccessPermission = AccessPermission.getOwnerAccessPermission();
             setCurrentAccessPermission(currentAccessPermission);
 
-            if (dicRevision != 5 && dicRevision != 6)
+            if (dicRevision != REVISION_5 && dicRevision != REVISION_6)
             {
-                passwordBytes = getUserPassword(passwordBytes,
-                    ownerKey, dicRevision, dicLength );
+                passwordBytes = getUserPassword234(passwordBytes,
+                        ownerKey, dicRevision, dicLength );
             }
             isOwnerPassword = true;
         }
         else if (isUserPassword(passwordBytes, userKey, ownerKey,
-            dicPermissions, documentIDBytes, dicRevision,
-            dicLength, encryptMetadata) )
+                           dicPermissions, documentIDBytes, dicRevision,
+                           dicLength, encryptMetadata) )
         {
             currentAccessPermission = new AccessPermission(dicPermissions);
             currentAccessPermission.setReadOnly();
@@ -266,20 +275,20 @@ public final class StandardSecurityHandler extends SecurityHandler
         }
         encryptedKey = computeEncryptedKey(
             passwordBytes,
-                    ownerKey, userKey, oe, ue,
-                    dicPermissions,
-                    documentIDBytes,
-                    dicRevision,
-                    dicLength,
+            ownerKey, userKey, oe, ue,
+            dicPermissions,
+            documentIDBytes,
+            dicRevision,
+            dicLength,
             encryptMetadata, isOwnerPassword);
-        if (dicRevision == 4 && encryptedKey.length < 16)
+        if (dicRevision == REVISION_4 && encryptedKey.length < 16)
         {
-            Log.i("PdfBox-Android", "PDFBOX-5955: padding RC4 key to length 16");
+            LOG.info("PDFBOX-5955: padding RC4 key to length 16");
             encryptedKey = Arrays.copyOf(encryptedKey, 16);
         }
         setEncryptionKey(encryptedKey);
 
-        if (dicRevision == 6 || dicRevision == 5)
+        if (dicRevision == REVISION_5 || dicRevision == REVISION_6)
         {
             validatePerms(encryption, dicPermissions, encryptMetadata);
         }
@@ -308,8 +317,9 @@ public final class StandardSecurityHandler extends SecurityHandler
     {
         try
         {
-            // "Decrypt the 16-byte Perms string using AES-256 in ECB mode with an 
+            // "Decrypt the 16-byte Perms string using AES-256 in ECB mode with an
             // initialization vector of zero and the file encryption key as the key."
+            @SuppressWarnings({"squid:S5542","lgtm [java/weak-cryptographic-algorithm]"})
             Cipher cipher = Cipher.getInstance("AES/ECB/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(getEncryptionKey(), "AES"));
             byte[] perms = cipher.doFinal(encryption.getPerms());
@@ -317,23 +327,23 @@ public final class StandardSecurityHandler extends SecurityHandler
             // "Verify that bytes 9-11 of the result are the characters ‘a’, ‘d’, ‘b’."
             if (perms[9] != 'a' || perms[10] != 'd' || perms[11] != 'b')
             {
-                Log.w("PdfBox-Android", "Verification of permissions failed (constant)");
+                LOG.warn("Verification of permissions failed (constant)");
             }
 
-            // "Bytes 0-3 of the decrypted Perms entry, treated as a little-endian integer, 
+            // "Bytes 0-3 of the decrypted Perms entry, treated as a little-endian integer,
             // are the user permissions. They should match the value in the P key."
             int permsP = perms[0] & 0xFF | (perms[1] & 0xFF) << 8 | (perms[2] & 0xFF) << 16 |
-                (perms[3] & 0xFF) << 24;
+                    (perms[3] & 0xFF) << 24;
 
             if (permsP != dicPermissions)
             {
-                Log.w("PdfBox-Android", "Verification of permissions failed (" + String.format("%08X",permsP) +
-                    " != " + String.format("%08X",dicPermissions) + ")");
+                LOG.warn("Verification of permissions failed (" + String.format("%08X",permsP) +
+                        " != " + String.format("%08X",dicPermissions) + ")");
             }
 
             if (encryptMetadata && perms[8] != 'T' || !encryptMetadata && perms[8] != 'F')
             {
-                Log.w("PdfBox-Android", "Verification of permissions failed (EncryptMetadata)");
+                LOG.warn("Verification of permissions failed (EncryptMetadata)");
             }
         }
         catch (GeneralSecurityException e)
@@ -362,7 +372,7 @@ public final class StandardSecurityHandler extends SecurityHandler
         int revision = computeRevisionNumber(version);
         encryptionDictionary.setFilter(FILTER);
         encryptionDictionary.setVersion(version);
-        if (version != 4 && version != 5)
+        if (version != REVISION_4 && version != REVISION_5)
         {
             // remove CF, StmF, and StrF entries that may be left from a previous encryption
             encryptionDictionary.removeV45filters();
@@ -370,7 +380,7 @@ public final class StandardSecurityHandler extends SecurityHandler
         encryptionDictionary.setRevision(revision);
         encryptionDictionary.setLength(getKeyLength());
 
-        StandardProtectionPolicy protectionPolicy = (StandardProtectionPolicy) getProtectionPolicy();
+        StandardProtectionPolicy protectionPolicy = getProtectionPolicy();
         String ownerPassword = protectionPolicy.getOwnerPassword();
         String userPassword = protectionPolicy.getUserPassword();
         if( ownerPassword == null )
@@ -394,7 +404,7 @@ public final class StandardSecurityHandler extends SecurityHandler
 
         int length = getKeyLength()/8;
 
-        if (revision == 6)
+        if (revision == REVISION_6)
         {
             // PDFBOX-4155
             ownerPassword = SaslPrep.saslPrepStored(ownerPassword);
@@ -403,8 +413,8 @@ public final class StandardSecurityHandler extends SecurityHandler
         }
         else
         {
-            prepareEncryptionDictRev2345(ownerPassword, userPassword, encryptionDictionary, permissionInt,
-                document, revision, length);
+            prepareEncryptionDictRev234(ownerPassword, userPassword, encryptionDictionary, permissionInt,
+                    document, revision, length);
         }
 
         document.setEncryptionDictionary( encryptionDictionary );
@@ -412,8 +422,8 @@ public final class StandardSecurityHandler extends SecurityHandler
     }
 
     private void prepareEncryptionDictRev6(String ownerPassword, String userPassword,
-        PDEncryption encryptionDictionary, int permissionInt)
-        throws IOException
+            PDEncryption encryptionDictionary, int permissionInt)
+            throws IOException
     {
         try
         {
@@ -424,37 +434,39 @@ public final class StandardSecurityHandler extends SecurityHandler
             RANDOM.nextBytes(getEncryptionKey());
 
             // Algorithm 8a: Compute U
-            byte[] userPasswordBytes = truncate127(userPassword.getBytes(Charsets.UTF_8));
+            byte[] userPasswordBytes = truncate127(userPassword.getBytes(StandardCharsets.UTF_8));
             byte[] userValidationSalt = new byte[8];
             byte[] userKeySalt = new byte[8];
             RANDOM.nextBytes(userValidationSalt);
             RANDOM.nextBytes(userKeySalt);
             byte[] hashU = computeHash2B(concat(userPasswordBytes, userValidationSalt),
-                userPasswordBytes, null);
+                    userPasswordBytes, null);
             byte[] u = concat(hashU, userValidationSalt, userKeySalt);
 
             // Algorithm 8b: Compute UE
             byte[] hashUE = computeHash2B(concat(userPasswordBytes, userKeySalt),
-                userPasswordBytes, null);
+                    userPasswordBytes, null);
             cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(hashUE, "AES"),
-                new IvParameterSpec(new byte[16]));
+                    // "an initialization vector of zero"
+                    new IvParameterSpec(new byte[16]));
             byte[] ue = cipher.doFinal(getEncryptionKey());
 
             // Algorithm 9a: Compute O
-            byte[] ownerPasswordBytes = truncate127(ownerPassword.getBytes(Charsets.UTF_8));
+            byte[] ownerPasswordBytes = truncate127(ownerPassword.getBytes(StandardCharsets.UTF_8));
             byte[] ownerValidationSalt = new byte[8];
             byte[] ownerKeySalt = new byte[8];
             RANDOM.nextBytes(ownerValidationSalt);
             RANDOM.nextBytes(ownerKeySalt);
             byte[] hashO = computeHash2B(concat(ownerPasswordBytes, ownerValidationSalt, u),
-                ownerPasswordBytes, u);
+                    ownerPasswordBytes, u);
             byte[] o = concat(hashO, ownerValidationSalt, ownerKeySalt);
 
             // Algorithm 9b: Compute OE
             byte[] hashOE = computeHash2B(concat(ownerPasswordBytes, ownerKeySalt, u),
-                ownerPasswordBytes, u);
+                    ownerPasswordBytes, u);
             cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(hashOE, "AES"),
-                new IvParameterSpec(new byte[16]));
+                    // "an initialization vector of zero"
+                    new IvParameterSpec(new byte[16]));
             byte[] oe = cipher.doFinal(getEncryptionKey());
 
             // Set keys and other required constants in encryption dictionary
@@ -485,7 +497,8 @@ public final class StandardSecurityHandler extends SecurityHandler
             }
 
             cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(getEncryptionKey(), "AES"),
-                new IvParameterSpec(new byte[16]));
+                    // "an initialization vector of zero"
+                    new IvParameterSpec(new byte[16]));
 
             byte[] permsEnc = cipher.doFinal(perms);
 
@@ -498,16 +511,16 @@ public final class StandardSecurityHandler extends SecurityHandler
         }
     }
 
-    private void prepareEncryptionDictRev2345(String ownerPassword, String userPassword,
-        PDEncryption encryptionDictionary, int permissionInt, PDDocument document,
-        int revision, int length)
-        throws IOException
+    private void prepareEncryptionDictRev234(String ownerPassword, String userPassword,
+            PDEncryption encryptionDictionary, int permissionInt, PDDocument document,
+            int revision, int length)
+            throws IOException
     {
         COSArray idArray = document.getDocument().getDocumentID();
 
         //check if the document has an id yet.  If it does not then generate one
-        byte[] userPasswordBytes = userPassword.getBytes(Charsets.ISO_8859_1);
-        byte[] ownerPasswordBytes = ownerPassword.getBytes(Charsets.ISO_8859_1);
+        byte[] userPasswordBytes = userPassword.getBytes(StandardCharsets.ISO_8859_1);
+        byte[] ownerPasswordBytes = ownerPassword.getBytes(StandardCharsets.ISO_8859_1);
         if (idArray == null || idArray.size() < 2)
         {
             MessageDigest md = MessageDigests.getMD5();
@@ -515,9 +528,9 @@ public final class StandardSecurityHandler extends SecurityHandler
             md.update(time.toByteArray());
             md.update(ownerPasswordBytes);
             md.update(userPasswordBytes);
-            md.update(document.getDocument().toString().getBytes(Charsets.ISO_8859_1));
+            md.update(document.getDocument().toString().getBytes(StandardCharsets.ISO_8859_1));
 
-            byte[] id = md.digest(this.toString().getBytes(Charsets.ISO_8859_1));
+            byte[] id = md.digest(this.toString().getBytes(StandardCharsets.ISO_8859_1));
             COSString idString = new COSString(id);
 
             idArray = new COSArray();
@@ -537,13 +550,12 @@ public final class StandardSecurityHandler extends SecurityHandler
                 userPasswordBytes,
                 ownerBytes, permissionInt, idBytes, revision, length, true);
 
-        setEncryptionKey(computeEncryptedKey(userPasswordBytes, ownerBytes,
-                null, null, null, permissionInt, idBytes, revision, length, true, false));
+        setEncryptionKey(computeEncryptedKeyRev234(userPasswordBytes, ownerBytes, permissionInt, idBytes, true, length, revision));
 
         encryptionDictionary.setOwnerKey(ownerBytes);
         encryptionDictionary.setUserKey(userBytes);
 
-        if (revision == 4)
+        if (revision == REVISION_4)
         {
             prepareEncryptionDictAES(encryptionDictionary, COSName.AESV2);
         }
@@ -577,40 +589,58 @@ public final class StandardSecurityHandler extends SecurityHandler
      * @throws IOException If there is an error accessing data.
      */
     public boolean isOwnerPassword(byte[] ownerPassword, byte[] user, byte[] owner,
-        int permissions, byte[] id, int encRevision, int keyLengthInBytes,
-        boolean encryptMetadata) throws IOException
+                                   int permissions, byte[] id, int encRevision, int keyLengthInBytes,
+                                   boolean encryptMetadata) throws IOException
     {
-        if (encRevision == 6 || encRevision == 5)
+        switch (encRevision)
         {
-            byte[] truncatedOwnerPassword = truncate127(ownerPassword);
+        case REVISION_2:
+        case REVISION_3:
+        case REVISION_4:
+            return isOwnerPassword234(ownerPassword, user, owner, permissions, id, encRevision,
+                    keyLengthInBytes, encryptMetadata);
+        case REVISION_5:
+        case REVISION_6:
+            return isOwnerPassword56(ownerPassword, user, owner, encRevision);
+        default:
+            throw new IOException("Unknown Encryption Revision " + encRevision);
+        }
+    }
 
-            byte[] oHash = new byte[32];
-            byte[] oValidationSalt = new byte[8];
-            if (owner.length < 40)
-            {
-                // PDFBOX-5104
-                throw new IOException("Owner password is too short");
-            }
-            System.arraycopy(owner, 0, oHash, 0, 32);
-            System.arraycopy(owner, 32, oValidationSalt, 0, 8);
+    private boolean isOwnerPassword234(byte[] ownerPassword, byte[] user, byte[] owner,
+            int permissions,
+            byte[] id, int encRevision, int keyLengthInBytes, boolean encryptMetadata)
+            throws IOException
+    {
+        byte[] userPassword = getUserPassword234(ownerPassword, owner, encRevision,
+                keyLengthInBytes);
+        return isUserPassword234(userPassword, user, owner, permissions, id, encRevision,
+                keyLengthInBytes, encryptMetadata);
+    }
 
-            byte[] hash;
-            if (encRevision == 5)
-            {
-                hash = computeSHA256(truncatedOwnerPassword, oValidationSalt, user);
-            }
-            else
-            {
-                hash = computeHash2A(truncatedOwnerPassword, oValidationSalt, user);
-            }
+    private boolean isOwnerPassword56(byte[] ownerPassword, byte[] user, byte[] owner,
+            int encRevision) throws IOException
+    {
+        if (owner.length < 40)
+        {
+            // PDFBOX-5104
+            throw new IOException("Owner password is too short");
+        }
+        byte[] truncatedOwnerPassword = truncate127(ownerPassword);
+        byte[] oHash = new byte[32];
+        byte[] oValidationSalt = new byte[8];
+        System.arraycopy(owner, 0, oHash, 0, 32);
+        System.arraycopy(owner, 32, oValidationSalt, 0, 8);
 
-            return MessageDigest.isEqual(hash, oHash);
+        if (encRevision == REVISION_5)
+        {
+            return MessageDigest.isEqual(computeSHA256(truncatedOwnerPassword, oValidationSalt, user),
+                    oHash);
         }
         else
         {
-            byte[] userPassword = getUserPassword( ownerPassword, owner, encRevision, keyLengthInBytes );
-            return isUserPassword( userPassword, user, owner, permissions, id, encRevision, keyLengthInBytes,
-                encryptMetadata );
+            return MessageDigest.isEqual(computeHash2A(truncatedOwnerPassword, oValidationSalt, user),
+                    oHash);
         }
     }
 
@@ -627,27 +657,42 @@ public final class StandardSecurityHandler extends SecurityHandler
      * @throws IOException If there is an error accessing data while generating the user password.
      */
     public byte[] getUserPassword( byte[] ownerPassword,  byte[] owner, int encRevision,
-        int length ) throws IOException
+                                   int length ) throws IOException
+    {
+        // TODO ?!?!
+        if (encRevision == REVISION_5 || encRevision == REVISION_6)
+        {
+            return new byte[0];
+        }
+        else
+        {
+            return getUserPassword234(ownerPassword, owner, encRevision, length);
+        }
+    }
+
+    private byte[] getUserPassword234(byte[] ownerPassword, byte[] owner, int encRevision,
+            int length)
+            throws IOException
     {
         ByteArrayOutputStream result = new ByteArrayOutputStream();
         byte[] rc4Key = computeRC4key(ownerPassword, encRevision, length);
 
-        if( encRevision == 2 )
+        if (encRevision == REVISION_2)
         {
             encryptDataRC4(rc4Key, owner, result);
         }
-        else if( encRevision == 3 || encRevision == 4)
+        else if (encRevision == REVISION_3 || encRevision == REVISION_4)
         {
-            byte[] iterationKey = new byte[ rc4Key.length ];
-            byte[] otemp = new byte[ owner.length ];
-            System.arraycopy( owner, 0, otemp, 0, owner.length );
+            byte[] iterationKey = new byte[rc4Key.length];
+            byte[] otemp = new byte[owner.length];
+            System.arraycopy(owner, 0, otemp, 0, owner.length);
 
-            for( int i=19; i>=0; i-- )
+            for (int i = 19; i >= 0; i--)
             {
-                System.arraycopy( rc4Key, 0, iterationKey, 0, rc4Key.length );
-                for( int j=0; j< iterationKey.length; j++ )
+                System.arraycopy(rc4Key, 0, iterationKey, 0, rc4Key.length);
+                for (int j = 0; j < iterationKey.length; j++)
                 {
-                    iterationKey[j] = (byte)(iterationKey[j] ^ (byte)i);
+                    iterationKey[j] = (byte) (iterationKey[j] ^ (byte) i);
                 }
                 result.reset();
                 encryptDataRC4(iterationKey, otemp, result);
@@ -677,11 +722,11 @@ public final class StandardSecurityHandler extends SecurityHandler
      * @throws IOException If there is an error with encryption.
      */
     public byte[] computeEncryptedKey(byte[] password, byte[] o, byte[] u, byte[] oe, byte[] ue,
-        int permissions, byte[] id, int encRevision, int keyLengthInBytes,
-        boolean encryptMetadata, boolean isOwnerPassword)
-        throws IOException
+                                      int permissions, byte[] id, int encRevision, int keyLengthInBytes,
+                                      boolean encryptMetadata, boolean isOwnerPassword)
+                                      throws IOException
     {
-        if (encRevision == 6 || encRevision == 5)
+        if (encRevision == REVISION_5 || encRevision == REVISION_6)
         {
             return computeEncryptedKeyRev56(password, isOwnerPassword, o, u, oe, ue, encRevision);
         }
@@ -692,7 +737,7 @@ public final class StandardSecurityHandler extends SecurityHandler
     }
 
     private byte[] computeEncryptedKeyRev234(byte[] password, byte[] o, int permissions,
-        byte[] id, boolean encryptMetadata, int length, int encRevision)
+            byte[] id, boolean encryptMetadata, int length, int encRevision)
     {
         //Algorithm 2, based on MD5
 
@@ -714,13 +759,13 @@ public final class StandardSecurityHandler extends SecurityHandler
         //(Security handlers of revision 4 or greater) If document metadata is not being
         // encrypted, pass 4 bytes with the value 0xFFFFFFFF to the MD5 hash function.
         //see 7.6.3.3 Algorithm 2 Step f of PDF 32000-1:2008
-        if (encRevision == 4 && !encryptMetadata)
+        if (encRevision == REVISION_4 && !encryptMetadata)
         {
             md.update(new byte[] { (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff });
         }
         byte[] digest = md.digest();
 
-        if (encRevision == 3 || encRevision == 4)
+        if (encRevision == REVISION_3 || encRevision == REVISION_4)
         {
             for (int i = 0; i < 50; i++)
             {
@@ -735,8 +780,8 @@ public final class StandardSecurityHandler extends SecurityHandler
     }
 
     private byte[] computeEncryptedKeyRev56(byte[] password, boolean isOwnerPassword,
-        byte[] o, byte[] u, byte[] oe, byte[] ue, int encRevision)
-        throws IOException
+            byte[] o, byte[] u, byte[] oe, byte[] ue, int encRevision)
+            throws IOException
     {
         byte[] hash, fileKeyEnc;
 
@@ -749,7 +794,7 @@ public final class StandardSecurityHandler extends SecurityHandler
             byte[] oKeySalt = new byte[8];
             System.arraycopy(o, 40, oKeySalt, 0, 8);
 
-            if (encRevision == 5)
+            if (encRevision == REVISION_5)
             {
                 hash = computeSHA256(password, oKeySalt, u);
             }
@@ -769,7 +814,7 @@ public final class StandardSecurityHandler extends SecurityHandler
             byte[] uKeySalt = new byte[8];
             System.arraycopy(u, 40, uKeySalt, 0, 8);
 
-            if (encRevision == 5)
+            if (encRevision == REVISION_5)
             {
                 hash = computeSHA256(password, uKeySalt, null);
             }
@@ -809,18 +854,24 @@ public final class StandardSecurityHandler extends SecurityHandler
      * @throws IOException if the password could not be computed
      */
     public byte[] computeUserPassword(byte[] password, byte[] owner, int permissions,
-        byte[] id, int encRevision, int keyLengthInBytes,
-        boolean encryptMetadata) throws IOException
+                                      byte[] id, int encRevision, int keyLengthInBytes,
+                                      boolean encryptMetadata) throws IOException
     {
-        ByteArrayOutputStream result = new ByteArrayOutputStream();
-        byte[] encKey = computeEncryptedKey( password, owner, null, null, null, permissions,
-            id, encRevision, keyLengthInBytes, encryptMetadata, true );
+        // TODO!?!?
+        if (encRevision == REVISION_5 || encRevision == REVISION_6)
+        {
+            return new byte[0];
+        }
 
-        if( encRevision == 2 )
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
+        byte[] encKey = computeEncryptedKeyRev234(password, owner, permissions,
+                id, encryptMetadata, keyLengthInBytes, encRevision);
+
+        if (encRevision == REVISION_2)
         {
             encryptDataRC4(encKey, ENCRYPT_PADDING, result );
         }
-        else if( encRevision == 3 || encRevision == 4 )
+        else if (encRevision == REVISION_3 || encRevision == REVISION_4)
         {
             MessageDigest md = MessageDigests.getMD5();
             md.update( ENCRYPT_PADDING );
@@ -863,9 +914,9 @@ public final class StandardSecurityHandler extends SecurityHandler
      * @throws IOException if the owner password could not be computed
      */
     public byte[] computeOwnerPassword(byte[] ownerPassword, byte[] userPassword,
-        int encRevision,  int length ) throws IOException
+                                       int encRevision,  int length ) throws IOException
     {
-        if( encRevision == 2 && length != 5 )
+        if (REVISION_2 == encRevision && length != 5)
         {
             throw new IOException("Expected length=5 actual=" + length );
         }
@@ -876,7 +927,7 @@ public final class StandardSecurityHandler extends SecurityHandler
         ByteArrayOutputStream encrypted = new ByteArrayOutputStream();
         encryptDataRC4(rc4Key, new ByteArrayInputStream(paddedUser), encrypted);
 
-        if( encRevision == 3 || encRevision == 4 )
+        if (encRevision == REVISION_3 || encRevision == REVISION_4)
         {
             byte[] iterationKey = new byte[ rc4Key.length ];
             for( int i=1; i<20; i++ )
@@ -902,7 +953,7 @@ public final class StandardSecurityHandler extends SecurityHandler
         {
             MessageDigest md = MessageDigests.getMD5();
             byte[] digest = md.digest(truncateOrPad(ownerPassword));
-            if (encRevision == 3 || encRevision == 4)
+            if (encRevision == REVISION_3 || encRevision == REVISION_4)
             {
                 for (int i = 0; i < 50; i++)
                 {
@@ -938,7 +989,7 @@ public final class StandardSecurityHandler extends SecurityHandler
         int bytesBeforePad = Math.min( password.length, padded.length );
         System.arraycopy( password, 0, padded, 0, bytesBeforePad );
         System.arraycopy( ENCRYPT_PADDING, 0, padded, bytesBeforePad,
-            ENCRYPT_PADDING.length-bytesBeforePad );
+                          ENCRYPT_PADDING.length-bytesBeforePad );
         return padded;
     }
 
@@ -959,18 +1010,18 @@ public final class StandardSecurityHandler extends SecurityHandler
      * @throws IOException If there is an error accessing data.
      */
     public boolean isUserPassword(byte[] password, byte[] user, byte[] owner, int permissions,
-        byte[] id, int encRevision, int keyLengthInBytes, boolean encryptMetadata)
-        throws IOException
+                                  byte[] id, int encRevision, int keyLengthInBytes, boolean encryptMetadata)
+                                  throws IOException
     {
         switch (encRevision)
         {
-            case 2:
-            case 3:
-            case 4:
+        case REVISION_2:
+        case REVISION_3:
+        case REVISION_4:
                 return isUserPassword234(password, user, owner, permissions, id, encRevision,
-                    keyLengthInBytes, encryptMetadata);
-            case 5:
-            case 6:
+                                         keyLengthInBytes, encryptMetadata);
+        case REVISION_5:
+        case REVISION_6:
                 return isUserPassword56(password, user, encRevision);
             default:
                 throw new IOException("Unknown Encryption Revision " + encRevision);
@@ -978,12 +1029,12 @@ public final class StandardSecurityHandler extends SecurityHandler
     }
 
     private boolean isUserPassword234(byte[] password, byte[] user, byte[] owner, int permissions,
-        byte[] id, int encRevision, int length, boolean encryptMetadata)
-        throws IOException
+            byte[] id, int encRevision, int length, boolean encryptMetadata)
+            throws IOException
     {
         byte[] passwordBytes = computeUserPassword(password, owner, permissions, id, encRevision,
-            length, encryptMetadata);
-        if (encRevision == 2)
+                                                   length, encryptMetadata);
+        if (encRevision == REVISION_2)
         {
             return MessageDigest.isEqual(user, passwordBytes);
         }
@@ -1003,7 +1054,7 @@ public final class StandardSecurityHandler extends SecurityHandler
         System.arraycopy(user, 32, uValidationSalt, 0, 8);
 
         byte[] hash;
-        if (encRevision == 5)
+        if (encRevision == REVISION_5)
         {
             hash = computeSHA256(truncatedPassword, uValidationSalt, null);
         }
@@ -1032,18 +1083,18 @@ public final class StandardSecurityHandler extends SecurityHandler
      * @throws IOException If there is an error accessing data.
      */
     public boolean isUserPassword(String password, byte[] user, byte[] owner, int permissions,
-        byte[] id, int encRevision, int keyLengthInBytes, boolean encryptMetadata)
-        throws IOException
+                                  byte[] id, int encRevision, int keyLengthInBytes, boolean encryptMetadata)
+                                  throws IOException
     {
-        if (encRevision == 6 || encRevision == 5)
+        if (encRevision == REVISION_5 || encRevision == REVISION_6)
         {
-            return isUserPassword(password.getBytes(Charsets.UTF_8), user, owner, permissions, id,
-                encRevision, keyLengthInBytes, encryptMetadata);
+            return isUserPassword(password.getBytes(StandardCharsets.UTF_8), user, owner, permissions, id,
+                    encRevision, keyLengthInBytes, encryptMetadata);
         }
         else
         {
-            return isUserPassword(password.getBytes(Charsets.ISO_8859_1), user, owner, permissions, id,
-                encRevision, keyLengthInBytes, encryptMetadata);
+            return isUserPassword(password.getBytes(StandardCharsets.ISO_8859_1), user, owner, permissions, id,
+                    encRevision, keyLengthInBytes, encryptMetadata);
         }
     }
 
@@ -1064,11 +1115,11 @@ public final class StandardSecurityHandler extends SecurityHandler
      * @throws IOException If there is an error accessing data.
      */
     public boolean isOwnerPassword(String password, byte[] user, byte[] owner, int permissions,
-        byte[] id, int encRevision, int keyLengthInBytes, boolean encryptMetadata)
-        throws IOException
+                                   byte[] id, int encRevision, int keyLengthInBytes, boolean encryptMetadata)
+                                   throws IOException
     {
-        return isOwnerPassword(password.getBytes(Charsets.ISO_8859_1), user,owner,permissions, id,
-            encRevision, keyLengthInBytes, encryptMetadata);
+        return isOwnerPassword(password.getBytes(StandardCharsets.ISO_8859_1), user,owner,permissions, id,
+                               encRevision, keyLengthInBytes, encryptMetadata);
     }
 
     // Algorithm 2.A from ISO 32000-1
@@ -1082,7 +1133,7 @@ public final class StandardSecurityHandler extends SecurityHandler
 
     // Algorithm 2.B from ISO 32000-2
     private static byte[] computeHash2B(byte[] input, byte[] password, byte[] userKey)
-        throws IOException
+            throws IOException
     {
         try
         {
@@ -1217,11 +1268,12 @@ public final class StandardSecurityHandler extends SecurityHandler
         {
             if (Cipher.getMaxAllowedKeyLength("AES") != Integer.MAX_VALUE)
             {
-                Log.w("PdfBox-Android", "JCE unlimited strength jurisdiction policy files are not installed");
+                LOG.warn("JCE unlimited strength jurisdiction policy files are not installed");
             }
         }
         catch (NoSuchAlgorithmException ex)
         {
+            LOG.debug("AES Algorithm not available", ex);
         }
     }
 }

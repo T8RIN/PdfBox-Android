@@ -16,8 +16,7 @@
  */
 package com.tom_roush.fontbox.ttf;
 
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,8 +34,13 @@ import java.util.Map;
  */
 public class GlyfCompositeDescript extends GlyfDescript
 {
-    private final List<GlyfCompositeComp> components = new ArrayList<GlyfCompositeComp>();
-    private final Map<Integer,GlyphDescription> descriptions = new HashMap<Integer,GlyphDescription>();
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(GlyfCompositeDescript.class);
+
+    private final List<GlyfCompositeComp> components = new ArrayList<>();
+    private final Map<Integer,GlyphDescription> descriptions = new HashMap<>();
     private GlyphTable glyphTable = null;
     private boolean beingResolved = false;
     private boolean resolved = false;
@@ -53,7 +57,7 @@ public class GlyfCompositeDescript extends GlyfDescript
      */
     GlyfCompositeDescript(TTFDataStream bais, GlyphTable glyphTable, int level) throws IOException
     {
-        super((short) -1, bais);
+        super((short) -1);
 
         this.glyphTable = glyphTable;
 
@@ -86,7 +90,7 @@ public class GlyfCompositeDescript extends GlyfDescript
         }
         if (beingResolved)
         {
-            Log.e("PdfBox-Android", "Circular reference in GlyfCompositeDesc");
+            LOG.error("Circular reference in GlyfCompositeDesc");
             return;
         }
         beingResolved = true;
@@ -194,7 +198,7 @@ public class GlyfCompositeDescript extends GlyfDescript
     {
         if (!resolved)
         {
-            Log.e("PdfBox-Android", "getPointCount called on unresolved GlyfCompositeDescript");
+            LOG.error("getPointCount called on unresolved GlyfCompositeDescript");
         }
         if (pointCount < 0)
         {
@@ -202,7 +206,7 @@ public class GlyfCompositeDescript extends GlyfDescript
             GlyphDescription gd = descriptions.get(c.getGlyphIndex());
             if (gd == null)
             {
-                Log.e("PdfBox-Android", "GlyphDescription for index " + c.getGlyphIndex() + " is null, returning 0");
+                LOG.error("GlyphDescription for index " + c.getGlyphIndex() + " is null, returning 0");
                 pointCount = 0;
             }
             else
@@ -221,7 +225,7 @@ public class GlyfCompositeDescript extends GlyfDescript
     {
         if (!resolved)
         {
-            Log.e("PdfBox-Android", "getContourCount called on unresolved GlyfCompositeDescript");
+            LOG.error("getContourCount called on unresolved GlyfCompositeDescript");
         }
         if (contourCount < 0)
         {
@@ -229,7 +233,7 @@ public class GlyfCompositeDescript extends GlyfDescript
             GlyphDescription gd = descriptions.get(c.getGlyphIndex());
             if (gd == null)
             {
-                Log.e("PdfBox-Android", "missing glyph description for index " + c.getGlyphIndex());
+                LOG.error("missing glyph description for index " + c.getGlyphIndex());
                 contourCount = 0;
             }
             else
@@ -301,7 +305,7 @@ public class GlyfCompositeDescript extends GlyfDescript
             }
             catch (IOException e)
             {
-                Log.e("PdfBox-Android", e.getMessage(), e);
+                LOG.error(e);
             }
         }
     }

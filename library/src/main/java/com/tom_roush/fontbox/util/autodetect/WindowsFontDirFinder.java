@@ -17,15 +17,18 @@
 
 package com.tom_roush.fontbox.util.autodetect;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.File;
 import java.util.List;
 
 /**
  * FontFinder for native Windows platforms. This class is based on a class provided by Apache FOP. see
- * com.tom_roush.fop.fonts.autodetect.WindowsFontDirFinder
+ * org.apache.fop.fonts.autodetect.WindowsFontDirFinder
  */
 public class WindowsFontDirFinder implements FontDirFinder
 {
+
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(WindowsFontDirFinder.class);
 
     /**
      * {@inheritDoc}
@@ -35,7 +38,7 @@ public class WindowsFontDirFinder implements FontDirFinder
     @Override
     public List<File> find()
     {
-        List<File> fontDirList = new java.util.ArrayList<File>();
+        List<File> fontDirList = new java.util.ArrayList<>();
         String windir = null;
         try
         {
@@ -43,6 +46,7 @@ public class WindowsFontDirFinder implements FontDirFinder
         }
         catch (SecurityException e)
         {
+            LOG.debug("Couldn't get Windows font directories - ignoring", e);
             // should continue if this fails
         }
         if (windir == null)
@@ -53,6 +57,7 @@ public class WindowsFontDirFinder implements FontDirFinder
             }
             catch (SecurityException e)
             {
+                LOG.debug("Couldn't get Windows font directories - ignoring", e);
                 // should continue if this fails
             }
         }
@@ -84,7 +89,7 @@ public class WindowsFontDirFinder implements FontDirFinder
             for (char driveLetter = 'C'; driveLetter <= 'E'; driveLetter++)
             {
                 osFontsDir = new File(driveLetter + ":" + File.separator + windowsDirName
-                    + File.separator + "FONTS");
+                        + File.separator + "FONTS");
                 try
                 {
                     if (osFontsDir.exists() && osFontsDir.canRead())
@@ -95,6 +100,7 @@ public class WindowsFontDirFinder implements FontDirFinder
                 }
                 catch (SecurityException e)
                 {
+                    LOG.debug("Couldn't get Windows font directories - ignoring", e);
                     // should continue if this fails
                 }
             }
@@ -112,6 +118,7 @@ public class WindowsFontDirFinder implements FontDirFinder
                 }
                 catch (SecurityException e)
                 {
+                    LOG.debug("Couldn't get Windows font directories - ignoring", e);
                     // should continue if this fails
                 }
             }
@@ -123,7 +130,7 @@ public class WindowsFontDirFinder implements FontDirFinder
             if (localAppData != null && !localAppData.isEmpty())
             {
                 File localFontDir = new File(localAppData + File.separator + "Microsoft" +
-                    File.separator + "Windows" + File.separator + "Fonts");
+                        File.separator + "Windows" + File.separator + "Fonts");
                 if (localFontDir.exists() && localFontDir.canRead())
                 {
                     fontDirList.add(localFontDir);
@@ -132,6 +139,7 @@ public class WindowsFontDirFinder implements FontDirFinder
         }
         catch (SecurityException e)
         {
+            LOG.debug("Couldn't get LOCALAPPDATA directory - ignoring", e);
             // should continue if this fails
         }
 

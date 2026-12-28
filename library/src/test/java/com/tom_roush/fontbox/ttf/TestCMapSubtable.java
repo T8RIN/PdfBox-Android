@@ -16,11 +16,11 @@
  */
 package com.tom_roush.fontbox.ttf;
 
+import com.tom_roush.pdfbox.io.RandomAccessReadBufferedFile;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
-
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -43,7 +43,7 @@ public class TestCMapSubtable
       File fontFile = new File("target/pdfs", "NotoSansSC-Regular.otf");
       assumeTrue(fontFile.exists());
       OTFParser otfParser = new OTFParser(false);
-      OpenTypeFont otf = otfParser.parse(fontFile);
+      OpenTypeFont otf = otfParser.parse(new RandomAccessReadBufferedFile(fontFile));
 
       CmapLookup unicodeCmapLookup = otf.getUnicodeCmapLookup();
       List<Integer> charCodes = unicodeCmapLookup.getCharCodes(gid);

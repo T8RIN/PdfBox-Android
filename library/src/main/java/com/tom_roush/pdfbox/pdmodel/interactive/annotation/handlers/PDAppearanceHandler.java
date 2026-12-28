@@ -19,11 +19,16 @@ package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
 public interface PDAppearanceHandler
 {
-   void generateAppearanceStreams();
+    default void generateAppearanceStreams()
+    {
+        generateNormalAppearance();
+        generateRolloverAppearance();
+        generateDownAppearance();
+    }
 
-   void generateNormalAppearance();
+    void generateNormalAppearance();
 
-   void generateRolloverAppearance();
+    void generateRolloverAppearance();
 
-   void generateDownAppearance();
+    void generateDownAppearance();
 }

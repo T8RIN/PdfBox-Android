@@ -201,10 +201,23 @@ public final class Predictor
         }
     }
 
-    static int calculateRowLength(int colors, int bitsPerComponent, int columns)
+    static int calculateRowLength(int colors, int bitsPerComponent, int columns) throws IOException
     {
-        final int bitsPerPixel = colors * bitsPerComponent;
-        return  (columns * bitsPerPixel + 7) / 8;
+        if (columns <= 0 || colors <= 0 || colors > 32 ||
+            bitsPerComponent != 1 && bitsPerComponent != 2 && bitsPerComponent != 4 &&
+            bitsPerComponent != 8 && bitsPerComponent != 16)
+        {
+            throw new IOException("Invalid predictor parameters: columns=" + columns +
+                ", colors=" + colors + ", bitsPerComponent=" + bitsPerComponent);
+        }
+        // Packed TIFF samples use int bit offsets. The decoder keeps two rows in memory.
+        long bits = (long) columns * colors * bitsPerComponent;
+        long bytes = (bits + 7) / 8;
+        if (bits > Integer.MAX_VALUE || 2 * bytes > Runtime.getRuntime().maxMemory())
+        {
+            throw new IOException("Predictor row too wide: " + bytes + " bytes");
+        }
+        return (int) bytes;
     }
 
     // get value from bit interval from a byte
@@ -238,7 +251,7 @@ public final class Predictor
         int predictor = decodeParams.getInt(COSName.PREDICTOR);
         if (predictor > 1)
         {
-            int colors = Math.min(decodeParams.getInt(COSName.COLORS, 1), 32);
+            int colors = decodeParams.getInt(COSName.COLORS, 1);
             int bitsPerPixel = decodeParams.getInt(COSName.BITS_PER_COMPONENT, 8);
             int columns = decodeParams.getInt(COSName.COLUMNS, 1);
 
@@ -285,10 +298,6 @@ public final class Predictor
             this.bitsPerComponent = bitsPerComponent;
             this.columns = columns;
             this.rowLength = calculateRowLength(colors, bitsPerComponent, columns);
-            if (rowLength < 0)
-            {
-                throw new IOException("Calculated row length is negative: " + rowLength);
-            }
             this.predictorPerRow = predictor >= 10;
             currentRow = new byte[rowLength];
             lastRow = new byte[rowLength];

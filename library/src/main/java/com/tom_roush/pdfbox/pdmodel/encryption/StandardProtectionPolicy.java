@@ -50,7 +50,7 @@ public final class StandardProtectionPolicy extends ProtectionPolicy
      * @param permissions The access permissions given to the user.
      */
     public StandardProtectionPolicy(String ownerPassword, String userPassword,
-        AccessPermission permissions)
+                                    AccessPermission permissions)
     {
         this.ownerPassword = ownerPassword;
         this.userPassword = userPassword;

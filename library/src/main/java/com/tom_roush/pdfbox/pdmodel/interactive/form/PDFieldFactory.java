@@ -17,12 +17,12 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
+import java.util.HashSet;
+import java.util.Set;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * A PDField factory.
@@ -44,7 +44,7 @@ public final class PDFieldFactory
      *
      * @param form the form that the field is part of
      * @param field the dictionary representing a field element
-     * @param parent the parent node of the node to be created 
+     * @param parent the parent node of the node to be created
      * @return the corresponding PDField instance
      */
     public static PDField createField(PDAcroForm form, COSDictionary field, PDNonTerminalField parent)
@@ -69,7 +69,7 @@ public final class PDFieldFactory
             }
         }
 
-        String fieldType = findFieldType(field, new HashSet<COSDictionary>());
+        String fieldType = findFieldType(field, new HashSet<>());
 
         if (FIELD_TYPE_CHOICE.equals(fieldType))
         {
@@ -95,7 +95,7 @@ public final class PDFieldFactory
     }
 
     private static PDField createChoiceSubType(PDAcroForm form, COSDictionary field,
-        PDNonTerminalField parent)
+                                               PDNonTerminalField parent)
     {
         int flags = field.getInt(COSName.FF, 0);
         if ((flags & PDChoice.FLAG_COMBO) != 0)
@@ -109,7 +109,7 @@ public final class PDFieldFactory
     }
 
     private static PDField createButtonSubType(PDAcroForm form, COSDictionary field,
-        PDNonTerminalField parent)
+                                               PDNonTerminalField parent)
     {
         int flags = field.getInt(COSName.FF, 0);
         // BJL: I have found that the radio flag bit is not always set
@@ -139,11 +139,8 @@ public final class PDFieldFactory
         String retval = dic.getNameAsString(COSName.FT);
         if (retval == null)
         {
-            COSBase base = dic.getDictionaryObject(COSName.PARENT, COSName.P);
-            if (base instanceof COSDictionary)
-            {
-                retval = findFieldType((COSDictionary) base, seen);
-            }
+            COSDictionary base = dic.getCOSDictionary(COSName.PARENT, COSName.P);
+            return base != null ? findFieldType(base, seen) : null;
         }
         seen.remove(dic);
         return retval;

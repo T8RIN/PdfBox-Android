@@ -23,12 +23,15 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.os.Build;
 
-import androidx.test.filters.FlakyTest;
+import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.android.TestResourceGenerator;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
@@ -139,7 +142,7 @@ public class LosslessFactoryTest
         document.save(pdfFile);
         document.close();
 
-        document = PDDocument.load(pdfFile, (String) null);
+        document = Loader.loadPDF(pdfFile, (String) null);
         new PDFRenderer(document).renderImage(0);
         document.close();
     }
@@ -361,45 +364,103 @@ public class LosslessFactoryTest
 
 //    public void testCreateLosslessFromImageBYTE_3BGR() throws IOException TODO: PdfBox-Android
 
-    @FlakyTest(detail = "Behavior depends heavily on API level / device")
     @Test
     public void testCreateLosslessFrom16BitPNG() throws IOException
     {
-        // TODO: PdfBox-Android PNG is reduced to 8 bit, this causes changes in test values
-        PDDocument document = new PDDocument();
-        File TARGETDIR = new File(testContext.getCacheDir(), "imgs");
-        TARGETDIR.mkdirs();
-        File imgFile = TestResourceGenerator.downloadTestResource(TARGETDIR, "PDFBOX-4184-16bit.png", "https://issues.apache.org/jira/secure/attachment/12929821/16bit.png");
-        assumeTrue(imgFile.exists());
-        Bitmap image = BitmapFactory.decodeFile(imgFile.getAbsolutePath());
-        Bitmap compareImage;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+        File images = new File(testContext.getCacheDir(), "imgs");
+        images.mkdirs();
+        File file = TestResourceGenerator.downloadTestResource(images, "PDFBOX-4184-16bit.png",
+                "https://issues.apache.org/jira/secure/attachment/12929821/16bit.png");
+        assumeTrue(file.exists());
+        Bitmap image = BitmapFactory.decodeFile(file.getAbsolutePath());
+        assertNotNull(image);
+        try (PDDocument document = new PDDocument())
         {
-            // TODO: PdfBox-Android This is a workaround for RGBA_16 failing the checkIdent calls
-            compareImage = image.copy(Bitmap.Config.ARGB_8888, false);
+            boolean half = Build.VERSION.SDK_INT >= 26 && image.getConfig() == Bitmap.Config.RGBA_F16;
+            int bits = half ? 16 : 8;
+            PDImageXObject ximage = LosslessFactory.createFromImage(document, image);
+            int w = image.getWidth();
+            int h = image.getHeight();
+            validate(ximage, bits, w, h, "png", PDDeviceRGB.INSTANCE.getName());
+            assertNotNull(ximage.getSoftMask());
+            validate(ximage.getSoftMask(), bits, w, h, "png", PDDeviceGray.INSTANCE.getName());
+
+            if (half)
+            {
+                // Compare in premultiplied space. Unpremultiplying after a conversion to
+                // 8 bits can amplify a single rounding step by 255 / alpha.
+                Bitmap expected = image.copy(Bitmap.Config.ARGB_8888, false);
+                Bitmap actual = ximage.getImage();
+                for (int y = 0; y < h; ++y)
+                {
+                    for (int x = 0; x < w; ++x)
+                    {
+                        int before = expected.getPixel(x, y);
+                        int after = actual.getPixel(x, y);
+                        assertEquals(Color.alpha(before), Color.alpha(after), 1);
+                        for (int shift = 0; shift < 24; shift += 8)
+                        {
+                            int a = Color.alpha(before) * ((before >> shift) & 255);
+                            int b = Color.alpha(after) * ((after >> shift) & 255);
+                            assertEquals(Math.round(a / 255f), Math.round(b / 255f), 1);
+                        }
+                    }
+                }
+                expected.recycle();
+            }
+            else
+            {
+                checkIdent(image, ximage.getImage());
+                checkIdentRGB(image, ximage.getOpaqueImage());
+            }
+            doWritePDF(document, ximage, testResultsDir, "png16bit.pdf");
         }
-        else
+        finally
         {
-            compareImage = image;
+            image.recycle();
         }
+    }
 
-//        assertEquals(64, image.getColorModel().getPixelSize());
-//        assertEquals(Transparency.TRANSLUCENT, image.getColorModel().getTransparency());
-//        assertEquals(4, image.getRaster().getNumDataElements());
-//        assertEquals(java.awt.image.DataBuffer.TYPE_USHORT, image.getRaster().getDataBuffer().getDataType());
-
-        PDImageXObject ximage = LosslessFactory.createFromImage(document, image);
-
-        int w = image.getWidth();
-        int h = image.getHeight();
-        validate(ximage, 8, w, h, "png", PDDeviceRGB.INSTANCE.getName());
-        checkIdent(compareImage, ximage.getImage());
-        checkIdentRGB(compareImage, ximage.getOpaqueImage());
-
-        assertNotNull(ximage.getSoftMask());
-        validate(ximage.getSoftMask(), 8, w, h, "png", PDDeviceGray.INSTANCE.getName());
-//        assertEquals(35, colorCount(ximage.getSoftMask().getImage())); TODO: PdfBox-Android
-
-        doWritePDF(document, ximage, testResultsDir, "png16bit.pdf");
+    @Test
+    @SdkSuppress(minSdkVersion = 26)
+    public void halfFloatSamplesKeepMoreThanEightBits() throws IOException
+    {
+        int width = 257;
+        int height = 261;
+        Bitmap source = Bitmap.createBitmap(width, height, Bitmap.Config.RGBA_F16);
+        ByteBuffer data = ByteBuffer.allocate(source.getByteCount()).order(ByteOrder.nativeOrder());
+        // One half-float step between rows. Both red values round to the same 8-bit value.
+        for (int y = 0; y < height; y++)
+        {
+            data.position(y * source.getRowBytes());
+            for (int x = 0; x < width; x++)
+            {
+                data.putShort((short) (0x3400 + (y & 1))); // 0.25 or 0.25024414
+                data.putShort((short) 0x3000); // 0.125
+                data.putShort((short) 0);
+                data.putShort((short) 0x3800); // 0.5
+            }
+        }
+        data.rewind();
+        source.copyPixelsFromBuffer(data);
+        try (PDDocument document = new PDDocument())
+        {
+            PDImageXObject encoded = LosslessFactory.createFromImage(document, source);
+            RawImageRaster rgb = encoded.getRawRaster();
+            RawImageRaster mask = encoded.getSoftMask().getRawRaster();
+            assertEquals(16, rgb.getBitsPerComponent());
+            assertEquals(16, mask.getBitsPerComponent());
+            for (int y = 0; y < height; y++)
+            {
+                assertEquals(32768 + (y & 1) * 32, rgb.getSample(width - 1, y, 0));
+                assertEquals(16384, rgb.getSample(0, y, 1));
+                assertEquals(0, rgb.getSample(0, y, 2));
+                assertEquals(32768, mask.getSample(0, y, 0));
+            }
+        }
+        finally
+        {
+            source.recycle();
+        }
     }
 }

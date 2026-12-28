@@ -17,7 +17,6 @@
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation;
 
 import com.tom_roush.pdfbox.cos.COSArray;
-import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSFloat;
 import com.tom_roush.pdfbox.cos.COSName;
@@ -148,7 +147,7 @@ public class PDAnnotationLine extends PDAnnotationMarkup
     public float[] getLine()
     {
         COSArray l = getCOSObject().getCOSArray(COSName.L);
-        return l.toFloatArray();
+        return l != null ? l.toFloatArray() : null;
     }
 
     /**
@@ -158,37 +157,32 @@ public class PDAnnotationLine extends PDAnnotationMarkup
      */
     public void setStartPointEndingStyle(String style)
     {
-        if (style == null)
-        {
-            style = LE_NONE;
-        }
-        COSBase base = getCOSObject().getDictionaryObject(COSName.LE);
-        COSArray array;
-        if (!(base instanceof COSArray) || ((COSArray) base).size() == 0)
+        String actualStyle = style == null ? PDAnnotationLine.LE_NONE : style;
+        COSArray array = getCOSObject().getCOSArray(COSName.LE);
+        if (array == null || array.size() == 0)
         {
             array = new COSArray();
-            array.add(COSName.getPDFName(style));
-            array.add(COSName.getPDFName(LE_NONE));
+            array.add(COSName.getPDFName(actualStyle));
+            array.add(COSName.getPDFName(PDAnnotationLine.LE_NONE));
             getCOSObject().setItem(COSName.LE, array);
         }
         else
         {
-            array = (COSArray) base;
-            array.setName(0, style);
+            array.setName(0, actualStyle);
         }
     }
 
     /**
      * This will retrieve the line ending style for the start point, possible values shown in the LE_ constants section.
      *
-     * @return The ending style for the start point.
+     * @return The ending style for the start point, LE_NONE if missing, never null.
      */
     public String getStartPointEndingStyle()
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.LE);
-        if (base instanceof COSArray && ((COSArray) base).size() >= 2)
+        COSArray array = getCOSObject().getCOSArray(COSName.LE);
+        if (array != null && array.size() >= 2)
         {
-            return ((COSArray) base).getName(0);
+            return array.getName(0, LE_NONE);
         }
         return LE_NONE;
     }
@@ -200,37 +194,32 @@ public class PDAnnotationLine extends PDAnnotationMarkup
      */
     public void setEndPointEndingStyle(String style)
     {
-        if (style == null)
-        {
-            style = LE_NONE;
-        }
-        COSBase base = getCOSObject().getDictionaryObject(COSName.LE);
-        COSArray array;
-        if (!(base instanceof COSArray) || ((COSArray) base).size() < 2)
+        String actualStyle = style == null ? PDAnnotationLine.LE_NONE : style;
+        COSArray array = getCOSObject().getCOSArray(COSName.LE);
+        if (array == null || array.size() < 2)
         {
             array = new COSArray();
-            array.add(COSName.getPDFName(LE_NONE));
-            array.add(COSName.getPDFName(style));
+            array.add(COSName.getPDFName(PDAnnotationLine.LE_NONE));
+            array.add(COSName.getPDFName(actualStyle));
             getCOSObject().setItem(COSName.LE, array);
         }
         else
         {
-            array = (COSArray) base;
-            array.setName(1, style);
+            array.setName(1, actualStyle);
         }
     }
 
     /**
      * This will retrieve the line ending style for the end point, possible values shown in the LE_ constants section.
      *
-     * @return The ending style for the end point.
+     * @return The ending style for the end point, LE_NONE if missing, never null.
      */
     public String getEndPointEndingStyle()
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.LE);
-        if (base instanceof COSArray && ((COSArray) base).size() >= 2)
+        COSArray array = getCOSObject().getCOSArray(COSName.LE);
+        if (array != null && array.size() >= 2)
         {
-            return ((COSArray) base).getName(1);
+            return array.getName(1, LE_NONE);
         }
         return LE_NONE;
     }
@@ -267,41 +256,14 @@ public class PDAnnotationLine extends PDAnnotationMarkup
     }
 
     /**
-     * This will retrieve if the contents are shown as a caption or not.
+     * This will retrieve whether the text specified by the /Contents or /RC entries shall be
+     * shown as a caption in the appearance of the line.
      *
-     * @return boolean if the content is shown as a caption.
+     * @return boolean if the contents shall be shown as a caption (default: false).
      */
-    public boolean getCaption()
+    public boolean hasCaption()
     {
         return getCOSObject().getBoolean(COSName.CAP, false);
-    }
-
-    /**
-     * This will set the border style dictionary, specifying the width and dash pattern used in drawing the line.
-     *
-     * @param bs the border style dictionary to set.
-     *
-     */
-    @Override
-    public void setBorderStyle(PDBorderStyleDictionary bs)
-    {
-        this.getCOSObject().setItem(COSName.BS, bs);
-    }
-
-    /**
-     * This will retrieve the border style dictionary, specifying the width and dash pattern used in drawing the line.
-     *
-     * @return the border style dictionary.
-     */
-    @Override
-    public PDBorderStyleDictionary getBorderStyle()
-    {
-        COSBase bs = getCOSObject().getDictionaryObject(COSName.BS);
-        if (bs instanceof COSDictionary)
-        {
-            return new PDBorderStyleDictionary((COSDictionary) bs);
-        }
-        return null;
     }
 
     /**
@@ -391,12 +353,12 @@ public class PDAnnotationLine extends PDAnnotationMarkup
      */
     public void setCaptionHorizontalOffset(float offset)
     {
-        COSArray array = this.getCOSObject().getCOSArray(COSName.CO);
+        COSArray array = getCOSObject().getCOSArray(COSName.CO);
         if (array == null)
         {
             array = new COSArray();
             array.setFloatArray(new float[] { offset, 0.f });
-            this.getCOSObject().setItem(COSName.CO, array);
+            getCOSObject().setItem(COSName.CO, array);
         }
         else
         {
@@ -411,14 +373,8 @@ public class PDAnnotationLine extends PDAnnotationMarkup
      */
     public float getCaptionHorizontalOffset()
     {
-        float retval = 0.f;
-        COSArray array = this.getCOSObject().getCOSArray(COSName.CO);
-        if (array != null)
-        {
-            retval = array.toFloatArray()[0];
-        }
-
-        return retval;
+        COSArray array = getCOSObject().getCOSArray(COSName.CO);
+        return array != null ? array.toFloatArray()[0] : 0.f;
     }
 
     /**
@@ -428,7 +384,7 @@ public class PDAnnotationLine extends PDAnnotationMarkup
      */
     public void setCaptionVerticalOffset(float offset)
     {
-        COSArray array = this.getCOSObject().getCOSArray(COSName.CO);
+        COSArray array = getCOSObject().getCOSArray(COSName.CO);
         if (array == null)
         {
             array = new COSArray();
@@ -448,19 +404,14 @@ public class PDAnnotationLine extends PDAnnotationMarkup
      */
     public float getCaptionVerticalOffset()
     {
-        float retval = 0.f;
-        COSArray array = this.getCOSObject().getCOSArray(COSName.CO);
-        if (array != null)
-        {
-            retval = array.toFloatArray()[1];
-        }
-        return retval;
+        COSArray array = getCOSObject().getCOSArray(COSName.CO);
+        return array != null ? array.toFloatArray()[1] : 0.f;
     }
 
     /**
      * Set a custom appearance handler for generating the annotations appearance streams.
      *
-     * @param appearanceHandler
+     * @param appearanceHandler custom appearance handler
      */
     public void setCustomAppearanceHandler(PDAppearanceHandler appearanceHandler)
     {
@@ -486,5 +437,4 @@ public class PDAnnotationLine extends PDAnnotationMarkup
             customAppearanceHandler.generateAppearanceStreams();
         }
     }
-
 }

@@ -16,10 +16,9 @@
  */
 package com.tom_roush.fontbox.cff;
 
+import com.tom_roush.fontbox.type1.Type1CharStringReader;
 import java.util.List;
 import java.util.Locale;
-
-import com.tom_roush.fontbox.type1.Type1CharStringReader;
 
 /**
  * A CID-Keyed Type 2 CharString.
@@ -50,6 +49,8 @@ public class CIDKeyedType2CharString extends Type2CharString
 
     /**
      * Returns the CID (character id) of this charstring.
+     *
+     * @return the CID of this charstring
      */
     public int getCID()
     {

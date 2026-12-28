@@ -18,7 +18,6 @@ android {
             minCompileSdk = 26
         }
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
-        testInstrumentationRunnerArguments notAnnotation: 'androidx.test.filters.FlakyTest'
         consumerProguardFiles 'consumer-proguard-rules.txt'
     }
 

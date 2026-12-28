@@ -89,6 +89,38 @@ public final class PDIndexed extends PDSpecialColorSpace
         readColorTable();
     }
 
+    /** Creates an indexed color space with entries 0 through hival. */
+    public static PDIndexed create(PDColorSpace base, int hival, byte[] lookupData)
+            throws IOException
+    {
+        if (base == null)
+        {
+            throw new IllegalArgumentException("base must not be null");
+        }
+        if (lookupData == null)
+        {
+            throw new IllegalArgumentException("lookupData must not be null");
+        }
+        if (hival < 0 || hival > 255)
+        {
+            throw new IllegalArgumentException("hival must be between 0 and 255");
+        }
+        int expected = (hival + 1) * base.getNumberOfComponents();
+        if (lookupData.length < expected)
+        {
+            throw new IllegalArgumentException("lookupData too short: expected at least " + expected
+                    + " bytes ((hival+1) * components), got " + lookupData.length);
+        }
+        PDIndexed pdIndexed = new PDIndexed();
+        pdIndexed.baseColorSpace = base;
+        pdIndexed.array.set(1, base.getCOSObject());
+        pdIndexed.array.set(2, hival);
+        COSString cosLookupData = new COSString(lookupData, true);
+        pdIndexed.array.set(3, cosLookupData);
+        pdIndexed.readColorTable();
+        return pdIndexed;
+    }
+
     @Override
     public String getName()
     {
@@ -172,13 +204,15 @@ public final class PDIndexed extends PDSpecialColorSpace
             throw new IOException("Empty Indexed color table");
         }
         colorTable = new float[count][];
+        float[] decode = baseColorSpace.getDefaultDecode(8);
         int offset = 0;
         for (int i = 0; i < count; i++)
         {
             float[] value = new float[components];
             for (int c = 0; c < components; c++)
             {
-                value[c] = (data[offset++] & 255) / 255f;
+                float min = decode[c * 2];
+                value[c] = min + (data[offset++] & 255) / 255f * (decode[c * 2 + 1] - min);
             }
             colorTable[i] = baseColorSpace.toRGB(value);
         }

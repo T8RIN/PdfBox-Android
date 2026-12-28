@@ -18,6 +18,7 @@ package com.tom_roush.pdfbox.pdmodel.documentinterchange.logicalstructure;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.StringJoiner;
 
 /**
  *
@@ -35,8 +36,8 @@ public class Revisions<T>
      */
     public Revisions()
     {
-        objects = new ArrayList<T>();
-        revisionNumbers = new ArrayList<Integer>();
+        objects = new ArrayList<>();
+        revisionNumbers = new ArrayList<>();
     }
 
     /**
@@ -106,17 +107,12 @@ public class Revisions<T>
     @Override
     public String toString()
     {
-        StringBuilder sb = new StringBuilder();
+        StringJoiner sj = new StringJoiner("; ", "{", "}");
         for (int i = 0; i < objects.size(); i++)
         {
-            if (i > 0)
-            {
-                sb.append("; ");
-            }
-            sb.append("object=").append(objects.get(i))
-                .append(", revisionNumber=").append(getRevisionNumber(i));
+            sj.add("object=" + objects.get(i) + ", revisionNumber=" + getRevisionNumber(i));
         }
-        return sb.toString();
+        return sj.toString();
     }
 
 }

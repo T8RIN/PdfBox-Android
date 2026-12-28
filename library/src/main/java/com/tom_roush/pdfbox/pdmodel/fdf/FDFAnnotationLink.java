@@ -16,14 +16,14 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
-import android.util.Log;
-
 import java.io.IOException;
 
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
+
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
@@ -38,6 +38,8 @@ import org.w3c.dom.NodeList;
  */
 public class FDFAnnotationLink extends FDFAnnotation
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FDFAnnotationLink.class);
+
     /**
      * COS Model value for SubType entry.
      */
@@ -77,7 +79,7 @@ public class FDFAnnotationLink extends FDFAnnotation
         try
         {
             NodeList uri = (NodeList) xpath.evaluate("OnActivation/Action/URI", element,
-                XPathConstants.NODESET);
+                    XPathConstants.NODESET);
             if (uri.getLength() > 0)
             {
                 Node namedItem = uri.item(0).getAttributes().getNamedItem("Name");
@@ -93,7 +95,7 @@ public class FDFAnnotationLink extends FDFAnnotation
         }
         catch (XPathExpressionException e)
         {
-            Log.d("PdfBox-Android", "Error while evaluating XPath expression", e);
+            LOG.debug("Error while evaluating XPath expression", e);
         }
     }
 }

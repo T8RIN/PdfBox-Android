@@ -7,15 +7,20 @@ import android.graphics.Rect;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.Random;
+import java.util.zip.DeflaterOutputStream;
 
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSInteger;
 import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.cos.COSString;
 import com.tom_roush.pdfbox.filter.JPXFilter;
 import com.tom_roush.pdfbox.filter.MissingImageReaderException;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.common.PDStream;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceCMYK;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
@@ -23,7 +28,10 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDIndexed;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public class SampledImageReaderTest
 {
@@ -41,12 +49,41 @@ public class SampledImageReaderTest
         params.setInt(COSName.W, 3);
         params.setInt(COSName.H, 2);
         PDInlineImage image = new PDInlineImage(params, new byte[] { 0x1b, (byte) 0xe4 }, null);
+        RawImageRaster raster = image.getRawRaster();
+        assertEquals(2, raster.getBitsPerComponent());
+        assertEquals(1, raster.getRowBytes());
+        assertEquals(2, raster.getSample(2, 0, 0));
+        assertEquals(3, raster.getSample(0, 1, 0));
+        assertNull(image.getRawImage());
         Bitmap bitmap = image.getImage();
         assertEquals(Color.BLACK, bitmap.getPixel(0, 0));
         assertEquals(Color.RED, bitmap.getPixel(1, 0));
         assertEquals(Color.GREEN, bitmap.getPixel(2, 0));
         assertEquals(Color.BLUE, bitmap.getPixel(0, 1));
         assertEquals(Color.RED, bitmap.getPixel(2, 1));
+    }
+
+    @Test
+    public void rawRasterPreservesAllCmykBandsBeforeDecode() throws IOException
+    {
+        try (PDDocument doc = new PDDocument())
+        {
+            byte[] data = { 0x12, 0x34, 0, 0, -1, -1, (byte) 0x80, 0x01 };
+            PDImageXObject image = new PDImageXObject(doc, new ByteArrayInputStream(data),
+                null, 1, 1, 16, PDDeviceCMYK.INSTANCE);
+            COSArray inverse = new COSArray();
+            inverse.setFloatArray(new float[] { 1, 0, 1, 0, 1, 0, 1, 0 });
+            image.setDecode(inverse);
+            RawImageRaster raster = image.getRawRaster();
+            assertEquals(4, raster.getNumBands());
+            assertEquals(16, raster.getBitsPerComponent());
+            assertEquals(8, raster.getRowBytes());
+            assertEquals(0x1234, raster.getSample(0, 0, 0));
+            assertEquals(65535, raster.getSample(0, 0, 2));
+            assertEquals(0x8001, raster.getSample(0, 0, 3));
+            assertArrayEquals(data, raster.getData());
+            assertNull(image.getRawImage());
+        }
     }
 
     @Test
@@ -66,6 +103,60 @@ public class SampledImageReaderTest
     }
 
     @Test
+    public void sixteenBitRgbRoundsLowBytesBeforeConversionAndHonorsDecode() throws IOException
+    {
+        try (PDDocument doc = new PDDocument())
+        {
+            byte[] samples = {
+                0, -128, 0, -127, 127, -1,
+                -1, 126, -1, 127, -128, 0
+            };
+            PDImageXObject image = new PDImageXObject(doc, new ByteArrayInputStream(samples),
+                null, 2, 1, 16, PDDeviceRGB.INSTANCE);
+            Bitmap bitmap = image.getImage();
+            assertEquals(Color.rgb(0, 1, 127), bitmap.getPixel(0, 0));
+            assertEquals(Color.rgb(254, 255, 128), bitmap.getPixel(1, 0));
+            COSArray inverse = new COSArray();
+            inverse.setFloatArray(new float[] { 1, 0, 1, 0, 1, 0 });
+            image.setDecode(inverse);
+            assertEquals(Color.rgb(1, 0, 127), image.getImage().getPixel(1, 0));
+        }
+    }
+
+    @Test
+    public void plainFlateCropDoesNotReadPastTheRequestedRows() throws IOException
+    {
+        byte[] samples = new byte[128 * 128];
+        new Random(17).nextBytes(samples);
+        ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+        try (DeflaterOutputStream deflater = new DeflaterOutputStream(encoded))
+        {
+            deflater.write(samples);
+        }
+        ByteArrayInputStream input = new ByteArrayInputStream(encoded.toByteArray());
+        try (COSStream stream = new COSStream()
+        {
+            @Override
+            public InputStream createRawInputStream()
+            {
+                return input;
+            }
+        })
+        {
+            stream.setItem(COSName.FILTER, COSName.FLATE_DECODE);
+            stream.setInt(COSName.LENGTH, encoded.size());
+            PDImageXObject image = new PDImageXObject(new PDStream(stream), null);
+            image.setWidth(128);
+            image.setHeight(128);
+            image.setBitsPerComponent(8);
+            image.setColorSpace(PDDeviceGray.INSTANCE);
+            Bitmap cropped = image.getImage(new Rect(15, 2, 32, 4), 1);
+            assertEquals(samples[3 * 128 + 15] & 255, Color.red(cropped.getPixel(0, 1)));
+            assertTrue(input.available() > 0);
+        }
+    }
+
+    @Test
     public void regionAndSubsamplingApplyToBothImageAndSoftMask() throws IOException
     {
         try (PDDocument doc = new PDDocument())
@@ -80,6 +171,27 @@ public class SampledImageReaderTest
             assertEquals(1, bitmap.getHeight());
             assertEquals(Color.TRANSPARENT, bitmap.getPixel(0, 0));
             assertEquals(0x80ff0000, bitmap.getPixel(1, 0));
+        }
+    }
+
+    @Test
+    public void cropCoordinatesAreMappedToTheMasksResolution() throws IOException
+    {
+        try (PDDocument doc = new PDDocument())
+        {
+            PDImageXObject image = new PDImageXObject(doc, new ByteArrayInputStream(new byte[32]),
+                null, 8, 4, 8, PDDeviceGray.INSTANCE);
+            PDImageXObject mask = new PDImageXObject(doc,
+                new ByteArrayInputStream(new byte[] { 0, 0, 0, 0, 0, 0, -1, 0 }),
+                null, 4, 2, 8, PDDeviceGray.INSTANCE);
+            image.getCOSObject().setItem(COSName.SMASK, mask);
+            Rect region = new Rect(4, 2, 12, 9);
+            Bitmap cropped = image.getImage(region, 1);
+            assertEquals(new Rect(4, 2, 12, 9), region);
+            assertEquals(4, cropped.getWidth());
+            assertEquals(2, cropped.getHeight());
+            assertEquals(Color.BLACK, cropped.getPixel(0, 0));
+            assertEquals(Color.TRANSPARENT, cropped.getPixel(3, 1));
         }
     }
 
@@ -124,8 +236,8 @@ public class SampledImageReaderTest
             PDImageXObject image = new PDImageXObject(doc, new ByteArrayInputStream(data),
                 null, 2, 1, 8, PDDeviceCMYK.INSTANCE);
             Bitmap bitmap = image.getImage();
-            assertEquals(Color.rgb(153, 102, 0), bitmap.getPixel(0, 0));
-            assertEquals(Color.BLACK, bitmap.getPixel(1, 0));
+            assertEquals(0xffa67604, bitmap.getPixel(0, 0));
+            assertEquals(0xff231f20, bitmap.getPixel(1, 0));
         }
     }
 
@@ -142,7 +254,24 @@ public class SampledImageReaderTest
             image.getCOSObject().setItem(COSName.MASK, mask);
             Bitmap bitmap = image.getImage();
             assertEquals(Color.TRANSPARENT, bitmap.getPixel(0, 0));
-            assertEquals(Color.CYAN, bitmap.getPixel(1, 0));
+            assertEquals(0xff00aeef, bitmap.getPixel(1, 0));
+        }
+    }
+
+    @Test
+    public void jpegAlphaMaskPreservesEachRowLosslessly() throws IOException
+    {
+        try (PDDocument doc = new PDDocument())
+        {
+            Bitmap source = Bitmap.createBitmap(3, 2, Bitmap.Config.ARGB_8888);
+            source.setPixels(new int[] {
+                Color.TRANSPARENT, 0x01ffffff, 0x40ffffff,
+                0x80ffffff, 0xfeffffff, Color.WHITE
+            }, 0, 3, 0, 0, 3, 2);
+            PDImageXObject image = JPEGFactory.createFromImage(doc, source);
+            PDImageXObject mask = image.getSoftMask();
+            assertEquals(COSName.FLATE_DECODE, mask.getCOSObject().getItem(COSName.FILTER));
+            assertArrayEquals(new byte[] { 0, 1, 64, -128, -2, -1 }, mask.getRawRaster().getData());
         }
     }
 
@@ -163,6 +292,27 @@ public class SampledImageReaderTest
             assertEquals(5, region.getWidth());
             assertEquals(3, region.getHeight());
             assertEquals(Color.WHITE, region.getPixel(4, 2));
+        }
+    }
+
+    @Test
+    public void jpegAppliesDecodeAfterCheckingTheColorKey() throws IOException
+    {
+        try (PDDocument doc = new PDDocument())
+        {
+            Bitmap source = Bitmap.createBitmap(16, 8, Bitmap.Config.ARGB_8888);
+            source.setHasAlpha(false);
+            source.eraseColor(Color.WHITE);
+            PDImageXObject image = JPEGFactory.createFromImage(doc, source);
+            COSArray inverse = new COSArray();
+            inverse.setFloatArray(new float[] { 1, 0, 1, 0, 1, 0 });
+            image.setDecode(inverse);
+            assertEquals(Color.BLACK, image.getImage(new Rect(0, 0, 4, 4), 1).getPixel(0, 0));
+
+            COSArray white = new COSArray();
+            white.setFloatArray(new float[] { 255, 255, 255, 255, 255, 255 });
+            image.getCOSObject().setItem(COSName.MASK, white);
+            assertEquals(Color.TRANSPARENT, image.getImage().getPixel(0, 0));
         }
     }
 

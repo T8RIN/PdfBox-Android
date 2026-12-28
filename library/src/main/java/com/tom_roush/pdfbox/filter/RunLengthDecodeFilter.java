@@ -16,8 +16,6 @@
  */
 package com.tom_roush.pdfbox.filter;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -37,7 +35,7 @@ final class RunLengthDecodeFilter extends Filter
 
     @Override
     public DecodeResult decode(InputStream encoded, OutputStream decoded,
-        COSDictionary parameters, int index) throws IOException
+                                         COSDictionary parameters, int index) throws IOException
     {
         int dupAmount;
         byte[] buffer = new byte[128];
@@ -78,7 +76,7 @@ final class RunLengthDecodeFilter extends Filter
 
     @Override
     protected void encode(InputStream input, OutputStream encoded, COSDictionary parameters)
-        throws IOException
+            throws IOException
     {
         // Not used in PDFBox except for testing the decoder.
         int lastVal = -1;

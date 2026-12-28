@@ -16,13 +16,7 @@
  */
 package com.tom_roush.pdfbox.pdmodel.font;
 
-import android.util.Log;
-
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.HashMap;
-import java.util.Map;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -32,6 +26,12 @@ import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 import com.tom_roush.pdfbox.util.Vector;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * A CIDFont. A CIDFont is a PDF object that contains information about a CIDFont program. Although
@@ -43,15 +43,22 @@ import com.tom_roush.pdfbox.util.Vector;
  */
 public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFont
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDCIDFont.class);
+
     protected final PDType0Font parent;
 
-    private Map<Integer, Float> widths;
+    private final Map<Integer, Float> widths = new HashMap<>();
     private float defaultWidth;
     private float averageWidth;
 
-    private final Map<Integer, Float> verticalDisplacementY = new HashMap<Integer, Float>(); // w1y
-    private final Map<Integer, Vector> positionVectors = new HashMap<Integer, Vector>();     // v
-    private float[] dw2 = new float[] { 880, -1000 };
+    // vertical displacement, individual values
+    private final Map<Integer, Float> verticalDisplacementY = new HashMap<>();
+    // position vectors, individual values
+    private final Map<Integer, Vector> positionVectors = new HashMap<>();
+    // cid-ranges for verticalDisplacements and positionVectors
+    private final List<VerticalDisplacementRange> displacementRanges = new ArrayList<>();
+
+    private final float[] dw2 = new float[] { 880, -1000 };
 
     protected final COSDictionary dict;
     private PDFontDescriptor fontDescriptor;
@@ -72,11 +79,9 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
     private void readWidths()
     {
         // see 9.7.4.3, "Glyph Metrics in CIDFonts"
-        widths = new HashMap<Integer, Float>();
-        COSBase wBase = dict.getDictionaryObject(COSName.W);
-        if (wBase instanceof COSArray)
+        COSArray wArray = dict.getCOSArray(COSName.W);
+        if (wArray != null)
         {
-            COSArray wArray = (COSArray) wBase;
             int size = wArray.size();
             int counter = 0;
             while (counter < size - 1)
@@ -84,7 +89,7 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
                 COSBase firstCodeBase = wArray.getObject(counter++);
                 if (!(firstCodeBase instanceof COSNumber))
                 {
-                    Log.w("PdfBox-Android", "Expected a number array member, got " + firstCodeBase);
+                    LOG.warn("Expected a number array member, got " + firstCodeBase);
                     continue;
                 }
                 COSNumber firstCode = (COSNumber) firstCodeBase;
@@ -104,7 +109,7 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
                         }
                         else
                         {
-                            Log.w("PdfBox-Android", "Expected a number array member, got " + widthBase);
+                            LOG.warn("Expected a number array member, got " + widthBase);
                         }
                     }
                 }
@@ -112,14 +117,14 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
                 {
                     if (counter >= size)
                     {
-                        Log.w("PdfBox-Android", "premature end of widths array");
+                        LOG.warn("premature end of widths array");
                         break;
                     }
                     COSBase secondCodeBase = next;
                     COSBase rangeWidthBase = wArray.getObject(counter++);
                     if (!(secondCodeBase instanceof COSNumber) || !(rangeWidthBase instanceof COSNumber))
                     {
-                        Log.w("PdfBox-Android", "Expected two numbers, got " + secondCodeBase + " and " + rangeWidthBase);
+                        LOG.warn("Expected two numbers, got " + secondCodeBase + " and " + rangeWidthBase);
                         continue;
                     }
                     COSNumber secondCode = (COSNumber) secondCodeBase;
@@ -139,10 +144,9 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
     private void readVerticalDisplacements()
     {
         // default position vector and vertical displacement vector
-        COSBase dw2Base = dict.getDictionaryObject(COSName.DW2);
-        if (dw2Base instanceof COSArray)
+        COSArray dw2Array = dict.getCOSArray(COSName.DW2);
+        if (dw2Array != null)
         {
-            COSArray dw2Array = (COSArray) dw2Base;
             COSBase base0 = dw2Array.getObject(0);
             COSBase base1 = dw2Array.getObject(1);
             if (base0 instanceof COSNumber && base1 instanceof COSNumber)
@@ -153,10 +157,9 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
         }
 
         // vertical metrics for individual CIDs.
-        COSBase w2Base = dict.getDictionaryObject(COSName.W2);
-        if (w2Base instanceof COSArray)
+        COSArray w2Array = dict.getCOSArray(COSName.W2);
+        if (w2Array != null)
         {
-            COSArray w2Array = (COSArray) w2Base;
             for (int i = 0; i < w2Array.size(); i++)
             {
                 COSNumber c = (COSNumber) w2Array.getObject(i);
@@ -181,11 +184,8 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
                     COSNumber w1y = (COSNumber) w2Array.getObject(++i);
                     COSNumber v1x = (COSNumber) w2Array.getObject(++i);
                     COSNumber v1y = (COSNumber) w2Array.getObject(++i);
-                    for (int cid = first; cid <= last; cid++)
-                    {
-                        verticalDisplacementY.put(cid, w1y.floatValue());
-                        positionVectors.put(cid, new Vector(v1x.floatValue(), v1y.floatValue()));
-                    }
+                    displacementRanges.add(new VerticalDisplacementRange(first, last,
+                            new Vector(v1x.floatValue(), v1y.floatValue()), w1y.floatValue()));
                 }
             }
         }
@@ -244,7 +244,7 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
      */
     private float getDefaultWidth()
     {
-        if (defaultWidth == 0)
+        if (Float.compare(defaultWidth, 0) == 0)
         {
             COSBase base = dict.getDictionaryObject(COSName.DW);
             if (base instanceof COSNumber)
@@ -292,7 +292,17 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
         Vector v = positionVectors.get(cid);
         if (v == null)
         {
-            v = getDefaultPositionVector(cid);
+            VerticalDisplacementRange vdRange = displacementRanges.stream() //
+                    .filter(vdr -> vdr.rangeMatches(cid)) //
+                    .findFirst().orElse(null);
+            if (vdRange != null)
+            {
+                v = vdRange.getPositionVector();
+            }
+            else
+            {
+                v = getDefaultPositionVector(cid);
+            }
         }
         return v;
     }
@@ -309,7 +319,17 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
         Float w1y = verticalDisplacementY.get(cid);
         if (w1y == null)
         {
-            w1y = dw2[1];
+            VerticalDisplacementRange vdRange = displacementRanges.stream() //
+                    .filter(vdr -> vdr.rangeMatches(cid)) //
+                    .findFirst().orElse(null);
+            if (vdRange != null)
+            {
+                w1y = vdRange.getVerticalDisplacement();
+            }
+            else
+            {
+                w1y = dw2[1];
+            }
         }
         return w1y;
     }
@@ -327,11 +347,11 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
     // todo: this method is highly suspicious, the average glyph width is not usually a good metric
     public float getAverageFontWidth()
     {
-        if (averageWidth == 0)
+        if (Float.compare(averageWidth, 0) == 0)
         {
             float totalWidths = 0.0f;
             int characterCount = 0;
-            if (widths != null)
+            if (!widths.isEmpty())
             {
                 for (Float width : widths.values())
                 {
@@ -356,15 +376,13 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
 
     /**
      * Returns the CIDSystemInfo, or null if it is missing (which isn't allowed but could happen).
+     *
+     * @return the CIDSystemInfo, or null
      */
     public PDCIDSystemInfo getCIDSystemInfo()
     {
-        COSBase base = dict.getDictionaryObject(COSName.CIDSYSTEMINFO);
-        if (base instanceof COSDictionary)
-        {
-            return new PDCIDSystemInfo((COSDictionary) base);
-        }
-        return null;
+        COSDictionary cidSystemInfo = dict.getCOSDictionary(COSName.CIDSYSTEMINFO);
+        return cidSystemInfo != null ? new PDCIDSystemInfo(cidSystemInfo) : null;
     }
 
     /**
@@ -380,9 +398,11 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
      *
      * @param code character code
      * @return GID
-     * @throws java.io.IOException
+     * @throws java.io.IOException if the mapping could not be read
      */
     public abstract int codeToGID(int code) throws IOException;
+
+    public abstract byte[] encodeGlyphId(int glyphId);
 
     /**
      * Encodes the given Unicode code point for use in a PDF content stream.
@@ -399,14 +419,14 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
     final int[] readCIDToGIDMap() throws IOException
     {
         int[] cid2gid = null;
-        COSBase map = dict.getDictionaryObject(COSName.CID_TO_GID_MAP);
-        if (map instanceof COSStream)
+        COSStream stream = dict.getCOSStream(COSName.CID_TO_GID_MAP);
+        if (stream != null)
         {
-            COSStream stream = (COSStream) map;
-
-            InputStream is = stream.createInputStream();
-            byte[] mapAsBytes = IOUtils.toByteArray(is);
-            IOUtils.closeQuietly(is);
+            byte[] mapAsBytes;
+            try (InputStream is = stream.createInputStream())
+            {
+                mapAsBytes = IOUtils.toByteArray(is);
+            }
             int numberOfInts = mapAsBytes.length / 2;
             cid2gid = new int[numberOfInts];
             int offset = 0;
@@ -418,5 +438,36 @@ public abstract class PDCIDFont implements COSObjectable, PDFontLike, PDVectorFo
             }
         }
         return cid2gid;
+    }
+
+    private static class VerticalDisplacementRange
+    {
+        final int rangeStart;
+        final int rangeEnd;
+        final Vector positionVector;
+        final float verticalDisplacment;
+
+        public VerticalDisplacementRange(int start, int end, Vector vector, float displacement)
+        {
+            rangeStart = start;
+            rangeEnd = end;
+            positionVector = vector;
+            verticalDisplacment = displacement;
+        }
+
+        public boolean rangeMatches(int value)
+        {
+            return value >= rangeStart && value <= rangeEnd;
+        }
+
+        public Vector getPositionVector()
+        {
+            return positionVector;
+        }
+
+        public float getVerticalDisplacement()
+        {
+            return verticalDisplacment;
+        }
     }
 }

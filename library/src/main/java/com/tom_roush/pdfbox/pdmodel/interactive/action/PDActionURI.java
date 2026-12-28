@@ -16,11 +16,11 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.action;
 
+import java.nio.charset.StandardCharsets;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSString;
-import com.tom_roush.pdfbox.util.Charsets;
 
 /**
  * This represents a URI action that can be executed in a PDF document.
@@ -54,32 +54,6 @@ public class PDActionURI extends PDAction
     }
 
     /**
-     * This will get the type of action that the actions dictionary describes.
-     * It must be URI for a URI action.
-     *
-     * @return The S entry of the specific URI action dictionary.
-     * @deprecated use {@link #getSubType() }.
-     */
-    @Deprecated
-    public String getS()
-    {
-        return action.getNameAsString(COSName.S);
-    }
-
-    /**
-     * This will set the type of action that the actions dictionary describes.
-     * It must be URI for a URI action.
-     *
-     * @param s The URI action.
-     * @deprecated use {@link #setSubType(java.lang.String) }.
-     */
-    @Deprecated
-    public void setS(String s)
-    {
-        action.setName(COSName.S, s);
-    }
-
-    /**
      * This will get the uniform resource identifier to resolve. It should be encoded in 7-bit
      * ASCII, but UTF-8 and UTF-16 are supported too.
      *
@@ -104,7 +78,7 @@ public class PDActionURI extends PDAction
                     return action.getString(COSName.URI);
                 }
             }
-            return new String(bytes, Charsets.UTF_8);
+            return new String(bytes, StandardCharsets.UTF_8);
         }
         return null;
     }

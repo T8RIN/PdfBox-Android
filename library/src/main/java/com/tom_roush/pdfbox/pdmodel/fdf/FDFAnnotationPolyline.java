@@ -16,20 +16,18 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
-import android.util.Log;
-
+import com.tom_roush.harmony.awt.AWTColor;
 import java.io.IOException;
 
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 
-import com.tom_roush.harmony.awt.AWTColor;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLine;
-
 import org.w3c.dom.Element;
 
 /**
@@ -40,6 +38,7 @@ import org.w3c.dom.Element;
  */
 public class FDFAnnotationPolyline extends FDFAnnotation
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FDFAnnotationPolyline.class);
     /**
      * COS Model value for SubType entry.
      */
@@ -96,7 +95,7 @@ public class FDFAnnotationPolyline extends FDFAnnotation
         }
         catch (XPathExpressionException e)
         {
-            Log.d("PdfBox-Android", "Error while evaluating XPath expression for polyline vertices");
+            LOG.debug("Error while evaluating XPath expression for polyline vertices", e);
         }
     }
 
@@ -140,15 +139,8 @@ public class FDFAnnotationPolyline extends FDFAnnotation
      */
     public float[] getVertices()
     {
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.VERTICES);
-        if (array != null)
-        {
-            return array.toFloatArray();
-        }
-        else
-        {
-            return null; // Should never happen as this is a required item
-        }
+        COSArray array = annot.getCOSArray(COSName.VERTICES);
+        return array != null ? array.toFloatArray() : null;
     }
 
     /**
@@ -158,21 +150,18 @@ public class FDFAnnotationPolyline extends FDFAnnotation
      */
     public void setStartPointEndingStyle(String style)
     {
-        if (style == null)
-        {
-            style = PDAnnotationLine.LE_NONE;
-        }
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.LE);
+        String actualStyle = style == null ? PDAnnotationLine.LE_NONE : style;
+        COSArray array = annot.getCOSArray(COSName.LE);
         if (array == null)
         {
             array = new COSArray();
-            array.add(COSName.getPDFName(style));
+            array.add(COSName.getPDFName(actualStyle));
             array.add(COSName.getPDFName(PDAnnotationLine.LE_NONE));
             annot.setItem(COSName.LE, array);
         }
         else
         {
-            array.setName(0, style);
+            array.setName(0, actualStyle);
         }
     }
 
@@ -183,14 +172,8 @@ public class FDFAnnotationPolyline extends FDFAnnotation
      */
     public String getStartPointEndingStyle()
     {
-        String retval = PDAnnotationLine.LE_NONE;
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.LE);
-        if (array != null)
-        {
-            retval = array.getName(0);
-        }
-
-        return retval;
+        COSArray array = annot.getCOSArray(COSName.LE);
+        return array != null ? array.getName(0) : PDAnnotationLine.LE_NONE;
     }
 
     /**
@@ -200,21 +183,18 @@ public class FDFAnnotationPolyline extends FDFAnnotation
      */
     public void setEndPointEndingStyle(String style)
     {
-        if (style == null)
-        {
-            style = PDAnnotationLine.LE_NONE;
-        }
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.LE);
+        String actualStyle = style == null ? PDAnnotationLine.LE_NONE : style;
+        COSArray array = annot.getCOSArray(COSName.LE);
         if (array == null)
         {
             array = new COSArray();
             array.add(COSName.getPDFName(PDAnnotationLine.LE_NONE));
-            array.add(COSName.getPDFName(style));
+            array.add(COSName.getPDFName(actualStyle));
             annot.setItem(COSName.LE, array);
         }
         else
         {
-            array.setName(1, style);
+            array.setName(1, actualStyle);
         }
     }
 
@@ -225,14 +205,8 @@ public class FDFAnnotationPolyline extends FDFAnnotation
      */
     public String getEndPointEndingStyle()
     {
-        String retval = PDAnnotationLine.LE_NONE;
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.LE);
-        if (array != null)
-        {
-            retval = array.getName(1);
-        }
-
-        return retval;
+        COSArray array = annot.getCOSArray(COSName.LE);
+        return array != null ? array.getName(1) : PDAnnotationLine.LE_NONE;
     }
 
     /**

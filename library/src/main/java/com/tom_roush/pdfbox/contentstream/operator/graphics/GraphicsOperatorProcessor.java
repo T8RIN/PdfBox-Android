@@ -17,7 +17,6 @@
 package com.tom_roush.pdfbox.contentstream.operator.graphics;
 
 import com.tom_roush.pdfbox.contentstream.PDFGraphicsStreamEngine;
-import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor;
 
 /**
@@ -27,13 +26,19 @@ import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor;
  */
 public abstract class GraphicsOperatorProcessor extends OperatorProcessor
 {
-    /** The processing context. */
-    protected PDFGraphicsStreamEngine context;
 
-    @Override
-    public void setContext(PDFStreamEngine context)
+    protected GraphicsOperatorProcessor(PDFGraphicsStreamEngine context)
     {
-        super.setContext(context);
-        this.context = (PDFGraphicsStreamEngine)context;
+        super(context);
+    }
+
+    /**
+     * GraphicsOperatorProcessor uses a specialized engine.
+     *
+     * @return PDFGraphicsStreamEngine to be used for processing
+     */
+    protected PDFGraphicsStreamEngine getGraphicsContext()
+    {
+        return (PDFGraphicsStreamEngine) getContext();
     }
 }

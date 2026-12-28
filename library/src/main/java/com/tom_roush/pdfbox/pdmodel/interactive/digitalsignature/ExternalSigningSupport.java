@@ -31,7 +31,7 @@ public interface ExternalSigningSupport
      *
      * @return content stream
      *
-     * @throws java.io.IOException if something went wrong
+     * @throws IOException if the content could not be read
      */
     InputStream getContent() throws IOException;
 

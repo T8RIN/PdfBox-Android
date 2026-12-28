@@ -18,7 +18,6 @@
 package com.tom_roush.pdfbox.pdmodel.interactive.action;
 
 import com.tom_roush.pdfbox.cos.COSArray;
-import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 
@@ -59,8 +58,7 @@ public class PDActionResetForm extends PDAction
      */
     public COSArray getFields()
     {
-        COSBase retval = this.action.getDictionaryObject(COSName.FIELDS);
-        return retval instanceof COSArray ? (COSArray) retval : null;
+        return action.getCOSArray(COSName.FIELDS);
     }
 
     /**

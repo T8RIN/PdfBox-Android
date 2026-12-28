@@ -26,6 +26,7 @@ import java.io.FileOutputStream;
 import java.io.FilenameFilter;
 import java.io.IOException;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.android.TestResourceGenerator;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
@@ -323,7 +324,7 @@ public class PDAcroFormFlattenTest
       File inputFile = new File(IN_DIR, targetFileName);
       File outputFile = new File(OUT_DIR, targetFileName);
 
-      PDDocument testPdf = PDDocument.load(inputFile);
+      PDDocument testPdf = Loader.loadPDF(inputFile);
       testPdf.getDocumentCatalog().getAcroForm().flatten();
       testPdf.setAllSecurityToBeRemoved(true);
       testPdf.save(outputFile);
@@ -353,7 +354,7 @@ public class PDAcroFormFlattenTest
       File file = TestResourceGenerator.downloadTestResource(IN_DIR, targetFile, sourceUrl);
       assumeTrue(file.exists());
 
-      PDDocument document = PDDocument.load(file, (String) null);
+      PDDocument document = Loader.loadPDF(file, (String) null);
       String outputPrefix = file.getName() + "-";
       int numPages = document.getNumberOfPages();
 

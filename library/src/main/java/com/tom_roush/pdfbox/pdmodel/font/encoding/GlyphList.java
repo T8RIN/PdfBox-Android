@@ -16,18 +16,16 @@
  */
 package com.tom_roush.pdfbox.pdmodel.font.encoding;
 
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
-import com.tom_roush.pdfbox.io.IOUtils;
 
 /**
  * PostScript glyph list, maps glyph names to sequences of Unicode characters.
@@ -35,6 +33,8 @@ import com.tom_roush.pdfbox.io.IOUtils;
  */
 public final class GlyphList
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(GlyphList.class);
+
     // Adobe Glyph List (AGL)
     private static final GlyphList DEFAULT = load("glyphlist.txt", 4281);
 
@@ -46,18 +46,12 @@ public final class GlyphList
      */
     private static GlyphList load(String filename, int numberOfEntries)
     {
-        String path = "com/tom_roush/pdfbox/resources/glyphlist/" + filename;
-        InputStream resourceAsStream = null;
-        try
+        String path = "/com/tom_roush/pdfbox/resources/glyphlist/" + filename;
+        //no need to use a BufferedInputSteam here, as GlyphList uses a BufferedReader
+        try (InputStream resourceAsStream = PDFBoxResourceLoader.isReady()
+                ? PDFBoxResourceLoader.getStream(path.substring(1))
+                : GlyphList.class.getResourceAsStream(path))
         {
-            if (PDFBoxResourceLoader.isReady())
-            {
-                resourceAsStream = PDFBoxResourceLoader.getStream(path);
-            }
-            else
-            {
-                resourceAsStream = GlyphList.class.getResourceAsStream("/" + path);
-            }
             if (resourceAsStream == null)
             {
                 throw new IOException("GlyphList '" + path + "' not found");
@@ -68,32 +62,12 @@ public final class GlyphList
         {
             throw new RuntimeException(e);
         }
-        finally
-        {
-            IOUtils.closeQuietly(resourceAsStream);
-        }
-    }
-
-    static
-    {
-        // not supported in PDFBox 2.0, but we issue a warning, see PDFBOX-2379
-        try
-        {
-            String location = System.getProperty("glyphlist_ext");
-            if (location != null)
-            {
-                throw new UnsupportedOperationException("glyphlist_ext is no longer supported, "
-                    + "use GlyphList.DEFAULT.addGlyphs(Properties) instead");
-            }
-        }
-        catch (SecurityException e)  // can occur on System.getProperty
-        {
-            // PDFBOX-1946 ignore and continue
-        }
     }
 
     /**
      * Returns the Adobe Glyph List (AGL).
+     *
+     * @return the Adobe glyph list
      */
     public static GlyphList getAdobeGlyphList()
     {
@@ -102,6 +76,8 @@ public final class GlyphList
 
     /**
      * Returns the Zapf Dingbats glyph list.
+     *
+     * @return the Zapf Dingbats glyph list
      */
     public static GlyphList getZapfDingbats()
     {
@@ -113,7 +89,7 @@ public final class GlyphList
     private final Map<String, String> unicodeToName;
 
     // additional read/write cache for uniXXXX names
-    private final Map<String, String> uniNameToUnicodeCache = new ConcurrentHashMap<String, String>();
+    private final Map<String, String> uniNameToUnicodeCache = new ConcurrentHashMap<>();
 
     /**
      * Creates a new GlyphList from a glyph list file.
@@ -124,8 +100,8 @@ public final class GlyphList
      */
     public GlyphList(InputStream input, int numberOfEntries) throws IOException
     {
-        nameToUnicode = new HashMap<String, String>(numberOfEntries);
-        unicodeToName = new HashMap<String, String>(numberOfEntries);
+        nameToUnicode = new HashMap<>(numberOfEntries);
+        unicodeToName = new HashMap<>(numberOfEntries);
         loadList(input);
     }
 
@@ -138,15 +114,14 @@ public final class GlyphList
      */
     public GlyphList(GlyphList glyphList, InputStream input) throws IOException
     {
-        nameToUnicode = new HashMap<String, String>(glyphList.nameToUnicode);
-        unicodeToName = new HashMap<String, String>(glyphList.unicodeToName);
+        nameToUnicode = new HashMap<>(glyphList.nameToUnicode);
+        unicodeToName = new HashMap<>(glyphList.unicodeToName);
         loadList(input);
     }
 
     private void loadList(InputStream input) throws IOException
     {
-        BufferedReader in = new BufferedReader(new InputStreamReader(input, "ISO-8859-1"));
-        try
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(input, StandardCharsets.ISO_8859_1)))
         {
             while (in.ready())
             {
@@ -174,28 +149,28 @@ public final class GlyphList
                     String oldMapping = nameToUnicode.put(name, string);
                     if (oldMapping != null)
                     {
-                        Log.w("PdfBox-Android", "duplicate value for " + name + " -> " + parts[1] + " "
+                        LOG.warn("duplicate value for " + name + " -> " + parts[1] + " "
                                 + nameToUnicode.get(name));
                     }
                     // reverse mapping
-                    // PDFBOX-3884: take the various standard encodings as canonical, 
+                    // PDFBOX-3884: take the various standard encodings as canonical,
                     // e.g. tilde over ilde
                     final boolean forceOverride =
-                        WinAnsiEncoding.INSTANCE.contains(name) ||
-                            MacRomanEncoding.INSTANCE.contains(name) ||
-                            MacExpertEncoding.INSTANCE.contains(name) ||
-                            SymbolEncoding.INSTANCE.contains(name) ||
-                            ZapfDingbatsEncoding.INSTANCE.contains(name);
-                    if (forceOverride || !unicodeToName.containsKey(string))
+                          WinAnsiEncoding.INSTANCE.contains(name) ||
+                          MacRomanEncoding.INSTANCE.contains(name) ||
+                          MacExpertEncoding.INSTANCE.contains(name) ||
+                          SymbolEncoding.INSTANCE.contains(name) ||
+                          ZapfDingbatsEncoding.INSTANCE.contains(name);
+                    if (forceOverride)
                     {
                         unicodeToName.put(string, name);
                     }
+                    else
+                    {
+                        unicodeToName.putIfAbsent(string, name);
+                    }
                 }
             }
-        }
-        finally
-        {
-            in.close();
         }
     }
 
@@ -269,7 +244,7 @@ public final class GlyphList
                     int codePoint = Integer.parseInt(name.substring(start), 16);
                     if (codePoint > 0xD7FF && codePoint < 0xE000)
                     {
-                        Log.w("PdfBox-Android", "Unicode character name with disallowed code area: " + name);
+                        LOG.warn("Unicode character name with disallowed code area: " + name);
                     }
                     else
                     {
@@ -278,7 +253,7 @@ public final class GlyphList
                 }
                 catch (NumberFormatException nfe)
                 {
-                    Log.w("PdfBox-Android", "Not a number in Unicode character name: " + name);
+                    LOG.warn("Not a number in Unicode character name: " + name);
                 }
             }
             if (unicode != null)

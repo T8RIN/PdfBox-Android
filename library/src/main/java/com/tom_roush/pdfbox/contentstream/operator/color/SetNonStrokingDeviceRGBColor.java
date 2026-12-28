@@ -16,14 +16,15 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.color;
 
-import java.io.IOException;
-import java.util.List;
-
-import com.tom_roush.pdfbox.contentstream.operator.Operator;
-import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
+import com.tom_roush.pdfbox.contentstream.operator.Operator;
+import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
+
+import java.io.IOException;
+import java.util.List;
 
 /**
  * rg: Set the non-stroking colour space to DeviceRGB and set the colour to
@@ -33,9 +34,15 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
  */
 public class SetNonStrokingDeviceRGBColor extends SetNonStrokingColor
 {
+    public SetNonStrokingDeviceRGBColor(PDFStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> arguments) throws IOException
     {
+        PDFStreamEngine context = getContext();
         if (!context.isShouldProcessColorOperators())
         {
             return;

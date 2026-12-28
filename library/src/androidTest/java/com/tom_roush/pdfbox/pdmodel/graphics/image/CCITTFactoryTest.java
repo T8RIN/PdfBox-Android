@@ -27,9 +27,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Arrays;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.io.RandomAccessBuffer;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream;
@@ -66,18 +66,18 @@ public class CCITTFactoryTest
     }
 
     /**
-     * Tests CCITTFactory#createFromRandomAccess(PDDocument document,
-     * RandomAccess reader) with a single page TIFF
+     * Tests CCITTFactory#createFromByteArray(PDDocument document,
+     * byte[] data) with a single page TIFF
      */
     @Test
-    public void testCreateFromRandomAccessSingle() throws IOException
+    public void testCreateFromByteArraySingle() throws IOException
     {
         String tiffG3Path = "pdfbox/com/tom_roush/pdfbox/pdmodel/graphics/image/ccittg3.tif";
         String tiffG4Path = "pdfbox/com/tom_roush/pdfbox/pdmodel/graphics/image/ccittg4.tif";
 
         PDDocument document = new PDDocument();
-        PDImageXObject ximage3 = CCITTFactory.createFromRandomAccess(document,
-            new RandomAccessBuffer(testContext.getAssets().open(tiffG3Path)));
+        PDImageXObject ximage3 = CCITTFactory.createFromByteArray(document,
+            IOUtils.toByteArray(testContext.getAssets().open(tiffG3Path)));
         validate(ximage3, 1, 344, 287, "tiff", PDDeviceGray.INSTANCE.getName());
 //        Bitmap bim3 = ImageIO.read(new File(tiffG3Path));
 //        checkIdent(bim3, ximage3.getOpaqueImage());
@@ -87,8 +87,8 @@ public class CCITTFactoryTest
         contentStream.drawImage(ximage3, 0, 0, ximage3.getWidth(), ximage3.getHeight());
         contentStream.close();
 
-        PDImageXObject ximage4 = CCITTFactory.createFromRandomAccess(document,
-            new RandomAccessBuffer(testContext.getAssets().open(tiffG4Path)));
+        PDImageXObject ximage4 = CCITTFactory.createFromByteArray(document,
+            IOUtils.toByteArray(testContext.getAssets().open(tiffG4Path)));
         validate(ximage4, 1, 344, 287, "tiff", PDDeviceGray.INSTANCE.getName());
 //        Bitmap bim4 = ImageIO.read(new File(tiffG3Path));
 //        checkIdent(bim4, ximage4.getOpaqueImage());
@@ -101,18 +101,18 @@ public class CCITTFactoryTest
         document.save(testResultsDir + "/singletiff.pdf");
         document.close();
 
-        document = PDDocument.load(new File(testResultsDir, "singletiff.pdf"));
+        document = Loader.loadPDF(new File(testResultsDir, "singletiff.pdf"));
         assertEquals(2, document.getNumberOfPages());
 
         document.close();
     }
 
     /**
-     * Tests CCITTFactory#createFromRandomAccess(PDDocument document,
-     * RandomAccess reader) with a multi page TIFF
+     * Tests CCITTFactory#createFromByteArray(PDDocument document,
+     * byte[] data) with a multi page TIFF
      */
     @Test
-    public void testCreateFromRandomAccessMulti() throws IOException
+    public void testCreateFromByteArrayMulti() throws IOException
     {
         String tiffPath = "pdfbox/com/tom_roush/pdfbox/pdmodel/graphics/image/ccittg4multi.tif";
 
@@ -127,8 +127,8 @@ public class CCITTFactoryTest
         int pdfPageNum = 0;
         while (true)
         {
-            PDImageXObject ximage = CCITTFactory.createFromRandomAccess(document,
-                new RandomAccessBuffer(testContext.getAssets().open(tiffPath)), pdfPageNum);
+            PDImageXObject ximage = CCITTFactory.createFromByteArray(document,
+                IOUtils.toByteArray(testContext.getAssets().open(tiffPath)), pdfPageNum);
             if (ximage == null)
             {
                 break;
@@ -152,7 +152,7 @@ public class CCITTFactoryTest
         document.save(testResultsDir + "/multitiff.pdf");
         document.close();
 
-        document = PDDocument.load(new File(testResultsDir, "multitiff.pdf"), (String)null);
+        document = Loader.loadPDF(new File(testResultsDir, "multitiff.pdf"), (String)null);
 //        assertEquals(countTiffImages, document.getNumberOfPages());
 
         document.close();
@@ -179,7 +179,7 @@ public class CCITTFactoryTest
         document.save(testResultsDir + "/singletifffrombi.pdf");
         document.close();
 
-        document = PDDocument.load(new File(testResultsDir, "singletifffrombi.pdf"));
+        document = Loader.loadPDF(new File(testResultsDir, "singletifffrombi.pdf"));
         assertEquals(1, document.getNumberOfPages());
 
         document.close();
@@ -214,7 +214,7 @@ public class CCITTFactoryTest
         document.save(testResultsDir + "/singletifffromchessbi.pdf");
         document.close();
 
-        document = PDDocument.load(new File(testResultsDir, "singletifffromchessbi.pdf"));
+        document = Loader.loadPDF(new File(testResultsDir, "singletifffromchessbi.pdf"));
         assertEquals(1, document.getNumberOfPages());
 
         document.close();

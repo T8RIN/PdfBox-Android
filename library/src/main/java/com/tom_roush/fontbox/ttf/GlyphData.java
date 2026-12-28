@@ -17,10 +17,8 @@
 package com.tom_roush.fontbox.ttf;
 
 import android.graphics.Path;
-
-import java.io.IOException;
-
 import com.tom_roush.fontbox.util.BoundingBox;
+import java.io.IOException;
 
 /**
  * A glyph data record in the glyf table.
@@ -71,10 +69,8 @@ public class GlyphData
 
     /**
      * Initialize an empty glyph record.
-     *
-     * @throws IOException
      */
-    void initEmptyData() throws IOException
+    void initEmptyData()
     {
         glyphDescription = new GlyfSimpleDescript();
         boundingBox = new BoundingBox();
@@ -89,27 +85,11 @@ public class GlyphData
     }
 
     /**
-     * @param boundingBoxValue The boundingBox to set.
-     */
-    public void setBoundingBox(BoundingBox boundingBoxValue)
-    {
-        this.boundingBox = boundingBoxValue;
-    }
-
-    /**
      * @return Returns the numberOfContours.
      */
     public short getNumberOfContours()
     {
         return numberOfContours;
-    }
-
-    /**
-     * @param numberOfContoursValue The numberOfContours to set.
-     */
-    public void setNumberOfContours(short numberOfContoursValue)
-    {
-        this.numberOfContours = numberOfContoursValue;
     }
 
     /**

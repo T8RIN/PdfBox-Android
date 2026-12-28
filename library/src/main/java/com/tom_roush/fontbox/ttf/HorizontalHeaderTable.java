@@ -19,7 +19,7 @@ package com.tom_roush.fontbox.ttf;
 import java.io.IOException;
 
 /**
- * A table in a true type font.
+ * This 'hhea'-table is a required table in a TrueType font.
  *
  * @author Ben Litchfield
  */
@@ -48,9 +48,9 @@ public class HorizontalHeaderTable extends TTFTable
     private short metricDataFormat;
     private int numberOfHMetrics;
 
-    HorizontalHeaderTable(TrueTypeFont font)
+    HorizontalHeaderTable()
     {
-        super(font);
+        super();
     }
 
     /**

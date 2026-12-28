@@ -22,7 +22,7 @@ import java.util.Comparator;
  * This class is a comparator for TextPosition operators.  It handles
  * pages with text in different directions by grouping the text based
  * on direction and sorting in that direction. This allows continuous text
- * in a given direction to be more easily grouped together.  
+ * in a given direction to be more easily grouped together.
  *
  * @author Ben Litchfield
  */

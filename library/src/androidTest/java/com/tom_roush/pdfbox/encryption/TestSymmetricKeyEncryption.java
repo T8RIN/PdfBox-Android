@@ -22,6 +22,7 @@ import android.util.Log;
 
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -34,6 +35,8 @@ import java.util.Map;
 
 import javax.crypto.Cipher;
 
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.android.TestResourceGenerator;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -52,7 +55,6 @@ import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardSecurityHandler;
 import com.tom_roush.pdfbox.pdmodel.graphics.image.ValidateXImage;
 import com.tom_roush.pdfbox.rendering.PDFRenderer;
-import com.tom_roush.pdfbox.util.Charsets;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -179,7 +181,7 @@ public class TestSymmetricKeyEncryption
     private void checkPerms(byte[] inputFileAsByteArray, String password,
         AccessPermission expectedPermissions) throws IOException
     {
-        PDDocument doc = PDDocument.load(inputFileAsByteArray, password);
+        PDDocument doc = Loader.loadPDF(inputFileAsByteArray, password);
 
         AccessPermission currentAccessPermission = doc.getCurrentAccessPermission();
 
@@ -317,7 +319,7 @@ public class TestSymmetricKeyEncryption
         doc.save(file);
         doc.close();
 
-        doc = PDDocument.load(file);
+        doc = Loader.loadPDF(file);
         Assert.assertTrue(doc.isEncrypted());
         for (int i = 0; i < TESTCOUNT; ++i)
         {
@@ -333,7 +335,7 @@ public class TestSymmetricKeyEncryption
         String userpassword, String ownerpassword,
         AccessPermission permission) throws IOException
     {
-        PDDocument document = PDDocument.load(inputFileAsByteArray);
+        PDDocument document = Loader.loadPDF(inputFileAsByteArray);
         String prefix = "Simple-";
         int numSrcPages = document.getNumberOfPages();
         PDFRenderer pdfRenderer = new PDFRenderer(document);
@@ -400,7 +402,7 @@ public class TestSymmetricKeyEncryption
             sizeEncrypted, sizePriorToEncr);
 
         // test with owner password => full permissions
-        PDDocument encryptedDoc = PDDocument.load(pdfFile, ownerpassword);
+        PDDocument encryptedDoc = Loader.loadPDF(pdfFile, ownerpassword);
         Assert.assertTrue(encryptedDoc.isEncrypted());
         Assert.assertTrue(encryptedDoc.getCurrentAccessPermission().isOwnerPermission());
 
@@ -412,17 +414,17 @@ public class TestSymmetricKeyEncryption
             StandardSecurityHandler standardSecurityHandler = new StandardSecurityHandler();
             int keyLengthInBytes = encryption.getVersion() == 1 ? 5 : encryption.getLength() / 8;
             byte[] computedUserPassword = standardSecurityHandler.getUserPassword(
-                ownerpassword.getBytes(Charsets.ISO_8859_1),
+                ownerpassword.getBytes(StandardCharsets.ISO_8859_1),
                 encryption.getOwnerKey(),
                 revision,
                 keyLengthInBytes);
-            assertEquals(userpassword.substring(0, 32), new String(computedUserPassword, Charsets.ISO_8859_1));
+            assertEquals(userpassword.substring(0, 32), new String(computedUserPassword, StandardCharsets.ISO_8859_1));
         }
 
         encryptedDoc.close();
 
         // test with user password => restricted permissions
-        encryptedDoc = PDDocument.load(pdfFile, userpassword);
+        encryptedDoc = Loader.loadPDF(pdfFile, userpassword);
         Assert.assertTrue(encryptedDoc.isEncrypted());
         Assert.assertFalse(encryptedDoc.getCurrentAccessPermission().isOwnerPermission());
 
@@ -435,7 +437,7 @@ public class TestSymmetricKeyEncryption
     private File extractEmbeddedFile(InputStream pdfInputStream, String name) throws IOException
     {
         PDDocument docWithEmbeddedFile;
-        docWithEmbeddedFile = PDDocument.load(pdfInputStream);
+        docWithEmbeddedFile = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(pdfInputStream));
         PDDocumentCatalog catalog = docWithEmbeddedFile.getDocumentCatalog();
         PDDocumentNameDictionary names = catalog.getNames();
         PDEmbeddedFilesNameTreeNode embeddedFiles = names.getEmbeddedFiles();
@@ -464,7 +466,7 @@ public class TestSymmetricKeyEncryption
         File embeddedFilePriorToEncryption,
         String userpassword, String ownerpassword) throws IOException
     {
-        PDDocument document = PDDocument.load(inputFileWithEmbeddedFileAsByteArray);
+        PDDocument document = Loader.loadPDF(inputFileWithEmbeddedFileAsByteArray);
         PDDocument encryptedDoc = encrypt(keyLength, preferAES, sizePriorToEncr, document, "ContainsEmbedded-", permission, userpassword, ownerpassword);
 
         File decryptedFile = new File(testResultsDir, "DecryptedContainsEmbedded-" + keyLength + "-bit-" + (preferAES ? "AES" : "RC4") + ".pdf");

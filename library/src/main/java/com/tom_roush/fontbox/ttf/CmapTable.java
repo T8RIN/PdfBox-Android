@@ -19,7 +19,7 @@ package com.tom_roush.fontbox.ttf;
 import java.io.IOException;
 
 /**
- * The "cmap" table of a true type font.
+ * This 'cmap'-table is a required table in a TrueType font.
  *
  * @author Ben Litchfield
  */
@@ -56,9 +56,9 @@ public class CmapTable extends TTFTable
 
     private CmapSubtable[] cmaps;
 
-    CmapTable(TrueTypeFont font)
+    CmapTable()
     {
-        super(font);
+        super();
     }
 
     /**
@@ -107,6 +107,11 @@ public class CmapTable extends TTFTable
 
     /**
      * Returns the subtable, if any, for the given platform and encoding.
+     *
+     * @param platformId the ID of the given platform
+     * @param platformEncodingId the ID of the given encoding
+     *
+     * @return the subtable, if any, or null
      */
     public CmapSubtable getSubtable(int platformId, int platformEncodingId)
     {

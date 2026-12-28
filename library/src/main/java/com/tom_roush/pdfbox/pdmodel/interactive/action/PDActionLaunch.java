@@ -17,9 +17,9 @@
 package com.tom_roush.pdfbox.pdmodel.interactive.action;
 
 import java.io.IOException;
-
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSBoolean;
+
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 
@@ -94,13 +94,8 @@ public class PDActionLaunch extends PDAction
      */
     public PDWindowsLaunchParams getWinLaunchParams()
     {
-        COSDictionary win = (COSDictionary)action.getDictionaryObject( "Win" );
-        PDWindowsLaunchParams retval = null;
-        if( win != null )
-        {
-            retval = new PDWindowsLaunchParams( win );
-        }
-        return retval;
+        COSDictionary win = action.getCOSDictionary(COSName.WIN);
+        return win != null ? new PDWindowsLaunchParams(win) : null;
     }
 
     /**
@@ -110,7 +105,7 @@ public class PDActionLaunch extends PDAction
      */
     public void setWinLaunchParams( PDWindowsLaunchParams win )
     {
-        action.setItem( "Win", win );
+        action.setItem(COSName.WIN, win);
     }
 
     /**
@@ -207,36 +202,6 @@ public class PDActionLaunch extends PDAction
     public void setP( String p )
     {
         action.setString(COSName.P, p );
-    }
-
-    /**
-     * This will specify whether to open the destination document in a new window.
-     * If this flag is false, the destination document will replace the current
-     * document in the same window. If this entry is absent, the viewer application
-     * should behave in accordance with the current user preference. This entry is
-     * ignored if the file designated by the F entry is not a PDF document.
-     *
-     * @return A flag specifying whether to open the destination document in a new window.
-     *
-     * @deprecated use {@link #getOpenInNewWindow()}
-     */
-    @Deprecated
-    public boolean shouldOpenInNewWindow()
-    {
-        return action.getBoolean(COSName.NEW_WINDOW, true);
-    }
-
-    /**
-     * This will specify the destination document to open in a new window.
-     *
-     * @param value The flag value.
-     *
-     * @deprecated use {@link #setOpenInNewWindow(OpenMode)}
-     */
-    @Deprecated
-    public void setOpenInNewWindow( boolean value )
-    {
-        action.setBoolean(COSName.NEW_WINDOW, value);
     }
 
     /**

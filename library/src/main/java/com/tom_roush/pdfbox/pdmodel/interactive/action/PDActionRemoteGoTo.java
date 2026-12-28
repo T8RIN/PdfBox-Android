@@ -22,6 +22,7 @@ import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSBoolean;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
+
 import com.tom_roush.pdfbox.pdmodel.common.filespecification.PDFileSpecification;
 
 /**
@@ -53,32 +54,6 @@ public class PDActionRemoteGoTo extends PDAction
     public PDActionRemoteGoTo( COSDictionary a )
     {
         super( a );
-    }
-
-    /**
-     * This will get the type of action that the actions dictionary describes.
-     * It must be GoToR for a remote go-to action.
-     *
-     * @return The S entry of the specific remote go-to action dictionary.
-     * @deprecated use {@link #getSubType() }.
-     */
-    @Deprecated
-    public String getS()
-    {
-        return action.getNameAsString( COSName.S );
-    }
-
-    /**
-     * This will set the type of action that the actions dictionary describes.
-     * It must be GoToR for a remote go-to action.
-     *
-     * @param s The remote go-to action.
-     * @deprecated use {@link #setSubType(java.lang.String) }.
-     */
-    @Deprecated
-    public void setS( String s )
-    {
-        action.setName( COSName.S, s );
     }
 
     /**
@@ -133,35 +108,6 @@ public class PDActionRemoteGoTo extends PDAction
     public void setD( COSBase d )
     {
         action.setItem( COSName.D, d );
-    }
-
-    /**
-     * This will specify whether to open the destination document in a new window.
-     * If this flag is false, the destination document will replace the current
-     * document in the same window. If this entry is absent, the viewer application
-     * should behave in accordance with the current user preference.
-     *
-     * @return A flag specifying whether to open the destination document in a new window.
-     *
-     * @deprecated use {@link #getOpenInNewWindow()}
-     */
-    @Deprecated
-    public boolean shouldOpenInNewWindow()
-    {
-        return action.getBoolean(COSName.NEW_WINDOW, true );
-    }
-
-    /**
-     * This will specify the destination document to open in a new window.
-     *
-     * @param value The flag value.
-     *
-     * @deprecated use {@link #setOpenInNewWindow(OpenMode)}
-     */
-    @Deprecated
-    public void setOpenInNewWindow( boolean value )
-    {
-        action.setBoolean(COSName.NEW_WINDOW, value );
     }
 
     /**

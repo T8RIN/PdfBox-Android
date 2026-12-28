@@ -17,9 +17,7 @@
 
 package com.tom_roush.pdfbox.pdmodel.font;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSInteger;
@@ -31,7 +29,8 @@ import com.tom_roush.pdfbox.pdmodel.font.encoding.DictionaryEncoding;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.MacRomanEncoding;
 import com.tom_roush.pdfbox.pdmodel.font.encoding.WinAnsiEncoding;
 import com.tom_roush.pdfbox.text.PDFTextStripper;
-
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import junit.framework.TestCase;
 
 /**
@@ -80,7 +79,7 @@ public class TestFontEncoding extends TestCase
         PDPage page = new PDPage();
         doc.addPage(page);
         PDPageContentStream cs = new PDPageContentStream(doc, page);
-        cs.setFont(PDType1Font.HELVETICA, 20);
+        cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 20);
         cs.beginText();
         cs.newLineAtOffset(100, 700);
         // first tilde is "asciitilde" (from the keyboard), 2nd tilde is "tilde"
@@ -93,10 +92,19 @@ public class TestFontEncoding extends TestCase
         doc.close();
 
         // verify
-        doc = PDDocument.load(baos.toByteArray());
+        doc = Loader.loadPDF(baos.toByteArray());
         PDFTextStripper stripper = new PDFTextStripper();
         String text = stripper.getText(doc);
         assertEquals("~˜", text.trim());
         doc.close();
+    }
+
+    public void testStandard14AdvanceWidth() throws IOException
+    {
+        PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        float advance = font.getFontBoxFont().getWidth("A");
+        assertTrue(advance > 0);
+        assertEquals(advance, font.getWidthFromFont('A'), 0);
+        assertEquals(2056, font.getStringWidth("ABC"), 0);
     }
 }

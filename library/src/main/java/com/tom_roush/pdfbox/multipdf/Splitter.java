@@ -16,25 +16,25 @@
  */
 package com.tom_roush.pdfbox.multipdf;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.List;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSInteger;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSObject;
-import com.tom_roush.pdfbox.io.MemoryUsageSetting;
+import com.tom_roush.pdfbox.io.RandomAccessStreamCache.StreamCacheCreateFunction;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.PDDocumentCatalog;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentInformation;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDPageTree;
@@ -71,6 +71,8 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.P
  */
 public class Splitter
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(Splitter.class);
+
     private PDDocument sourceDocument;
     private PDDocument currentDestinationDocument;
 
@@ -89,24 +91,24 @@ public class Splitter
 
     private int currentPageNumber;
 
-    private MemoryUsageSetting memoryUsageSetting = null;
+    private StreamCacheCreateFunction streamCacheCreateFunction = null;
 
     /**
-     * @return the current memory setting.
+     * @return the current function to be used to create an instance of stream cache.
      */
-    public MemoryUsageSetting getMemoryUsageSetting()
+    public StreamCacheCreateFunction getStreamCacheCreateFunction()
     {
-        return memoryUsageSetting;
+        return streamCacheCreateFunction;
     }
 
     /**
-     * Set the memory setting.
+     * Set the current function to be used to create an instance of stream cache.
      *
-     * @param memoryUsageSetting The memory setting.
+     * @param streamCacheCreateFunction the current function to be used to create an instance of stream cache.
      */
-    public void setMemoryUsageSetting(MemoryUsageSetting memoryUsageSetting)
+    public void setStreamCacheCreateFunction(StreamCacheCreateFunction streamCacheCreateFunction)
     {
-        this.memoryUsageSetting = memoryUsageSetting;
+        this.streamCacheCreateFunction = streamCacheCreateFunction;
     }
 
     /**
@@ -125,13 +127,13 @@ public class Splitter
     {
         // reset the currentPageNumber for a case if the split method will be used several times
         currentPageNumber = 0;
-        destinationDocuments = new ArrayList<PDDocument>();
+        destinationDocuments = new ArrayList<>();
         sourceDocument = document;
-        pageDictMaps = new ArrayList<Map<COSDictionary, COSDictionary>>();
-        annotDictMaps = new ArrayList<Map<COSDictionary, COSDictionary>>();
-        destToFixMap = new HashMap<PDPageDestination,PDPage>();
-        idSet = new HashSet<String>();
-        roleSet = new HashSet<COSName>();
+        pageDictMaps = new ArrayList<>();
+        annotDictMaps = new ArrayList<>();
+        destToFixMap = new HashMap<>();
+        idSet = new HashSet<>();
+        roleSet = new HashSet<>();
 
         processPages();
 
@@ -194,7 +196,7 @@ public class Splitter
         {
             return;
         }
-        structDictMap = new HashMap<COSDictionary, COSDictionary>();
+        structDictMap = new HashMap<>();
         PDStructureTreeRoot dstStructureTreeRoot = new PDStructureTreeRoot();
         PDPageTree dstPageTree = destinationDocument.getPages();
 
@@ -206,7 +208,7 @@ public class Splitter
         // transfer ParentTree using the map because the dictionaries are all found in the /K structure.
         PDNumberTreeNode srcParentTree = srcStructureTreeRoot.getParentTree();
         Map<Integer, COSObjectable> srcNumberTreeAsMap = PDFMergerUtility.getNumberTreeAsMap(srcParentTree);
-        Map<Integer, COSObjectable> dstNumberTreeAsMap = new LinkedHashMap<Integer, COSObjectable>();
+        Map<Integer, COSObjectable> dstNumberTreeAsMap = new LinkedHashMap<>();
         int dstPageTreeCount = dstPageTree.getCount();
         for (int p = 0; p < dstPageTreeCount; ++p)
         {
@@ -226,12 +228,10 @@ public class Splitter
                 PDAppearanceStream normalAppearanceStream = ann.getNormalAppearanceStream();
                 if (normalAppearanceStream != null)
                 {
-                    processResources(normalAppearanceStream.getResources(),
-                            srcNumberTreeAsMap, dstNumberTreeAsMap, new HashSet<COSDictionary>());
+                    processResources(normalAppearanceStream.getResources(), srcNumberTreeAsMap, dstNumberTreeAsMap, new HashSet<>());
                 }
             }
-            processResources(page.getResources(),
-                    srcNumberTreeAsMap, dstNumberTreeAsMap, new HashSet<COSDictionary>());
+            processResources(page.getResources(), srcNumberTreeAsMap, dstNumberTreeAsMap, new HashSet<>());
         }
         PDNumberTreeNode dstNumberTreeNode = new PDNumberTreeNode(PDParentTreeValue.class);
         dstNumberTreeNode.setNumbers(dstNumberTreeAsMap);
@@ -257,20 +257,19 @@ public class Splitter
             return;
         }
         Map<String, PDStructureElement> srcIDTreeAsMap = PDFMergerUtility.getIDTreeAsMap(srcIDTree);
-        Map<String, PDStructureElement> destNames = new HashMap<String, PDStructureElement>();
-        for (Map.Entry<String, PDStructureElement> entry : srcIDTreeAsMap.entrySet())
+        Map<String, PDStructureElement> destNames = new HashMap<>();
+        srcIDTreeAsMap.forEach((key, val) ->
         {
-            String key = entry.getKey();
             if (!idSet.contains(key))
             {
-                continue;
+                return;
             }
-            COSDictionary dstDict = structDictMap.get(entry.getValue().getCOSObject());
+            COSDictionary dstDict = structDictMap.get(val.getCOSObject());
             if (dstDict != null)
             {
                 destNames.put(key, new PDStructureElement(dstDict));
             }
-        }
+        });
         PDNameTreeNode<PDStructureElement> destIDTree = new PDStructureElementNameTreeNode();
         destIDTree.setNames(destNames);
         destStructTree.setIDTree(destIDTree);
@@ -332,12 +331,12 @@ public class Splitter
                     // In 71459.pdf annotations on page 1 have StructParent numbers
                     // that point to structure elements in the /ParentTree that point to
                     // a different page.
-                    Log.w("PdfBox-Android", "ParentTree index " + sp + " dictionary not found in /K");
+                    LOG.warn("ParentTree index " + sp + " dictionary not found in /K");
                 }
             }
             else
             {
-                Log.w("PdfBox-Android", "tree element neither dictionary nor array, but " +
+                LOG.warn("tree element neither dictionary nor array, but " +
                         (actualSrcObj == null ? "(null)" : actualSrcObj.getClass().getSimpleName()));
             }
             if (dstObj != null)
@@ -574,7 +573,7 @@ public class Splitter
                         // Ideally the entire OBJR entry should be removed.
                         // Removing the OBJ entry is done to avoid potential page orphans
                         // from the annotation destination.
-                        Log.w("PdfBox-Android", "An annotation OBJ that isn't in the page has been removed from the structure tree");
+                        LOG.warn("An annotation OBJ that isn't in the page has been removed from the structure tree");
                         dstDict.removeItem(COSName.OBJ);
                     }
                 }
@@ -711,9 +710,9 @@ public class Splitter
         {
             currentDestinationDocument = createNewDocument();
             destinationDocuments.add(currentDestinationDocument);
-            pageDictMap = new HashMap<COSDictionary, COSDictionary>();
+            pageDictMap = new HashMap<>();
             pageDictMaps.add(pageDictMap);
-            annotDictMap = new HashMap<COSDictionary, COSDictionary>();
+            annotDictMap = new HashMap<>();
             annotDictMaps.add(annotDictMap);
         }
     }
@@ -741,13 +740,12 @@ public class Splitter
     /**
      * Create a new document to write the split contents to.
      *
-     * @return the newly created PDDocument. 
+     * @return the newly created PDDocument.
      * @throws IOException If there is an problem creating the new document.
      */
     protected PDDocument createNewDocument() throws IOException
     {
-        PDDocument document = memoryUsageSetting == null ?
-            new PDDocument() : new PDDocument(memoryUsageSetting);
+        PDDocument document = streamCacheCreateFunction != null ? new PDDocument(streamCacheCreateFunction) : new PDDocument();
         document.getDocument().setVersion(getSourceDocument().getVersion());
         PDDocumentInformation sourceDocumentInformation = getSourceDocument().getDocumentInformation();
         if (sourceDocumentInformation != null)
@@ -761,12 +759,12 @@ public class Splitter
                 COSBase value = sourceDocumentInformationDictionary.getDictionaryObject(key);
                 if (value instanceof COSDictionary)
                 {
-                    Log.w("PdfBox-Android", "Nested entry for key '" + key.getName()
-                        + "' skipped in document information dictionary");
+                    LOG.warn("Nested entry for key '" + key.getName()
+                            + "' skipped in document information dictionary");
                     if (sourceDocument.getDocumentCatalog().getCOSObject() ==
-                        sourceDocument.getDocumentInformation().getCOSObject())
+                            sourceDocument.getDocumentInformation().getCOSObject())
                     {
-                        Log.w("PdfBox-Android", "/Root and /Info share the same dictionary");
+                        LOG.warn("/Root and /Info share the same dictionary");
                     }
                     continue;
                 }
@@ -778,14 +776,14 @@ public class Splitter
             }
             document.setDocumentInformation(new PDDocumentInformation(destDocumentInformationDictionary));
         }
-        document.getDocumentCatalog().setViewerPreferences(
-            getSourceDocument().getDocumentCatalog().getViewerPreferences());
-        document.getDocumentCatalog().setLanguage(
-                getSourceDocument().getDocumentCatalog().getLanguage());
-        document.getDocumentCatalog().setMarkInfo(
-                getSourceDocument().getDocumentCatalog().getMarkInfo());
-        document.getDocumentCatalog().setMetadata(
-                getSourceDocument().getDocumentCatalog().getMetadata());
+        PDDocumentCatalog destCatalog = document.getDocumentCatalog();
+        PDDocumentCatalog sourceCatalog = getSourceDocument().getDocumentCatalog();
+        destCatalog.setViewerPreferences(sourceCatalog.getViewerPreferences());
+        destCatalog.setLanguage(sourceCatalog.getLanguage());
+        destCatalog.setMarkInfo(sourceCatalog.getMarkInfo());
+        destCatalog.setMetadata(sourceCatalog.getMetadata());
+        // reset reused object keys to avoid gaps in the xref table
+        destCatalog.getCOSObject().resetImportedObjectKeys();
         return document;
     }
 
@@ -804,14 +802,14 @@ public class Splitter
         if (page.getResources() != null && !page.getCOSObject().containsKey(COSName.RESOURCES))
         {
             imported.setResources(page.getResources());
-            Log.i("PdfBox-Android", "Resources imported in Splitter"); // follow-up to warning in importPage
+            LOG.info("Resources imported in Splitter"); // follow-up to warning in importPage
         }
         if (imported.getCOSObject().containsKey(COSName.B))
         {
             imported.getCOSObject().removeItem(COSName.B);
-            Log.w("PdfBox-Android", "/B entry (beads) removed by splitter");
+            LOG.warn("/B entry (beads) removed by splitter");
         }
-        // remove page links to avoid copying not needed resources 
+        // remove page links to avoid copying not needed resources
         processAnnotations(imported);
 
         pageDictMap.put(page.getCOSObject(), imported.getCOSObject());
@@ -831,7 +829,7 @@ public class Splitter
         {
             return;
         }
-        List<PDAnnotation> clonedAnnotations = new ArrayList<PDAnnotation>(annotations.size());
+        List<PDAnnotation> clonedAnnotations = new ArrayList<>(annotations.size());
         for (PDAnnotation annotation : annotations)
         {
             // create a shallow clone
@@ -849,7 +847,7 @@ public class Splitter
                 }
                 catch (IOException ex)
                 {
-                    Log.w("PdfBox-Android", "Incorrect destination in link annotation on page " +
+                    LOG.warn("Incorrect destination in link annotation on page " +
                             (currentPageNumber + 1) + " is removed", ex);
                     link.setDestination(null);
                 }
@@ -866,7 +864,7 @@ public class Splitter
                         }
                         catch (IOException ex)
                         {
-                            Log.w("PdfBox-Android", "GoToAction with incorrect destination in link annotation on page " +
+                            LOG.warn("GoToAction with incorrect destination in link annotation on page " +
                                     (currentPageNumber + 1) + " is removed", ex);
                             link.setAction(null);
                         }
@@ -889,12 +887,8 @@ public class Splitter
                     if (destinationPage != null)
                     {
                         // clone destination
-                        COSArray clonedDestinationArray = new COSArray();
-                        COSArray srcDestinationArray = ((PDPageDestination) srcDestination).getCOSObject();
-                        for (int i = 0; i < srcDestinationArray.size(); ++i)
-                        {
-                            clonedDestinationArray.add(srcDestinationArray.getObject(i));
-                        }
+                        COSArray clonedDestinationArray =
+                                new COSArray(((PDPageDestination) srcDestination).getCOSObject().toList());
                         PDPageDestination dstDestination =
                                 (PDPageDestination) PDDestination.create(clonedDestinationArray);
 

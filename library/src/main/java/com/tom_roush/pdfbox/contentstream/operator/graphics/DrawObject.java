@@ -16,21 +16,21 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.graphics;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.List;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.contentstream.PDFGraphicsStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
-import com.tom_roush.pdfbox.contentstream.operator.Operator;
-import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.MissingResourceException;
-import com.tom_roush.pdfbox.pdmodel.graphics.PDXObject;
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDTransparencyGroup;
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import com.tom_roush.pdfbox.pdmodel.graphics.PDXObject;
+import com.tom_roush.pdfbox.contentstream.operator.Operator;
+import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 
 /**
  * Do: Draws an XObject.
@@ -40,6 +40,13 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject;
  */
 public final class DrawObject extends GraphicsOperatorProcessor
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(DrawObject.class);
+
+    public DrawObject(PDFGraphicsStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> operands) throws IOException
     {
@@ -53,6 +60,7 @@ public final class DrawObject extends GraphicsOperatorProcessor
             return;
         }
         COSName objectName = (COSName) base0;
+        PDFGraphicsStreamEngine context = getGraphicsContext();
         PDXObject xobject = context.getResources().getXObject(objectName);
 
         if (xobject == null)
@@ -75,7 +83,7 @@ public final class DrawObject extends GraphicsOperatorProcessor
                 context.increaseLevel();
                 if (context.getLevel() > 50)
                 {
-                    Log.e("PdfBox-Android", "recursion is too deep, skipping form XObject");
+                    LOG.error("recursion is too deep, skipping form XObject");
                     return;
                 }
                 if (xobject instanceof PDTransparencyGroup)

@@ -16,7 +16,6 @@
  */
 package com.tom_roush.pdfbox.io;
 
-import java.io.File;
 import java.io.IOException;
 
 import junit.framework.TestCase;
@@ -24,29 +23,16 @@ import junit.framework.TestCase;
 /**
  * This is a unit test for RandomAccessOutputStream.
  *
- * @author Fredrik Kjellberg 
+ * @author Fredrik Kjellberg
  */
 public class TestRandomAccessOutputStream extends TestCase
 {
-    private final File testResultsDir = new File("target/test-output");
-
-    @Override
-    protected void setUp() throws Exception
-    {
-        super.setUp();
-        testResultsDir.mkdirs();
-    }
-
     public void testWrite() throws IOException
     {
         RandomAccessOutputStream out;
         byte[] buffer;
 
-        File file = new File(testResultsDir, "raf-outputstream.bin");
-
-        file.delete();
-
-        RandomAccessFile raFile = new RandomAccessFile(file, "rw");
+        RandomAccessReadWriteBuffer raFile = new RandomAccessReadWriteBuffer();
 
         // Test single byte writes
         buffer = createDataSequence(16, 10);
@@ -103,7 +89,6 @@ public class TestRandomAccessOutputStream extends TestCase
 
         // Cleanup
         raFile.close();
-        file.delete();
     }
 
     protected byte[] createDataSequence(int length, int firstByteValue)

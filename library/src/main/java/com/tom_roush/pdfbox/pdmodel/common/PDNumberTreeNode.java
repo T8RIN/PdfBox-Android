@@ -16,8 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel.common;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -25,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -41,6 +40,8 @@ import com.tom_roush.pdfbox.cos.COSNull;
  */
 public class PDNumberTreeNode implements COSObjectable
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog( PDNumberTreeNode.class );
+
     private final COSDictionary node;
     private Class<? extends COSObjectable> valueType = null;
 
@@ -86,10 +87,10 @@ public class PDNumberTreeNode implements COSObjectable
     public List<PDNumberTreeNode> getKids()
     {
         List<PDNumberTreeNode> retval = null;
-        COSArray kids = node.getCOSArray(COSName.KIDS );
+        COSArray kids = node.getCOSArray(COSName.KIDS);
         if( kids != null )
         {
-            List<PDNumberTreeNode> pdObjects = new ArrayList<PDNumberTreeNode>(kids.size());
+            List<PDNumberTreeNode> pdObjects = new ArrayList<>(kids.size());
             for( int i=0; i<kids.size(); i++ )
             {
                 COSBase base = kids.getObject(i);
@@ -100,12 +101,12 @@ public class PDNumberTreeNode implements COSObjectable
                 }
                 else
                 {
-                    Log.w("PdfBox-Android", "Bad child node at position " + i);
+                    LOG.warn("Bad child node at position " + i);
                     childNode = new PDNumberTreeNode(valueType);
                 }
                 pdObjects.add(childNode);
             }
-            retval = new COSArrayList<PDNumberTreeNode>(pdObjects,kids);
+            retval = new COSArrayList<>(pdObjects,kids);
         }
 
         return retval;
@@ -125,16 +126,17 @@ public class PDNumberTreeNode implements COSObjectable
             PDNumberTreeNode firstKid = kids.get(0);
             PDNumberTreeNode lastKid = kids.get(kids.size() - 1);
             Integer lowerLimit = firstKid.getLowerLimit();
-            this.setLowerLimit(lowerLimit);
+            setLowerLimit(lowerLimit);
             Integer upperLimit = lastKid.getUpperLimit();
-            this.setUpperLimit(upperLimit);
+            setUpperLimit(upperLimit);
+            node.setItem(COSName.KIDS, new COSArray(kids));
         }
         else if ( node.getDictionaryObject( COSName.NUMS ) == null )
         {
             // Remove limits if there are no kids and no numbers set.
             node.setItem( COSName.LIMITS, null);
+            node.setItem(COSName.KIDS, null);
         }
-        node.setItem( COSName.KIDS, COSArrayList.converterToCOSArray( kids ) );
     }
 
     /**
@@ -169,7 +171,7 @@ public class PDNumberTreeNode implements COSObjectable
         }
         else
         {
-            Log.w("PdfBox-Android", "NumberTreeNode does not have \"nums\" nor \"kids\" objects.");
+            LOG.warn("NumberTreeNode does not have \"nums\" nor \"kids\" objects.");
         }
         return retval;
     }
@@ -185,22 +187,21 @@ public class PDNumberTreeNode implements COSObjectable
     public Map<Integer,COSObjectable> getNumbers()  throws IOException
     {
         Map<Integer, COSObjectable> indices = null;
-        COSBase numBase = node.getDictionaryObject(COSName.NUMS);
-        if (numBase instanceof COSArray)
+        COSArray numbersArray = node.getCOSArray(COSName.NUMS);
+        if (numbersArray != null)
         {
-            COSArray numbersArray = (COSArray) numBase;
             int size = numbersArray.size();
-            indices = new HashMap<Integer, COSObjectable>();
+            indices = new HashMap<>();
             if (size % 2 != 0)
             {
-                Log.w("PdfBox-Android", "Numbers array has odd size: " + size);
+                LOG.warn("Numbers array has odd size: " + size);
             }
             for (int i = 0; i + 1 < size; i += 2)
             {
                 COSBase base = numbersArray.getObject(i);
                 if (!(base instanceof COSInteger))
                 {
-                    Log.e("PdfBox-Android", "page labels ignored, index " + i + " should be a number, but is " + base);
+                    LOG.error("page labels ignored, index " + i + " should be a number, but is " + base);
                     return null;
                 }
                 COSInteger key = (COSInteger) base;
@@ -228,7 +229,7 @@ public class PDNumberTreeNode implements COSObjectable
         {
             return valueType.getDeclaredConstructor(base.getClass()).newInstance(base);
         }
-        catch( Throwable t )
+        catch( Exception t )
         {
             throw new IOException("Error while trying to create value in number tree:" + t.getMessage(), t);
         }
@@ -260,7 +261,7 @@ public class PDNumberTreeNode implements COSObjectable
         }
         else
         {
-            List<Integer> keys = new ArrayList<Integer>( numbers.keySet() );
+            List<Integer> keys = new ArrayList<>( numbers.keySet() );
             Collections.sort( keys );
             COSArray array = new COSArray();
             for (Integer key : keys)

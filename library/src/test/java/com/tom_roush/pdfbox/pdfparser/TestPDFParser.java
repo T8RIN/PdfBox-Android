@@ -23,22 +23,20 @@ package com.tom_roush.pdfbox.pdfparser;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FilenameFilter;
 import java.io.IOException;
 import java.net.URISyntaxException;
 
-import com.tom_roush.pdfbox.cos.COSDocument;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.io.MemoryUsageSetting;
-import com.tom_roush.pdfbox.io.RandomAccessBufferedFileInputStream;
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.io.RandomAccessReadBufferedFile;
 import com.tom_roush.pdfbox.io.RandomAccessRead;
-import com.tom_roush.pdfbox.io.ScratchFile;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentInformation;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
 import com.tom_roush.pdfbox.util.DateConverter;
 
-import org.junit.Before;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -48,77 +46,39 @@ import static org.junit.Assume.assumeTrue;
 public class TestPDFParser
 {
     private static final String PATH_OF_PDF = "src/test/resources/pdfbox/input/yaddatest.pdf";
-    private static final File tmpDirectory = new File(System.getProperty("java.io.tmpdir"));
+    @org.junit.Rule
+    public final org.junit.rules.TemporaryFolder tempDirectory = new org.junit.rules.TemporaryFolder();
     private static final File TARGETPDFDIR = new File("target/pdfs");
-
-    private int numberOfTmpFiles = 0;
-
-    /**
-     * Initialize the number of tmp file before the test
-     *
-     * @throws Exception
-     */
-    @Before
-    public void setUp() throws Exception
-    {
-        numberOfTmpFiles = getNumberOfTempFile();
-    }
-
-    /**
-     * Count the number of temporary files
-     *
-     * @return
-     */
-    private int getNumberOfTempFile()
-    {
-        int result = 0;
-        File[] tmpPdfs = tmpDirectory.listFiles(new FilenameFilter()
-        {
-            @Override
-            public boolean accept(File dir, String name)
-            {
-                return name.startsWith(COSParser.TMP_FILE_PREFIX)
-                    && name.endsWith("pdf");
-            }
-        });
-
-        if (tmpPdfs != null)
-        {
-            result = tmpPdfs.length;
-        }
-
-        return result;
-    }
 
     @Test
     public void testPDFParserFile() throws IOException
     {
-        executeParserTest(new RandomAccessBufferedFileInputStream(new File(PATH_OF_PDF)), MemoryUsageSetting.setupMainMemoryOnly());
+        executeParserTest(new RandomAccessReadBufferedFile(PATH_OF_PDF), MemoryUsageSetting.setupMainMemoryOnly());
     }
 
     @Test
     public void testPDFParserInputStream() throws IOException
     {
-        executeParserTest(new RandomAccessBufferedFileInputStream(new FileInputStream(PATH_OF_PDF)), MemoryUsageSetting.setupMainMemoryOnly());
+        executeParserTest(RandomAccessReadBuffer.createBufferFromStream(new FileInputStream(PATH_OF_PDF)), MemoryUsageSetting.setupMainMemoryOnly());
     }
 
     @Test
     public void testPDFParserFileScratchFile() throws IOException
     {
-        executeParserTest(new RandomAccessBufferedFileInputStream(new File(PATH_OF_PDF)), MemoryUsageSetting.setupTempFileOnly());
+        executeParserTest(new RandomAccessReadBufferedFile(PATH_OF_PDF), MemoryUsageSetting.setupTempFileOnly());
     }
 
     @Test
     public void testPDFParserInputStreamScratchFile() throws IOException
     {
-        executeParserTest(new RandomAccessBufferedFileInputStream(new FileInputStream(PATH_OF_PDF)), MemoryUsageSetting.setupTempFileOnly());
+        executeParserTest(RandomAccessReadBuffer.createBufferFromStream(new FileInputStream(PATH_OF_PDF)), MemoryUsageSetting.setupTempFileOnly());
     }
 
     @Test
     public void testPDFParserMissingCatalog() throws IOException, URISyntaxException
     {
         // PDFBOX-3060
-        PDDocument.load(new File(TestPDFParser.class.getResource("/pdfbox/com/tom_roush/pdfbox/pdfparser/MissingCatalog.pdf").toURI())).close();
+        Loader.loadPDF(new File(TestPDFParser.class.getResource("/pdfbox/com/tom_roush/pdfbox/pdfparser/MissingCatalog.pdf").toURI())).close();
     }
 
     /**
@@ -134,7 +94,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR,"PDFBOX-3208-L33MUTT2SVCWGCS6UIYL5TH3PNPXHIS6.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument doc = PDDocument.load(testPdf);
+        PDDocument doc = Loader.loadPDF(testPdf);
 
         PDDocumentInformation di = doc.getDocumentInformation();
         assertEquals("Liquent Enterprise Services", di.getAuthor());
@@ -161,7 +121,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR,"PDFBOX-3940-079977.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument doc = PDDocument.load(testPdf);
+        PDDocument doc = Loader.loadPDF(testPdf);
         PDDocumentInformation di = doc.getDocumentInformation();
         assertEquals("Unknown", di.getAuthor());
         assertEquals("C:REGULA~1IREGSFR_EQ_EM.WP", di.getCreator());
@@ -185,7 +145,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR,"PDFBOX-3783-72GLBIGUC6LB46ELZFBARRJTLN4RBSQM.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument.load(testPdf).close();
+        Loader.loadPDF(testPdf).close();
     }
 
     /**
@@ -200,7 +160,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR,"PDFBOX-3785-202097.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument doc = PDDocument.load(testPdf);
+        PDDocument doc = Loader.loadPDF(testPdf);
         assertEquals(11, doc.getNumberOfPages());
         doc.close();
     }
@@ -216,7 +176,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "PDFBOX-3947-670064.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument.load(testPdf).close();
+        Loader.loadPDF(testPdf).close();
     }
 
     /**
@@ -230,7 +190,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "PDFBOX-3948-EUWO6SQS5TM4VGOMRD3FLXZHU35V2CP2.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument.load(testPdf).close();
+        Loader.loadPDF(testPdf).close();
     }
 
     /**
@@ -244,7 +204,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "PDFBOX-3949-MKFYUGZWS3OPXLLVU2Z4LWCTVA5WNOGF.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument.load(testPdf).close();
+        Loader.loadPDF(testPdf).close();
     }
 
     // testPDFBox3950 is an instrumentation test
@@ -260,7 +220,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "PDFBOX-3951-FIHUZWDDL2VGPOE34N6YHWSIGSH5LVGZ.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument doc = PDDocument.load(testPdf);
+        PDDocument doc = Loader.loadPDF(testPdf);
         assertEquals(143, doc.getNumberOfPages());
         doc.close();
     }
@@ -276,7 +236,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "PDFBOX-3964-c687766d68ac766be3f02aaec5e0d713_2.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument doc = PDDocument.load(testPdf);
+        PDDocument doc = Loader.loadPDF(testPdf);
         assertEquals(10, doc.getNumberOfPages());
         doc.close();
     }
@@ -293,7 +253,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR,"PDFBOX-3977-63NGFQRI44HQNPIPEJH5W2TBM6DJZWMI.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument doc = PDDocument.load(testPdf);
+        PDDocument doc = Loader.loadPDF(testPdf);
         PDDocumentInformation di = doc.getDocumentInformation();
         assertEquals("QuarkXPress(tm) 6.52", di.getCreator());
         assertEquals("Acrobat Distiller 7.0 pour Macintosh", di.getProducer());
@@ -314,7 +274,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "genko_oc_shiryo1.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument.load(testPdf).close();
+        Loader.loadPDF(testPdf).close();
     }
 
     /**
@@ -329,7 +289,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "PDFBOX-4338.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument.load(testPdf).close();
+        Loader.loadPDF(testPdf).close();
     }
 
     /**
@@ -344,7 +304,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "PDFBOX-4339.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument.load(testPdf).close();
+        Loader.loadPDF(testPdf).close();
     }
 
     /**
@@ -359,7 +319,7 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "PDFBOX-4153-WXMDXCYRWFDCMOSFQJ5OAJIAFXYRZ5OA.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument doc = PDDocument.load(testPdf);
+        PDDocument doc = Loader.loadPDF(testPdf);
         PDDocumentOutline documentOutline = doc.getDocumentCatalog().getDocumentOutline();
         PDOutlineItem firstChild = documentOutline.getFirstChild();
         assertEquals("Main Menu", firstChild.getTitle());
@@ -377,22 +337,19 @@ public class TestPDFParser
     {
         File testPdf = new File(TARGETPDFDIR, "PDFBOX-4490.pdf");
         assumeTrue(testPdf.exists());
-        PDDocument doc = PDDocument.load(testPdf);
+        PDDocument doc = Loader.loadPDF(testPdf);
         assertEquals(3, doc.getNumberOfPages());
         doc.close();
     }
 
     private void executeParserTest(RandomAccessRead source, MemoryUsageSetting memUsageSetting) throws IOException
     {
-        ScratchFile scratchFile = new ScratchFile(memUsageSetting);
-        PDFParser pdfParser = new PDFParser(source, scratchFile);
-        pdfParser.parse();
-        COSDocument doc = pdfParser.getDocument();
-        assertNotNull(doc);
-        doc.close();
-        source.close();
-        // number tmp file must be the same
-        assertEquals(numberOfTmpFiles, getNumberOfTempFile());
+        memUsageSetting.setTempDir(tempDirectory.getRoot());
+        try (RandomAccessRead input = source;
+             PDDocument doc = new PDFParser(input, "", null, null, memUsageSetting.streamCache).parse())
+        {
+            assertNotNull(doc.getDocumentCatalog());
+        }
+        assertEquals(0, tempDirectory.getRoot().list().length);
     }
-
 }

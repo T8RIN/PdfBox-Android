@@ -17,10 +17,10 @@
 package com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline;
 
 import java.util.HashSet;
-import java.util.Set;
-import com.tom_roush.pdfbox.cos.COSDictionary;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
+import java.util.Set;
+import com.tom_roush.pdfbox.cos.COSDictionary;
 
 /**
  * Iterator over the linked list of {@link PDOutlineItem} siblings.
@@ -32,7 +32,7 @@ class PDOutlineItemIterator implements Iterator<PDOutlineItem>
 {
     private PDOutlineItem currentItem;
     private final PDOutlineItem startingItem;
-    private final Set<COSDictionary> visited = new HashSet<COSDictionary>();
+    private final Set<COSDictionary> visited = new HashSet<>();
 
     PDOutlineItemIterator(PDOutlineItem startingItem)
     {

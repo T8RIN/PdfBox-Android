@@ -17,7 +17,6 @@
 package com.tom_roush.pdfbox.pdmodel.graphics.pattern;
 
 import java.io.IOException;
-import com.tom_roush.pdfbox.cos.COSBase;
 
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
@@ -64,10 +63,10 @@ public class PDShadingPattern extends PDAbstractPattern
     {
         if (extendedGraphicsState == null)
         {
-            COSBase base = getCOSObject().getDictionaryObject(COSName.EXT_G_STATE);
-            if (base instanceof COSDictionary)
+            COSDictionary base = getCOSObject().getCOSDictionary(COSName.EXT_G_STATE);
+            if (base != null)
             {
-                extendedGraphicsState = new PDExtendedGraphicsState((COSDictionary) base);
+                extendedGraphicsState = new PDExtendedGraphicsState(base);
             }
         }
         return extendedGraphicsState;
@@ -92,10 +91,10 @@ public class PDShadingPattern extends PDAbstractPattern
     {
         if (shading == null)
         {
-            COSBase base = getCOSObject().getDictionaryObject(COSName.SHADING);
-            if (base instanceof COSDictionary)
+            COSDictionary base = getCOSObject().getCOSDictionary(COSName.SHADING);
+            if (base != null)
             {
-                shading = PDShading.create((COSDictionary) base);
+                shading = PDShading.create(base);
             }
         }
         return shading;

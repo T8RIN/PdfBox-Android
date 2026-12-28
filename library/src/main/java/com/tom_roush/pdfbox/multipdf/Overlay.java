@@ -16,13 +16,14 @@
  */
 package com.tom_roush.pdfbox.multipdf;
 
-import android.util.Log;
+import com.tom_roush.harmony.awt.geom.AffineTransform;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -30,8 +31,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
-import com.tom_roush.harmony.awt.geom.AffineTransform;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -46,7 +48,6 @@ import com.tom_roush.pdfbox.pdmodel.PDResources;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject;
 
-
 /**
  * Adds an overlay to an existing PDF document.
  *
@@ -55,6 +56,7 @@ import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject;
  */
 public class Overlay implements Closeable
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(Overlay.class);
 
     /**
      * Possible location of the overlaid pages: foreground or background.
@@ -65,14 +67,14 @@ public class Overlay implements Closeable
     }
 
     private LayoutPage defaultOverlayPage;
-    private final Map<Integer,LayoutPage> rotatedDefaultOverlayPagesMap = new HashMap<Integer, LayoutPage>();
+    private final Map<Integer,LayoutPage> rotatedDefaultOverlayPagesMap = new HashMap<>();
     private LayoutPage firstPageOverlayPage;
     private LayoutPage lastPageOverlayPage;
     private LayoutPage oddPageOverlayPage;
     private LayoutPage evenPageOverlayPage;
 
-    private final Set<PDDocument> openDocumentsSet = new HashSet<PDDocument>();
-    private Map<Integer, LayoutPage> specificPageOverlayLayoutPageMap = new HashMap<Integer, LayoutPage>();
+    private final Set<PDDocument> openDocumentsSet = new HashSet<>();
+    private Map<Integer, LayoutPage> specificPageOverlayLayoutPageMap = new HashMap<>();
 
     private Position position = Position.BACKGROUND;
 
@@ -117,7 +119,7 @@ public class Overlay implements Closeable
      */
     public PDDocument overlay(Map<Integer, String> specificPageOverlayMap) throws IOException
     {
-        Map<String, LayoutPage> layouts = new HashMap<String, LayoutPage>();
+        Map<String, LayoutPage> layouts = new HashMap<>();
         String path;
         loadPDFs();
         for (Map.Entry<Integer, String> e : specificPageOverlayMap.entrySet())
@@ -278,7 +280,7 @@ public class Overlay implements Closeable
 
     private PDDocument loadPDF(String pdfName) throws IOException
     {
-        return PDDocument.load(new File(pdfName));
+        return Loader.loadPDF(new File(pdfName));
     }
 
     /**
@@ -334,7 +336,7 @@ public class Overlay implements Closeable
     {
         int i = 0;
         PDPageTree pageTree = doc.getPages();
-        Map<Integer, LayoutPage> layoutPages = new HashMap<Integer, LayoutPage>(pageTree.getCount());
+        Map<Integer, LayoutPage> layoutPages = new HashMap<>(pageTree.getCount());
         for (PDPage page : pageTree)
         {
             layoutPages.put(i, createLayoutPage(page));
@@ -348,15 +350,17 @@ public class Overlay implements Closeable
         List<COSStream> contentStreams = createContentStreamList(contents);
         // concatenate streams
         COSStream concatStream = inputPDFDocument.getDocument().createCOSStream();
-        OutputStream out = concatStream.createOutputStream(COSName.FLATE_DECODE);
-        for (COSStream contentStream : contentStreams)
+        try (OutputStream out = concatStream.createOutputStream(COSName.FLATE_DECODE))
         {
-            InputStream in = contentStream.createInputStream();
-            IOUtils.copy(in, out);
-            out.flush();
-            in.close();
+            for (COSStream contentStream : contentStreams)
+            {
+                try (InputStream in = contentStream.createInputStream())
+                {
+                    IOUtils.copy(in, out);
+                    out.flush();
+                }
+            }
         }
-        out.close();
         return concatStream;
     }
 
@@ -372,7 +376,7 @@ public class Overlay implements Closeable
             return Collections.singletonList((COSStream) contents);
         }
 
-        List<COSStream> contentStreams = new ArrayList<COSStream>();
+        List<COSStream> contentStreams = new ArrayList<>();
         if (contents instanceof COSArray)
         {
             for (COSBase item : (COSArray) contents)
@@ -417,11 +421,11 @@ public class Overlay implements Closeable
                     // restore state
                     newContentArray.add(createStream("Q\n"));
                     // overlay content last
-                    overlayPage(page, layoutPage, newContentArray);
+                    overlayPage(page, layoutPage, newContentArray, cloner);
                     break;
                 case BACKGROUND:
                     // overlay content first
-                    overlayPage(page, layoutPage, newContentArray);
+                    overlayPage(page, layoutPage, newContentArray, cloner);
 
                     addOriginalContent(originalContent, newContentArray);
                     break;
@@ -453,8 +457,9 @@ public class Overlay implements Closeable
         }
     }
 
-    private void overlayPage(PDPage page, LayoutPage layoutPage, COSArray array)
-        throws IOException
+    private void overlayPage(PDPage page, LayoutPage layoutPage, COSArray array,
+            PDFCloneUtility cloner)
+            throws IOException
     {
         PDResources resources = page.getResources();
         if (resources == null)
@@ -462,7 +467,7 @@ public class Overlay implements Closeable
             resources = new PDResources();
             page.setResources(resources);
         }
-        PDFormXObject overlayFormXObject = createOverlayFormXObject(layoutPage);
+        PDFormXObject overlayFormXObject = createOverlayFormXObject(layoutPage, cloner);
         COSName formXObjectId = resources.add(overlayFormXObject, "OL");
         array.add(createOverlayStream(page, layoutPage, formXObjectId));
     }
@@ -529,10 +534,12 @@ public class Overlay implements Closeable
         return rotatedLayoutPage;
     }
 
-    private PDFormXObject createOverlayFormXObject(LayoutPage layoutPage) throws IOException
+    private PDFormXObject createOverlayFormXObject(LayoutPage layoutPage, PDFCloneUtility cloner)
+            throws IOException
     {
         PDFormXObject xobjForm = new PDFormXObject(layoutPage.overlayCOSStream);
-        xobjForm.setResources(new PDResources(layoutPage.overlayResources));
+        xobjForm.setResources(new PDResources(
+                cloner.cloneForNewDocument(layoutPage.overlayResources)));
         xobjForm.setFormType(1);
         xobjForm.setBBox(layoutPage.overlayMediaBox.createRetranslatedRectangle());
         AffineTransform at = new AffineTransform();
@@ -540,15 +547,15 @@ public class Overlay implements Closeable
         {
             case 90:
                 at.translate(0, layoutPage.overlayMediaBox.getWidth());
-                at.rotate(-Math.PI / 2.0);
+                at.rotate(3 * Math.PI / 2); // 270
                 break;
             case 180:
                 at.translate(layoutPage.overlayMediaBox.getWidth(), layoutPage.overlayMediaBox.getHeight());
-                at.rotate(-Math.PI);
+                at.rotate(2 * Math.PI / 2); // 180
                 break;
             case 270:
                 at.translate(layoutPage.overlayMediaBox.getHeight(), 0);
-                at.rotate(Math.PI / 2.0);
+                at.rotate(1 * Math.PI / 2); // 90
                 break;
             default:
                 break;
@@ -558,7 +565,7 @@ public class Overlay implements Closeable
     }
 
     private COSStream createOverlayStream(PDPage page, LayoutPage layoutPage, COSName xObjectId)
-        throws IOException
+            throws IOException
     {
         // create a new content stream that executes the XObject content
         StringBuilder overlayStream = new StringBuilder();
@@ -607,9 +614,9 @@ public class Overlay implements Closeable
         PDRectangle pageMediaBox = page.getMediaBox();
         float hShift = (pageMediaBox.getWidth() - overlayMediaBox.getWidth()) / 2.0f;
         float vShift = (pageMediaBox.getHeight() - overlayMediaBox.getHeight()) / 2.0f;
-        if (Log.isLoggable("PdfBox-Android", Log.DEBUG))
+        if (LOG.isDebugEnabled())
         {
-            Log.d("PdfBox-Android", "Overlay position: (" + hShift + "," + vShift + ")");
+            LOG.debug("Overlay position: (" + hShift + "," + vShift + ")");
         }
         at.translate(hShift, vShift);
         return at;
@@ -617,7 +624,7 @@ public class Overlay implements Closeable
 
     private String float2String(float floatValue)
     {
-        // use a BigDecimal as intermediate state to avoid 
+        // use a BigDecimal as intermediate state to avoid
         // a floating point string representation of the float value
         BigDecimal value = new BigDecimal(String.valueOf(floatValue));
         String stringValue = value.toPlainString();
@@ -635,10 +642,11 @@ public class Overlay implements Closeable
     private COSStream createStream(String content) throws IOException
     {
         COSStream stream = inputPDFDocument.getDocument().createCOSStream();
-        OutputStream out = stream.createOutputStream(
-            content.length() > 20 ? COSName.FLATE_DECODE : null);
-        out.write(content.getBytes("ISO-8859-1"));
-        out.close();
+        try (OutputStream out = stream.createOutputStream(
+                content.length() > 20 ? COSName.FLATE_DECODE : null))
+        {
+            out.write(content.getBytes(StandardCharsets.ISO_8859_1));
+        }
         return stream;
     }
 

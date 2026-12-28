@@ -17,15 +17,16 @@
 package com.tom_roush.pdfbox.contentstream.operator.graphics;
 
 import android.graphics.PointF;
-
 import java.io.IOException;
 import java.util.List;
 
+import com.tom_roush.pdfbox.contentstream.PDFGraphicsStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
-import com.tom_roush.pdfbox.contentstream.operator.Operator;
-import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
+
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSNumber;
+import com.tom_roush.pdfbox.contentstream.operator.Operator;
+import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 
 /**
  * re Appends a rectangle to the path.
@@ -34,6 +35,12 @@ import com.tom_roush.pdfbox.cos.COSNumber;
  */
 public final class AppendRectangleToPath extends GraphicsOperatorProcessor
 {
+
+    public AppendRectangleToPath(PDFGraphicsStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> operands) throws IOException
     {
@@ -57,6 +64,7 @@ public final class AppendRectangleToPath extends GraphicsOperatorProcessor
         float x2 = w.floatValue() + x1;
         float y2 = h.floatValue() + y1;
 
+        PDFGraphicsStreamEngine context = getGraphicsContext();
         PointF p0 = context.transformedPoint(x1, y1);
         PointF p1 = context.transformedPoint(x2, y1);
         PointF p2 = context.transformedPoint(x2, y2);

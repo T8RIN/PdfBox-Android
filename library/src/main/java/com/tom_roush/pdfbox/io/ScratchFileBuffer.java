@@ -16,10 +16,8 @@
  */
 package com.tom_roush.pdfbox.io;
 
-
 import java.io.EOFException;
 import java.io.IOException;
-
 
 /**
  * Implementation of {@link RandomAccess} as sequence of multiple fixed size pages handled
@@ -345,63 +343,10 @@ class ScratchFileBuffer implements RandomAccess
      * {@inheritDoc}
      */
     @Override
-    public int peek() throws IOException
-    {
-        int result = read();
-        if (result != -1)
-        {
-            rewind(1);
-        }
-        return result;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public void rewind(int bytes) throws IOException
-    {
-        seek(currentPageOffset + positionInPage - bytes);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public byte[] readFully(int length) throws IOException
-    {
-        byte[] bytes = new byte[length];
-        int bytesRead = 0;
-        do
-        {
-            int count = read(bytes, bytesRead, length - bytesRead);
-            if (count < 0)
-            {
-                throw new EOFException();
-            }
-            bytesRead += count;
-        } while (bytesRead < length);
-        return bytes;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
     public boolean isEOF() throws IOException
     {
         checkClosed();
         return currentPageOffset + positionInPage >= size;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public int available() throws IOException
-    {
-        checkClosed();
-        return (int) Math.min(size - (currentPageOffset + positionInPage), Integer.MAX_VALUE);
     }
 
     /**
@@ -424,15 +369,6 @@ class ScratchFileBuffer implements RandomAccess
         }
 
         return currentPage[positionInPage++] & 0xff;
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public int read(byte[] b) throws IOException
-    {
-        return read(b, 0, b.length);
     }
 
     /**
@@ -490,8 +426,8 @@ class ScratchFileBuffer implements RandomAccess
      */
     void close(boolean removeBuffer)
     {
-        if (pageHandler != null)
-        {
+        if (pageHandler != null) {
+
             pageHandler.markPagesAsFree(pageIndexes, 0, pageCount);
             if (removeBuffer)
             {
@@ -506,4 +442,12 @@ class ScratchFileBuffer implements RandomAccess
             size = 0;
         }
     }
+
+    @Override
+    public RandomAccessReadView createView(long startPosition, long streamLength) throws IOException
+    {
+        throw new UnsupportedOperationException(
+                getClass().getName() + ".createView isn't supported.");
+    }
+
 }

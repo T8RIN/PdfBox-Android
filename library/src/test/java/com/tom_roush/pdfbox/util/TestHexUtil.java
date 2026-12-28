@@ -15,6 +15,7 @@
  */
 package com.tom_roush.pdfbox.util;
 
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.util.Locale;
 import junit.framework.Test;
@@ -64,9 +65,9 @@ public class TestHexUtil extends TestCase
             byte[] bytes = Hex.getBytes((byte) i);
             assertEquals(2, bytes.length);
             String s2 = String.format(Locale.US, "%02X", i);
-            assertArrayEquals(s2.getBytes(Charsets.US_ASCII), bytes);
+            assertArrayEquals(s2.getBytes(StandardCharsets.US_ASCII), bytes);
             s2 = Hex.getString((byte) i);
-            assertArrayEquals(s2.getBytes(Charsets.US_ASCII), bytes);
+            assertArrayEquals(s2.getBytes(StandardCharsets.US_ASCII), bytes);
 
             assertArrayEquals(new byte[]{(byte) i}, Hex.decodeHex(s2));
         }
@@ -76,7 +77,7 @@ public class TestHexUtil extends TestCase
         String dstString = Hex.getString(byteSrcArray);
         assertEquals(dstString.length(), byteSrcArray.length * 2);
 
-        assertArrayEquals(dstString.getBytes(Charsets.US_ASCII), byteDstArray);
+        assertArrayEquals(dstString.getBytes(StandardCharsets.US_ASCII), byteDstArray);
 
         assertArrayEquals(byteSrcArray, Hex.decodeHex(dstString));
     }

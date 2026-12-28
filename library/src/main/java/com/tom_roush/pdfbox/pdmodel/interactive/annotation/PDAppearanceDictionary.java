@@ -16,9 +16,9 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation;
 
-import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
+
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 
 /**
@@ -64,12 +64,8 @@ public class PDAppearanceDictionary implements COSObjectable
      */
     public PDAppearanceEntry getNormalAppearance()
     {
-        COSBase entry = dictionary.getDictionaryObject(COSName.N);
-        if (entry instanceof COSDictionary)
-        {
-            return new PDAppearanceEntry(entry);
-        }
-        return null;
+        COSDictionary entry = dictionary.getCOSDictionary(COSName.N);
+        return entry != null ? new PDAppearanceEntry(entry) : null;
     }
 
     /**
@@ -102,15 +98,8 @@ public class PDAppearanceDictionary implements COSObjectable
      */
     public PDAppearanceEntry getRolloverAppearance()
     {
-        COSBase entry = dictionary.getDictionaryObject(COSName.R);
-        if (entry instanceof COSDictionary)
-        {
-            return new PDAppearanceEntry(entry);
-        }
-        else
-        {
-            return getNormalAppearance();
-        }
+        COSDictionary entry = dictionary.getCOSDictionary(COSName.R);
+        return entry != null ? new PDAppearanceEntry(entry) : getNormalAppearance();
     }
 
     /**
@@ -143,15 +132,8 @@ public class PDAppearanceDictionary implements COSObjectable
      */
     public PDAppearanceEntry getDownAppearance()
     {
-        COSBase entry = dictionary.getDictionaryObject(COSName.D);
-        if (entry instanceof COSDictionary)
-        {
-            return new PDAppearanceEntry(entry);
-        }
-        else
-        {
-            return getNormalAppearance();
-        }
+        COSDictionary entry = dictionary.getCOSDictionary(COSName.D);
+        return entry != null ? new PDAppearanceEntry(entry) : getNormalAppearance();
     }
 
     /**

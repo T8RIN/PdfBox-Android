@@ -16,14 +16,11 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline;
 
-import android.util.Log;
-import java.util.Iterator;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
-import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.common.PDDictionaryWrapper;
-
 
 /**
  * Base class for a node in the outline of a PDF document.
@@ -32,13 +29,13 @@ import com.tom_roush.pdfbox.pdmodel.common.PDDictionaryWrapper;
  */
 public abstract class PDOutlineNode extends PDDictionaryWrapper
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDOutlineNode.class);
 
     /**
      * Default Constructor.
      */
     public PDOutlineNode()
     {
-        super();
     }
 
     /**
@@ -54,10 +51,9 @@ public abstract class PDOutlineNode extends PDDictionaryWrapper
      */
     PDOutlineNode getParent()
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.PARENT);
-        if (base instanceof COSDictionary)
+        COSDictionary parent = getCOSObject().getCOSDictionary(COSName.PARENT);
+        if (parent != null)
         {
-            COSDictionary parent = (COSDictionary) base;
             if (COSName.OUTLINES.equals(parent.getCOSName(COSName.TYPE)))
             {
                 return new PDDocumentOutline(parent);
@@ -177,12 +173,8 @@ public abstract class PDOutlineNode extends PDDictionaryWrapper
 
     PDOutlineItem getOutlineItem(COSName name)
     {
-        COSBase base = getCOSObject().getDictionaryObject(name);
-        if (base instanceof COSDictionary)
-        {
-            return new PDOutlineItem((COSDictionary) base);
-        }
-        return null;
+        COSDictionary outline = getCOSObject().getCOSDictionary(name);
+        return outline != null ? new PDOutlineItem(outline) : null;
     }
 
     /**
@@ -296,7 +288,7 @@ public abstract class PDOutlineNode extends PDDictionaryWrapper
             if (getCOSObject() == parent.getCOSObject())
             {
                 // PDFBOX-5939
-                Log.w("PdfBox-Android", "Outline parent points to itself");
+                LOG.warn("Outline parent points to itself");
                 return;
             }
             if (parent.isNodeOpen())
@@ -316,13 +308,6 @@ public abstract class PDOutlineNode extends PDDictionaryWrapper
      */
     public Iterable<PDOutlineItem> children()
     {
-        return new Iterable<PDOutlineItem>()
-        {
-            @Override
-            public Iterator<PDOutlineItem> iterator()
-            {
-                return new PDOutlineItemIterator(getFirstChild());
-            }
-        };
+        return () -> new PDOutlineItemIterator(getFirstChild());
     }
 }

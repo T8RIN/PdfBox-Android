@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 
@@ -31,15 +32,33 @@ import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
  */
 public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInfo
 {
-    private final List<COSBase> objects = new ArrayList<COSBase>();
-    private boolean needToBeUpdated;
+    private final List<COSBase> objects = new ArrayList<>();
+    private final COSUpdateState updateState;
 
     /**
      * Constructor.
      */
     public COSArray()
     {
-        //default constructor
+        updateState = new COSUpdateState(this);
+        setDirect(true);
+    }
+
+    /**
+     * Use the given list to initialize the COSArray.
+     *
+     * @param cosObjectables the initial list of COSObjectables
+     */
+    public COSArray(List<? extends COSObjectable> cosObjectables)
+    {
+        if (cosObjectables == null)
+        {
+            throw new IllegalArgumentException("List of COSObjectables cannot be null");
+        }
+        updateState = new COSUpdateState(this);
+        setDirect(true);
+        cosObjectables.forEach(cosObjectable ->
+            objects.add(cosObjectable != null ? cosObjectable.getCOSObject() : null));
     }
 
     /**
@@ -49,7 +68,9 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public void add( COSBase object )
     {
-        objects.add( object );
+        COSBase objectToAdd = maybeWrap(object);
+        objects.add(objectToAdd);
+        getUpdateState().update(objectToAdd);
     }
 
     /**
@@ -59,7 +80,12 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public void add( COSObjectable object )
     {
-        objects.add( object.getCOSObject() );
+        COSBase base = null;
+        if (object != null)
+        {
+            base = object.getCOSObject();
+        }
+        add(base);
     }
 
     /**
@@ -71,7 +97,9 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public void add( int i, COSBase object)
     {
-        objects.add( i, object );
+        COSBase objectToAdd = maybeWrap(object);
+        objects.add(i, objectToAdd);
+        getUpdateState().update(objectToAdd);
     }
 
     /**
@@ -80,6 +108,7 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
     public void clear()
     {
         objects.clear();
+        getUpdateState().update();
     }
 
     /**
@@ -90,6 +119,7 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
     public void removeAll( Collection<COSBase> objectsList )
     {
         objects.removeAll( objectsList );
+        getUpdateState().update();
     }
 
     /**
@@ -99,7 +129,10 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public void retainAll( Collection<COSBase> objectsList )
     {
-        objects.retainAll( objectsList );
+        if (objects.retainAll(objectsList))
+        {
+            getUpdateState().update();
+        }
     }
 
     /**
@@ -109,7 +142,10 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public void addAll( Collection<COSBase> objectsList )
     {
-        objects.addAll( objectsList );
+        if (objects.addAll(objectsList))
+        {
+            getUpdateState().update(objectsList);
+        }
     }
 
     /**
@@ -124,7 +160,10 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
             return;
         }
 
-        objects.addAll(objectList.objects);
+        if (objects.addAll(objectList.objects))
+        {
+            getUpdateState().update(objectList);
+        }
     }
 
     /**
@@ -136,7 +175,10 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public void addAll( int i, Collection<COSBase> objectList )
     {
-        objects.addAll( i, objectList );
+        if (objects.addAll(i, objectList))
+        {
+            getUpdateState().update(objectList);
+        }
     }
 
     /**
@@ -147,7 +189,9 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public void set( int index, COSBase object )
     {
-        objects.set( index, object );
+        COSBase objectToAdd = maybeWrap(object);
+        objects.set(index, objectToAdd);
+        getUpdateState().update(objectToAdd);
     }
 
     /**
@@ -158,7 +202,8 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public void set( int index, int intVal )
     {
-        objects.set( index, COSInteger.get(intVal) );
+        objects.set( index, COSInteger.get(intVal));
+        getUpdateState().update();
     }
 
     /**
@@ -174,7 +219,7 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
         {
             base = object.getCOSObject();
         }
-        objects.set( index, base );
+        set( index, base );
     }
 
     /**
@@ -364,7 +409,9 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public COSBase remove( int i )
     {
-        return objects.remove( i );
+        COSBase removedEntry = objects.remove( i );
+        getUpdateState().update();
+        return removedEntry;
     }
 
     /**
@@ -377,7 +424,12 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public boolean remove( COSBase o )
     {
-        return objects.remove( o );
+        boolean removed = objects.remove(o);
+        if (removed)
+        {
+            getUpdateState().update();
+        }
+        return removed;
     }
 
     /**
@@ -516,40 +568,19 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
         {
             add( object );
         }
+        getUpdateState().update();
     }
 
     /**
      * Visitor pattern double dispatch method.
      *
      * @param visitor The object to notify when visiting this object.
-     * @return any object, depending on the visitor implementation, or null
      * @throws IOException If an error occurs while visiting this object.
      */
     @Override
-    public Object accept(ICOSVisitor visitor) throws IOException
+    public void accept(ICOSVisitor visitor) throws IOException
     {
-        return visitor.visitFromArray(this);
-    }
-
-    @Override
-    public boolean isNeedToBeUpdated()
-    {
-        return needToBeUpdated;
-    }
-
-    /**
-     * {@inheritDoc}
-     *<p>
-     * Although the state is set, it has no effect on COSWriter behavior because arrays are always
-     * written as direct object. If an array is to be part of an incremental save, then the method
-     * should be called for its holding dictionary.
-     *
-     * @param flag
-     */
-    @Override
-    public void setNeedToBeUpdated(boolean flag)
-    {
-        needToBeUpdated = flag;
+        visitor.visitFromArray(this);
     }
 
     /**
@@ -589,6 +620,283 @@ public class COSArray extends COSBase implements Iterable<COSBase>, COSUpdateInf
      */
     public List<? extends COSBase> toList()
     {
-        return new ArrayList<COSBase>(objects);
+        return new ArrayList<>(objects);
+    }
+
+    /**
+     * This will return a list of names if the COSArray consists of COSNames only.
+     *
+     * @return the list of names of the COSArray of COSNames
+     */
+    public List<String> toCOSNameStringList()
+    {
+        return objects.stream() //
+                .map(o -> ((COSName) o).getName()) //
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * This will return a list of names if the COSArray consists of COSStrings only.
+     *
+     * @return the list of names of the COSArray of COSStrings
+     */
+    public List<String> toCOSStringStringList()
+    {
+        return objects.stream() //
+                .map(o -> ((COSString) o).getString()) //
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * This will return a list of float values if the COSArray consists of COSNumbers only.
+     *
+     * @return the list of float values of the COSArray of COSNumbers
+     */
+    public List<Float> toCOSNumberFloatList()
+    {
+        List<Float> numbers = new ArrayList<>(size());
+        for (int i = 0; i < size(); i++)
+        {
+            COSBase num = getObject(i);
+            if (num instanceof COSNumber)
+            {
+                numbers.add(((COSNumber) num).floatValue());
+            }
+            else
+            {
+                numbers.add(null);
+            }
+        }
+        return numbers;
+    }
+
+    /**
+     * This will return a list of int values if the COSArray consists of COSNumbers only.
+     *
+     * @return the list of int values of the COSArray of COSNumbers
+     */
+    public List<Integer> toCOSNumberIntegerList()
+    {
+        List<Integer> numbers = new ArrayList<>(size());
+        for (int i = 0; i < size(); i++)
+        {
+            COSBase num = getObject(i);
+            if (num instanceof COSNumber)
+            {
+                numbers.add(((COSNumber) num).intValue());
+            }
+            else
+            {
+                numbers.add(null);
+            }
+        }
+        return numbers;
+    }
+
+    /**
+     * This will take a list of integer objects and return a COSArray of COSInteger objects.
+     *
+     * @param integer A list of integers
+     *
+     * @return An array of COSInteger objects
+     */
+    public static COSArray ofCOSIntegers(List<Integer> integer)
+    {
+        COSArray retval = new COSArray();
+        integer.forEach(s -> retval.add(COSInteger.get(s.longValue())));
+        return retval;
+    }
+
+    /**
+     * This will take a list of string objects and return a COSArray of COSName objects.
+     *
+     * @param strings A list of strings
+     *
+     * @return An array of COSName objects
+     */
+    public static COSArray ofCOSNames(List<String> strings)
+    {
+        COSArray retval = new COSArray();
+        strings.forEach(s -> retval.add(COSName.getPDFName(s)));
+        return retval;
+    }
+
+    /**
+     * This will take a list of string objects and return a COSArray of COSName objects.
+     *
+     * @param strings A list of strings
+     *
+     * @return An array of COSName objects
+     */
+    public static COSArray ofCOSStrings(List<String> strings)
+    {
+        COSArray retval = new COSArray();
+        strings.forEach(s -> retval.add(new COSString(s)));
+        return retval;
+    }
+
+    /**
+     * Returns the current {@link COSUpdateState} of this {@link COSArray}.
+     *
+     * @return The current {@link COSUpdateState} of this {@link COSArray}.
+     * @see COSUpdateState
+     */
+    @Override
+    public COSUpdateState getUpdateState()
+    {
+        return updateState;
+    }
+
+    /**
+     * Collects all indirect objects numbers within this COSArray and all included dictionaries. It is used to avoid
+     * mixed up object numbers when importing an existing page to another pdf.
+     *
+     * Expert use only. You might run into an endless recursion if choosing a wrong starting point.
+     *
+     * @param indirectObjects a list of already found indirect objects.
+     *
+     * @deprecated, will be removed in 4.0
+     */
+    public void getIndirectObjectKeys(List<COSObjectKey> indirectObjects)
+    {
+        getIndirectObjectKeys((Collection<COSObjectKey>) indirectObjects);
+    }
+
+    /**
+     * Collects all indirect objects numbers within this COSArray and all included dictionaries. It is used to avoid
+     * mixed up object numbers when importing an existing page to another pdf.
+     *
+     * Expert use only. You might run into an endless recursion if choosing a wrong starting point.
+     *
+     * @param indirectObjects a collection of already found indirect objects.
+     *
+     * @deprecated, will be removed in 4.0
+     */
+    public void getIndirectObjectKeys(Collection<COSObjectKey> indirectObjects)
+    {
+        if (indirectObjects == null)
+        {
+            return;
+        }
+        COSObjectKey key = getKey();
+        if (key != null)
+        {
+            // avoid endless recursions
+            if (indirectObjects.contains(key))
+            {
+                return;
+            }
+            indirectObjects.add(key);
+        }
+        for (COSBase cosBase : objects)
+        {
+            if (cosBase == null)
+            {
+                continue;
+            }
+            COSObjectKey indirectObjectKey = cosBase instanceof COSObject ? cosBase.getKey() : null;
+            if (indirectObjectKey != null)
+            {
+                if (indirectObjects.contains(indirectObjectKey))
+                {
+                    continue;
+                }
+                // dereference object
+                cosBase = ((COSObject) cosBase).getObject();
+            }
+            if (cosBase instanceof COSDictionary)
+            {
+                // descend to included dictionary to collect all included indirect objects
+                ((COSDictionary) cosBase).getIndirectObjectKeys(indirectObjects);
+            }
+            else if (cosBase instanceof COSArray)
+            {
+                // descend to included array to collect all included indirect objects
+                ((COSArray) cosBase).getIndirectObjectKeys(indirectObjects);
+            }
+            else if (indirectObjectKey != null)
+            {
+                // add key for all indirect objects other than COSDictionary/COSArray
+                indirectObjects.add(indirectObjectKey);
+            }
+        }
+    }
+
+    /**
+     * Resets the object key of all indirect objects numbers within this array and all included dictionaries and arrays.
+     * It is used to avoid overlapping object numbers when importing an existing page to another pdf.
+     *
+     * Expert use only. This might trigger some unwanted side effects.
+     *
+     * @param indirectObjects a collection of already found indirect objects.
+     *
+     * @return the updated collection of indirect objects
+     */
+    protected Collection<COSObjectKey> resetObjectKeys(Collection<COSObjectKey> indirectObjects)
+    {
+        if (indirectObjects == null)
+        {
+            return indirectObjects;
+        }
+        COSObjectKey key = getKey();
+        if (key != null)
+        {
+            // avoid endless recursions
+            if (indirectObjects.contains(key))
+            {
+                return indirectObjects;
+            }
+            indirectObjects.add(key);
+            // reset key
+            setKey(null);
+        }
+        for (COSBase cosBase : objects)
+        {
+            if (cosBase == null)
+            {
+                continue;
+            }
+            COSObjectKey indirectObjectKey = cosBase instanceof COSObject ? cosBase.getKey() : null;
+            if (indirectObjectKey != null)
+            {
+                if (indirectObjects.contains(indirectObjectKey))
+                {
+                    continue;
+                }
+                // dereference object first
+                COSBase dereferencedObject = ((COSObject) cosBase).getObject();
+                // reset key
+                cosBase.setKey(null);
+                cosBase = dereferencedObject;
+            }
+            if (cosBase instanceof COSDictionary)
+            {
+                // descend to included dictionary to reset all included indirect objects
+                ((COSDictionary) cosBase).resetObjectKeys(indirectObjects);
+            }
+            else if (cosBase instanceof COSArray)
+            {
+                // descend to included array to reset all included indirect objects
+                ((COSArray) cosBase).resetObjectKeys(indirectObjects);
+            }
+            else if (indirectObjectKey != null)
+            {
+                // add key for all indirect objects other than COSDictionary/COSArray
+                indirectObjects.add(indirectObjectKey);
+            }
+        }
+        return indirectObjects;
+    }
+
+    // wrap indirect objects
+    private COSBase maybeWrap(COSBase object)
+    {
+        COSBase objectToAdd = object;
+        if ((object instanceof COSDictionary || object instanceof COSArray) && !object.isDirect()
+                && object.getKey() != null)
+        {
+            objectToAdd = new COSObject(object, object.getKey());
+        }
+        return objectToAdd;
     }
 }

@@ -30,7 +30,7 @@ public final class InstructionSequenceBuilder extends Parser.AbstractSyntaxHandl
     private static final Pattern REAL_PATTERN = Pattern.compile("\\-?\\d*\\.\\d*([Ee]\\-?\\d+)?");
 
     private final InstructionSequence mainSequence = new InstructionSequence();
-    private final Stack<InstructionSequence> seqStack = new Stack<InstructionSequence>();
+    private final Stack<InstructionSequence> seqStack = new Stack<>();
 
     private InstructionSequenceBuilder()
     {
@@ -113,8 +113,7 @@ public final class InstructionSequenceBuilder extends Parser.AbstractSyntaxHandl
      */
     public static int parseInt(String token)
     {
-        //TODO Beginning with JDK7 Integer.parseInt accepts leading +'s
-        return Integer.parseInt(token.startsWith("+") ? token.substring(1) : token);
+        return Integer.parseInt(token);
     }
 
     /**

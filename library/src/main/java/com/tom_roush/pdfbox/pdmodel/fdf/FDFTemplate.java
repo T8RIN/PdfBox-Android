@@ -70,13 +70,8 @@ public class FDFTemplate implements COSObjectable
      */
     public FDFNamedPageReference getTemplateReference()
     {
-        FDFNamedPageReference retval = null;
-        COSDictionary dict = (COSDictionary) template.getDictionaryObject(COSName.TREF);
-        if (dict != null)
-        {
-            retval = new FDFNamedPageReference(dict);
-        }
-        return retval;
+        COSDictionary dict = template.getCOSDictionary(COSName.TREF);
+        return dict != null ? new FDFNamedPageReference(dict) : null;
     }
 
     /**
@@ -96,18 +91,17 @@ public class FDFTemplate implements COSObjectable
      */
     public List<FDFField> getFields()
     {
-        List<FDFField> retval = null;
         COSArray array = template.getCOSArray(COSName.FIELDS);
         if (array != null)
         {
-            List<FDFField> fields = new ArrayList<FDFField>(array.size());
+            List<FDFField> fields = new ArrayList<>(array.size());
             for (int i = 0; i < array.size(); i++)
             {
                 fields.add(new FDFField((COSDictionary) array.getObject(i)));
             }
-            retval = new COSArrayList<FDFField>(fields, array);
+            return new COSArrayList<>(fields, array);
         }
-        return retval;
+        return null;
     }
 
     /**
@@ -117,7 +111,7 @@ public class FDFTemplate implements COSObjectable
      */
     public void setFields(List<FDFField> fields)
     {
-        template.setItem(COSName.FIELDS, COSArrayList.converterToCOSArray(fields));
+        template.setItem(COSName.FIELDS, new COSArray(fields));
     }
 
     /**

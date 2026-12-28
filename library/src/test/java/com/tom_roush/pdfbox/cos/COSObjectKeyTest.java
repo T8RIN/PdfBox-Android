@@ -44,8 +44,9 @@ public class COSObjectKeyTest
     public void compareToInputNotNullOutputPositive()
     {
         // Arrange
-        final COSObjectKey objectUnderTest = new COSObjectKey(0L, 0);
-        final COSObjectKey other = new COSObjectKey(-9223372036854775808L, 0);
+        Assert.assertThrows(IllegalArgumentException.class, () -> new COSObjectKey(-1L, 0));
+        final COSObjectKey objectUnderTest = new COSObjectKey(9999999999L, 0);
+        final COSObjectKey other = new COSObjectKey(0L, 0);
 
         // Act
         final int retval = objectUnderTest.compareTo(other);

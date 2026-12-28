@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.tom_roush.harmony.awt.AWTColor;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentCatalog;
@@ -35,6 +36,7 @@ import com.tom_roush.pdfbox.pdmodel.documentinterchange.markedcontent.PDMarkedCo
 import com.tom_roush.pdfbox.pdmodel.documentinterchange.markedcontent.PDPropertyList;
 import com.tom_roush.pdfbox.pdmodel.font.PDFont;
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font;
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts;
 import com.tom_roush.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentProperties.BaseState;
 import com.tom_roush.pdfbox.text.PDFMarkedContentExtractor;
 import com.tom_roush.pdfbox.text.TextPosition;
@@ -100,14 +102,14 @@ public class TestOptionalContentGroups extends TestCase
 
             //Setup page content stream and paint background/title
             PDPageContentStream contentStream = new PDPageContentStream(doc, page, AppendMode.OVERWRITE, false);
-            PDFont font = PDType1Font.HELVETICA_BOLD;
+            PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
             contentStream.beginMarkedContent(COSName.OC, background);
             contentStream.beginText();
             contentStream.setFont(font, 14);
             contentStream.newLineAtOffset(80, 700);
             contentStream.showText("PDF 1.5: Optional Content Groups");
             contentStream.endText();
-            font = PDType1Font.HELVETICA;
+            font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
             contentStream.beginText();
             contentStream.setFont(font, 12);
             contentStream.newLineAtOffset(80, 680);
@@ -160,10 +162,10 @@ public class TestOptionalContentGroups extends TestCase
             testOCGGeneration();
         }
 
-        PDDocument doc = PDDocument.load(pdfFile);
+        PDDocument doc = Loader.loadPDF(pdfFile);
         try
         {
-            assertEquals(1.5f, doc.getVersion());
+            assertEquals(1.6f, doc.getVersion());
             PDDocumentCatalog catalog = doc.getDocumentCatalog();
 
             PDPage page = doc.getPage(0);
@@ -286,14 +288,14 @@ public class TestOptionalContentGroups extends TestCase
 
             //Setup page content stream and paint background/title
             PDPageContentStream contentStream = new PDPageContentStream(doc, page, AppendMode.OVERWRITE, false);
-            PDFont font = PDType1Font.HELVETICA_BOLD;
+            PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
             contentStream.beginMarkedContent(COSName.OC, visible);
             contentStream.beginText();
             contentStream.setFont(font, 14);
             contentStream.newLineAtOffset(80, 700);
             contentStream.showText("PDF 1.5: Optional Content Groups");
             contentStream.endText();
-            font = PDType1Font.HELVETICA;
+            font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
             contentStream.beginText();
             contentStream.setFont(font, 12);
             contentStream.newLineAtOffset(80, 680);

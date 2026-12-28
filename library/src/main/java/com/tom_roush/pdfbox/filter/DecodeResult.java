@@ -29,9 +29,6 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDJPXColorSpace;
  */
 public final class DecodeResult
 {
-    /** Default decode result. */
-    public static final DecodeResult DEFAULT = new DecodeResult(new COSDictionary());
-
     private final COSDictionary parameters;
     private PDJPXColorSpace colorSpace;
     private Bitmap smask;
@@ -45,6 +42,16 @@ public final class DecodeResult
     {
         this.parameters = parameters;
         this.colorSpace = colorSpace;
+    }
+
+    /**
+     * Return a default DecodeResult.
+     *
+     * @return a default instance of DecodeResult
+     */
+    public static DecodeResult createDefault()
+    {
+        return new DecodeResult(new COSDictionary());
     }
 
     /**

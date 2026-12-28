@@ -16,10 +16,9 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.state;
 
-import android.util.Log;
-
 import java.io.IOException;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -43,6 +42,8 @@ public final class PDSoftMask implements COSObjectable
      * Creates a new soft mask.
      *
      * @param dictionary SMask
+     *
+     * @return the newly created instance of PDSoftMask
      */
     public static PDSoftMask create(COSBase dictionary)
     {
@@ -67,7 +68,7 @@ public final class PDSoftMask implements COSObjectable
             }
             else
             {
-                Log.w("PdfBox-Android", "Invalid SMask " + dictionary);
+                LOG.warn("Invalid SMask " + dictionary);
                 return null;
             }
         }
@@ -77,10 +78,12 @@ public final class PDSoftMask implements COSObjectable
         }
         else
         {
-            Log.w("PdfBox-Android", "Invalid SMask " + dictionary);
+            LOG.warn("Invalid SMask " + dictionary);
             return null;
         }
     }
+
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDSoftMask.class);
 
     private final COSDictionary dictionary;
     private final ResourceCache resourceCache;
@@ -124,6 +127,8 @@ public final class PDSoftMask implements COSObjectable
 
     /**
      * Returns the subtype of the soft mask (Alpha, Luminosity) - S entry
+     *
+     * @return the subtype of the soft mask
      */
     public COSName getSubType()
     {
@@ -138,7 +143,7 @@ public final class PDSoftMask implements COSObjectable
      * Returns the G entry of the soft mask object
      *
      * @return form containing the transparency group
-     * @throws IOException
+     * @throws IOException if the group could not be read
      */
     public PDTransparencyGroup getGroup() throws IOException
     {
@@ -160,6 +165,8 @@ public final class PDSoftMask implements COSObjectable
 
     /**
      * Returns the backdrop color.
+     *
+     * @return the backdrop color
      */
     public COSArray getBackdropColor()
     {
@@ -172,6 +179,8 @@ public final class PDSoftMask implements COSObjectable
 
     /**
      * Returns the transfer function.
+     *
+     * @return the transfer function
      * @throws IOException If we are unable to create the PDFunction object.
      */
     public PDFunction getTransferFunction() throws IOException
@@ -190,7 +199,7 @@ public final class PDSoftMask implements COSObjectable
     /**
      * Set the CTM that is valid at the time the ExtGState was activated.
      *
-     * @param ctm
+     * @param ctm the transformation matrix
      */
     void setInitialTransformationMatrix(Matrix ctm)
     {
@@ -200,10 +209,10 @@ public final class PDSoftMask implements COSObjectable
     /**
      * Returns the CTM at the time the ExtGState was activated.
      *
-     * @return the CTM at the time the ExtGState was activated.
+     * @return the transformation matrix
      */
     public Matrix getInitialTransformationMatrix()
     {
-        return ctm;
+        return ctm == null ? new Matrix() : ctm.clone();
     }
 }

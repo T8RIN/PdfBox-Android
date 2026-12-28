@@ -16,14 +16,12 @@
  */
 package com.tom_roush.pdfbox.pdmodel.documentinterchange.logicalstructure;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -44,6 +42,11 @@ import com.tom_roush.pdfbox.pdmodel.common.PDNumberTreeNode;
 public class PDStructureTreeRoot extends PDStructureNode
 {
 
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDStructureTreeRoot.class);
+
     private static final String TYPE = "StructTreeRoot";
 
     /**
@@ -63,36 +66,6 @@ public class PDStructureTreeRoot extends PDStructureNode
     public PDStructureTreeRoot(COSDictionary dic)
     {
         super(dic);
-    }
-
-    /**
-     * Returns the K array entry.
-     *
-     * @return the K array entry
-     *
-     * @deprecated use {@link #getK()} only. /K can be a dictionary or an array, and the next level
-     * can also be a dictionary. See file 054080.pdf in PDFBOX-4417 and read "Entries in the
-     * structure tree root" in the PDF specification.
-     */
-    @Deprecated
-    public COSArray getKArray()
-    {
-        COSBase k = this.getCOSObject().getDictionaryObject(COSName.K);
-        if (k instanceof COSDictionary)
-        {
-            COSDictionary kdict = (COSDictionary) k;
-            k = kdict.getDictionaryObject(COSName.K);
-            if (k instanceof COSArray)
-            {
-                return (COSArray) k;
-            }
-        }
-        else if (k instanceof COSArray)
-        {
-            return (COSArray) k;
-        }
-
-        return null;
     }
 
     /**
@@ -123,12 +96,8 @@ public class PDStructureTreeRoot extends PDStructureNode
      */
     public PDNameTreeNode<PDStructureElement> getIDTree()
     {
-        COSBase base = this.getCOSObject().getDictionaryObject(COSName.ID_TREE);
-        if (base instanceof COSDictionary)
-        {
-            return new PDStructureElementNameTreeNode((COSDictionary) base);
-        }
-        return null;
+        COSDictionary idTree = getCOSObject().getCOSDictionary(COSName.ID_TREE);
+        return idTree != null ? new PDStructureElementNameTreeNode(idTree) : null;
     }
 
     /**
@@ -154,12 +123,8 @@ public class PDStructureTreeRoot extends PDStructureNode
      */
     public PDNumberTreeNode getParentTree()
     {
-        COSBase base = getCOSObject().getDictionaryObject(COSName.PARENT_TREE);
-        if (base instanceof COSDictionary)
-        {
-            return new PDNumberTreeNode((COSDictionary) base, PDParentTreeValue.class);
-        }
-        return null;
+        COSDictionary parentTree = getCOSObject().getCOSDictionary(COSName.PARENT_TREE);
+        return parentTree != null ? new PDNumberTreeNode(parentTree, PDParentTreeValue.class) : null;
     }
 
     /**
@@ -209,19 +174,19 @@ public class PDStructureTreeRoot extends PDStructureNode
      */
     public Map<String, Object> getRoleMap()
     {
-        COSBase rm = this.getCOSObject().getDictionaryObject(COSName.ROLE_MAP);
-        if (rm instanceof COSDictionary)
+        COSDictionary rm = getCOSObject().getCOSDictionary(COSName.ROLE_MAP);
+        if (rm != null)
         {
             try
             {
-                return COSDictionaryMap.convertBasicTypesToMap((COSDictionary) rm);
+                return COSDictionaryMap.convertBasicTypesToMap(rm);
             }
             catch (IOException e)
             {
-                Log.e("PdfBox-Android", e.getMessage(),e);
+                LOG.error(e,e);
             }
         }
-        return new HashMap<String, Object>();
+        return new HashMap<>();
     }
 
     /**
@@ -232,10 +197,7 @@ public class PDStructureTreeRoot extends PDStructureNode
     public void setRoleMap(Map<String, String> roleMap)
     {
         COSDictionary rmDic = new COSDictionary();
-        for (Map.Entry<String, String> entry : roleMap.entrySet())
-        {
-            rmDic.setName(entry.getKey(), entry.getValue());
-        }
+        roleMap.forEach(rmDic::setName);
         this.getCOSObject().setItem(COSName.ROLE_MAP, rmDic);
     }
 
@@ -247,16 +209,14 @@ public class PDStructureTreeRoot extends PDStructureNode
      */
     public Map<String, Object> getClassMap()
     {
-        Map<String, Object> classMap = new HashMap<String, Object>();
+        Map<String, Object> classMap = new HashMap<>();
         COSDictionary classMapDictionary = this.getCOSObject().getCOSDictionary(COSName.CLASS_MAP);
         if (classMapDictionary == null)
         {
             return classMap;
         }
-        for (Map.Entry<COSName,COSBase> entry : classMapDictionary.entrySet())
+        classMapDictionary.forEach((name, base) ->
         {
-            COSName name = entry.getKey();
-            COSBase base = entry.getValue();
             if (base instanceof COSObject)
             {
                 base = ((COSObject) base).getObject();
@@ -268,7 +228,7 @@ public class PDStructureTreeRoot extends PDStructureNode
             else if (base instanceof COSArray)
             {
                 COSArray array = (COSArray) base;
-                List<PDAttributeObject> list = new ArrayList<PDAttributeObject>();
+                List<PDAttributeObject> list = new ArrayList<>();
                 for (int i = 0; i < array.size(); ++i)
                 {
                     COSBase base2 = array.getObject(i);
@@ -279,7 +239,7 @@ public class PDStructureTreeRoot extends PDStructureNode
                 }
                 classMap.put(name.getName(), list);
             }
-        }
+        });
         return classMap;
     }
 
@@ -297,25 +257,17 @@ public class PDStructureTreeRoot extends PDStructureNode
             return;
         }
         COSDictionary classMapDictionary = new COSDictionary();
-        for (Map.Entry<String,Object> entry : classMap.entrySet())
+        classMap.forEach((name, object) ->
         {
-            String name = entry.getKey();
-            Object object = entry.getValue();
             if (object instanceof PDAttributeObject)
             {
                 classMapDictionary.setItem(name, ((PDAttributeObject) object).getCOSObject());
             }
             else if (object instanceof List)
             {
-                List<PDAttributeObject> list = (List<PDAttributeObject>) object;
-                COSArray array = new COSArray();
-                for (PDAttributeObject attributeObject : list)
-                {
-                    array.add(attributeObject.getCOSObject());
-                }
-                classMapDictionary.setItem(name, array);
+                classMapDictionary.setItem(name, new COSArray((List<PDAttributeObject>) object));
             }
-        }
+        });
         this.getCOSObject().setItem(COSName.CLASS_MAP, classMapDictionary);
     }
 }

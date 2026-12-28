@@ -19,13 +19,11 @@ package com.tom_roush.pdfbox.pdmodel.interactive.form;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSInteger;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.fdf.FDFField;
 import com.tom_roush.pdfbox.pdmodel.interactive.action.PDFormFieldAdditionalActions;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
@@ -164,7 +162,7 @@ public abstract class PDTerminalField extends PDField
     @Override
     public List<PDAnnotationWidget> getWidgets()
     {
-        List<PDAnnotationWidget> widgets = new ArrayList<PDAnnotationWidget>();
+        List<PDAnnotationWidget> widgets = new ArrayList<>();
         COSArray kids = getCOSObject().getCOSArray(COSName.KIDS);
         if (kids == null)
         {
@@ -193,27 +191,12 @@ public abstract class PDTerminalField extends PDField
      */
     public void setWidgets(List<PDAnnotationWidget> children)
     {
-        COSArray kidsArray = COSArrayList.converterToCOSArray(children);
+        COSArray kidsArray = new COSArray(children);
         getCOSObject().setItem(COSName.KIDS, kidsArray);
         for (PDAnnotationWidget widget : children)
         {
             widget.getCOSObject().setItem(COSName.PARENT, this);
         }
-    }
-
-    /**
-     * This will get the single associated widget that is part of this field. This occurs when the
-     * Widget is embedded in the fields dictionary. Sometimes there are multiple sub widgets
-     * associated with this field, in which case you want to use getWidgets(). If the kids entry is
-     * specified, then the first entry in that list will be returned.
-     *
-     * @return The widget that is associated with this field.
-     * @deprecated Fields may have more than one widget, call {@link #getWidgets()} instead.
-     */
-    @Deprecated
-    public PDAnnotationWidget getWidget()
-    {
-        return getWidgets().get(0);
     }
 
     /**
@@ -223,10 +206,7 @@ public abstract class PDTerminalField extends PDField
      */
     protected final void applyChange() throws IOException
     {
-        if (!getAcroForm().getNeedAppearances())
-        {
-            constructAppearances();
-        }
+        constructAppearances();
         // if we supported JavaScript we would raise a field changed event here
     }
 

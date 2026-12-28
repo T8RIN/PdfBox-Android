@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
@@ -28,7 +29,10 @@ import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.AnnotationFilter;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationSquare;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationCircle;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationSquareCircle;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationHighlight;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationTextMarkup;
 
 import org.junit.Before;
@@ -70,9 +74,9 @@ public class COSArrayListTest {
    @Before
    public void setUp() throws Exception {
       annotationsList = new ArrayList<PDAnnotation>();
-      PDAnnotationTextMarkup txtMark = new PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT);
+      PDAnnotationTextMarkup txtMark = new PDAnnotationHighlight();
       PDAnnotationLink txtLink = new PDAnnotationLink();
-      PDAnnotationSquareCircle aCircle = new PDAnnotationSquareCircle(PDAnnotationSquareCircle.SUB_TYPE_CIRCLE);
+      PDAnnotationSquareCircle aCircle = new PDAnnotationCircle();
 
       annotationsList.add(txtMark);
       annotationsList.add(txtLink);
@@ -137,7 +141,7 @@ public class COSArrayListTest {
       COSArrayList<PDAnnotation> cosArrayList = new COSArrayList<PDAnnotation>(annotationsList, annotationsArray);
 
       // add new annotation
-      PDAnnotationSquareCircle aSquare = new PDAnnotationSquareCircle(PDAnnotationSquareCircle.SUB_TYPE_SQUARE);
+      PDAnnotationSquareCircle aSquare = new PDAnnotationSquare();
       cosArrayList.add(aSquare);
 
       assertEquals("List size shall be 5", 5, annotationsList.size());
@@ -146,7 +150,7 @@ public class COSArrayListTest {
       PDAnnotation annot = annotationsList.get(4);
       assertEquals("Added annotation shall be 4th entry in COSArray",
           4, annotationsArray.indexOf(annot.getCOSObject()));
-      assertEquals("Provided COSArray and underlying COSArray shall be equal", annotationsArray, cosArrayList.getCOSArray());
+      assertEquals("Provided COSArray and underlying COSArray shall be equal", annotationsArray, cosArrayList.toList());
    }
 
    /**
@@ -319,7 +323,7 @@ public class COSArrayListTest {
       pdf.addPage(page);
 
       ArrayList<PDAnnotation> pageAnnots = new ArrayList<PDAnnotation>();
-      PDAnnotationTextMarkup txtMark = new PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT);
+      PDAnnotationTextMarkup txtMark = new PDAnnotationHighlight();
       PDAnnotationLink txtLink = new PDAnnotationLink();
 
       // enforce the COSDictionaries to be written directly into the COSArray
@@ -337,19 +341,19 @@ public class COSArrayListTest {
       pdf.save(OUT_DIR + "/removeSingleDirectObjectTest.pdf");
       pdf.close();
 
-      pdf = PDDocument.load(new File(OUT_DIR + "/removeSingleDirectObjectTest.pdf"));
+      pdf = Loader.loadPDF(new File(OUT_DIR + "/removeSingleDirectObjectTest.pdf"));
       page = pdf.getPage(0);
 
       COSArrayList<PDAnnotation> annotations = (COSArrayList<PDAnnotation>) page.getAnnotations();
 
       assertEquals("There shall be 4 annotations retrieved", 4, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.toList().size());
 
       PDAnnotation toBeRemoved = annotations.get(0);
       annotations.remove(toBeRemoved);
 
       assertEquals("There shall be 3 annotations left", 3, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 3", 3, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 3", 3, annotations.toList().size());
 
       pdf.close();
    }
@@ -363,7 +367,7 @@ public class COSArrayListTest {
       pdf.addPage(page);
 
       ArrayList<PDAnnotation> pageAnnots = new ArrayList<PDAnnotation>();
-      PDAnnotationTextMarkup txtMark = new PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT);
+      PDAnnotationTextMarkup txtMark = new PDAnnotationHighlight();
       PDAnnotationLink txtLink = new PDAnnotationLink();
 
       pageAnnots.add(txtMark);
@@ -377,20 +381,20 @@ public class COSArrayListTest {
       pdf.save(OUT_DIR + "/removeSingleIndirectObjectTest.pdf");
       pdf.close();
 
-      pdf = PDDocument.load(new File(OUT_DIR + "/removeSingleIndirectObjectTest.pdf"));
+      pdf = Loader.loadPDF(new File(OUT_DIR + "/removeSingleIndirectObjectTest.pdf"));
       page = pdf.getPage(0);
 
       COSArrayList<PDAnnotation> annotations = (COSArrayList<PDAnnotation>) page.getAnnotations();
 
       assertEquals("There shall be 4 annotations retrieved", 4, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.toList().size());
 
       PDAnnotation toBeRemoved = annotations.get(0);
 
       annotations.remove(toBeRemoved);
 
       assertEquals("There shall be 3 annotations left", 3, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 2", 3, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 2", 3, annotations.toList().size());
 
       pdf.close();
    }
@@ -408,7 +412,7 @@ public class COSArrayListTest {
       pdf.addPage(page);
 
       ArrayList<PDAnnotation> pageAnnots = new ArrayList<PDAnnotation>();
-      PDAnnotationTextMarkup txtMark = new PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT);
+      PDAnnotationTextMarkup txtMark = new PDAnnotationHighlight();
       PDAnnotationLink txtLink = new PDAnnotationLink();
 
       // enforce the COSDictionaries to be written directly into the COSArray
@@ -426,13 +430,13 @@ public class COSArrayListTest {
       pdf.save(OUT_DIR + "/removeDirectObjectTest.pdf");
       pdf.close();
 
-      pdf = PDDocument.load(new File(OUT_DIR + "/removeDirectObjectTest.pdf"));
+      pdf = Loader.loadPDF(new File(OUT_DIR + "/removeDirectObjectTest.pdf"));
       page = pdf.getPage(0);
 
       COSArrayList<PDAnnotation> annotations = (COSArrayList<PDAnnotation>) page.getAnnotations();
 
       assertEquals("There shall be 4 annotations retrieved", 4, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.toList().size());
 
       ArrayList<PDAnnotation> toBeRemoved = new ArrayList<PDAnnotation>();
 
@@ -440,7 +444,7 @@ public class COSArrayListTest {
       annotations.removeAll(toBeRemoved);
 
       assertEquals("There shall be 1 annotations left", 1, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 1", 1, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 1", 1, annotations.toList().size());
 
       pdf.close();
    }
@@ -454,7 +458,7 @@ public class COSArrayListTest {
       pdf.addPage(page);
 
       ArrayList<PDAnnotation> pageAnnots = new ArrayList<PDAnnotation>();
-      PDAnnotationTextMarkup txtMark = new PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT);
+      PDAnnotationTextMarkup txtMark = new PDAnnotationHighlight();
       PDAnnotationLink txtLink = new PDAnnotationLink();
 
       pageAnnots.add(txtMark);
@@ -468,13 +472,13 @@ public class COSArrayListTest {
       pdf.save(OUT_DIR + "/removeIndirectObjectTest.pdf");
       pdf.close();
 
-      pdf = PDDocument.load(new File(OUT_DIR + "/removeIndirectObjectTest.pdf"));
+      pdf = Loader.loadPDF(new File(OUT_DIR + "/removeIndirectObjectTest.pdf"));
       page = pdf.getPage(0);
 
       COSArrayList<PDAnnotation> annotations = (COSArrayList<PDAnnotation>) page.getAnnotations();
 
       assertEquals("There shall be 4 annotations retrieved", 4, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.toList().size());
 
       ArrayList<PDAnnotation> toBeRemoved = new ArrayList<PDAnnotation>();
       toBeRemoved.add(annotations.get(0));
@@ -482,7 +486,7 @@ public class COSArrayListTest {
       annotations.removeAll(toBeRemoved);
 
       assertEquals("There shall be 1 annotations left", 1, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 1", 1, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 1", 1, annotations.toList().size());
 
       pdf.close();
    }
@@ -500,7 +504,7 @@ public class COSArrayListTest {
       pdf.addPage(page);
 
       ArrayList<PDAnnotation> pageAnnots = new ArrayList<PDAnnotation>();
-      PDAnnotationTextMarkup txtMark = new PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT);
+      PDAnnotationTextMarkup txtMark = new PDAnnotationHighlight();
       PDAnnotationLink txtLink = new PDAnnotationLink();
 
       // enforce the COSDictionaries to be written directly into the COSArray
@@ -518,13 +522,13 @@ public class COSArrayListTest {
       pdf.save(OUT_DIR + "/retainDirectObjectTest.pdf");
       pdf.close();
 
-      pdf = PDDocument.load(new File(OUT_DIR + "/retainDirectObjectTest.pdf"));
+      pdf = Loader.loadPDF(new File(OUT_DIR + "/retainDirectObjectTest.pdf"));
       page = pdf.getPage(0);
 
       COSArrayList<PDAnnotation> annotations = (COSArrayList<PDAnnotation>) page.getAnnotations();
 
       assertEquals("There shall be 4 annotations retrieved", 4, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.toList().size());
 
       ArrayList<PDAnnotation> toBeRetained = new ArrayList<PDAnnotation>();
 
@@ -532,7 +536,7 @@ public class COSArrayListTest {
       annotations.retainAll(toBeRetained);
 
       assertEquals("There shall be 3 annotations left", 3, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 3", 3, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 3", 3, annotations.toList().size());
 
       pdf.close();
    }
@@ -550,7 +554,7 @@ public class COSArrayListTest {
       pdf.addPage(page);
 
       ArrayList<PDAnnotation> pageAnnots = new ArrayList<PDAnnotation>();
-      PDAnnotationTextMarkup txtMark = new PDAnnotationTextMarkup(PDAnnotationTextMarkup.SUB_TYPE_HIGHLIGHT);
+      PDAnnotationTextMarkup txtMark = new PDAnnotationHighlight();
       PDAnnotationLink txtLink = new PDAnnotationLink();
 
       // enforce the COSDictionaries to be written directly into the COSArray
@@ -568,13 +572,13 @@ public class COSArrayListTest {
       pdf.save(OUT_DIR + "/retainIndirectObjectTest.pdf");
       pdf.close();
 
-      pdf = PDDocument.load(new File(OUT_DIR + "/retainIndirectObjectTest.pdf"));
+      pdf = Loader.loadPDF(new File(OUT_DIR + "/retainIndirectObjectTest.pdf"));
       page = pdf.getPage(0);
 
       COSArrayList<PDAnnotation> annotations = (COSArrayList<PDAnnotation>) page.getAnnotations();
 
       assertEquals("There shall be 4 annotations retrieved", 4, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 4", 4, annotations.toList().size());
 
       ArrayList<PDAnnotation> toBeRetained = new ArrayList<PDAnnotation>();
 
@@ -582,7 +586,7 @@ public class COSArrayListTest {
       annotations.retainAll(toBeRetained);
 
       assertEquals("There shall be 3 annotations left", 3, annotations.size());
-      assertEquals("The size of the internal COSArray shall be 3", 3, annotations.getCOSArray().size());
+      assertEquals("The size of the internal COSArray shall be 3", 3, annotations.toList().size());
 
       pdf.close();
    }

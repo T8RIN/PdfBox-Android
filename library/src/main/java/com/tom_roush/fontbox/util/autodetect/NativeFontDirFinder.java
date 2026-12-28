@@ -17,15 +17,18 @@
 
 package com.tom_roush.fontbox.util.autodetect;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.File;
 import java.util.List;
 
 /**
  * Native font finder base class. This class is based on a class provided by Apache FOP. see
- * com.tom_roush.fop.fonts.autodetect.NativeFontDirFinder
+ * org.apache.fop.fonts.autodetect.NativeFontDirFinder
  */
 public abstract class NativeFontDirFinder implements FontDirFinder
 {
+
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(NativeFontDirFinder.class);
 
     /**
      * Generic method used by Mac and Unix font finders.
@@ -35,7 +38,7 @@ public abstract class NativeFontDirFinder implements FontDirFinder
     @Override
     public List<File> find()
     {
-        List<File> fontDirList = new java.util.ArrayList<File>();
+        List<File> fontDirList = new java.util.ArrayList<>();
         String[] searchableDirectories = getSearchableDirectories();
         if (searchableDirectories != null)
         {
@@ -51,6 +54,7 @@ public abstract class NativeFontDirFinder implements FontDirFinder
                 }
                 catch (SecurityException e)
                 {
+                    LOG.debug("Couldn't get native font directories - ignoring", e);
                     // should continue if this fails
                 }
             }

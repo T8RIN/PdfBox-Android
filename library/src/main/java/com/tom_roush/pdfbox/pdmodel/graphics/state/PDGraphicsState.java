@@ -16,7 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.state;
 
-import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Region;
 import android.os.Build;
@@ -51,8 +50,8 @@ public class PDGraphicsState implements Cloneable
     private PDColorSpace nonStrokingColorSpace = PDDeviceGray.INSTANCE;
     private PDTextState textState = new PDTextState();
     private float lineWidth = 1;
-    private Paint.Cap lineCap = Paint.Cap.BUTT;
-    private Paint.Join lineJoin = Paint.Join.MITER;
+    private int lineCap;
+    private int lineJoin;
     private float miterLimit = 10;
     private PDLineDashPattern lineDashPattern = new PDLineDashPattern();
     private RenderingIntent renderingIntent;
@@ -68,7 +67,7 @@ public class PDGraphicsState implements Cloneable
     // DEVICE-DEPENDENT parameters
     private boolean overprint = false;
     private boolean nonStrokingOverprint = false;
-    private double overprintMode = 0;
+    private int overprintMode = 0;
     //black generation
     //undercolor removal
     private COSBase transfer = null;
@@ -130,7 +129,7 @@ public class PDGraphicsState implements Cloneable
      *
      * @return The current line cap.
      */
-    public Paint.Cap getLineCap()
+    public int getLineCap()
     {
         return lineCap;
     }
@@ -140,7 +139,7 @@ public class PDGraphicsState implements Cloneable
      *
      * @param value The current line cap.
      */
-    public void setLineCap(Paint.Cap value)
+    public void setLineCap(int value)
     {
         lineCap = value;
     }
@@ -150,7 +149,7 @@ public class PDGraphicsState implements Cloneable
      *
      * @return The current line join value.
      */
-    public Paint.Join getLineJoin()
+    public int getLineJoin()
     {
         return lineJoin;
     }
@@ -160,7 +159,7 @@ public class PDGraphicsState implements Cloneable
      *
      * @param value The current line join
      */
-    public void setLineJoin(Paint.Join value)
+    public void setLineJoin(int value)
     {
         lineJoin = value;
     }
@@ -223,30 +222,6 @@ public class PDGraphicsState implements Cloneable
     public void setAlphaConstant(double value)
     {
         alphaConstant = value;
-    }
-
-    /**
-     * Get the value of the non-stroke alpha constant property.
-     *
-     * @return The value of the non-stroke alpha constant parameter.
-     * @deprecated use {@link #getNonStrokeAlphaConstant() }
-     */
-    @Deprecated
-    public double getNonStrokeAlphaConstants()
-    {
-        return nonStrokingAlphaConstant;
-    }
-
-    /**
-     * set the value of the non-stroke alpha constant property.
-     *
-     * @param value The value of the non-stroke alpha constant parameter.
-     * @deprecated use {@link #setNonStrokeAlphaConstant(double) }
-     */
-    @Deprecated
-    public void setNonStrokeAlphaConstants(double value)
-    {
-        nonStrokingAlphaConstant = value;
     }
 
     /**
@@ -327,6 +302,10 @@ public class PDGraphicsState implements Cloneable
      */
     public void setBlendMode(BlendMode blendMode)
     {
+        if (blendMode == null)
+        {
+            throw new IllegalArgumentException("blendMode parameter cannot be null");
+        }
         this.blendMode = blendMode;
     }
 
@@ -375,7 +354,7 @@ public class PDGraphicsState implements Cloneable
      *
      * @return The value of the overprint mode parameter.
      */
-    public double getOverprintMode()
+    public int getOverprintMode()
     {
         return overprintMode;
     }
@@ -385,7 +364,7 @@ public class PDGraphicsState implements Cloneable
      *
      * @param value The value of the overprint mode parameter.
      */
-    public void setOverprintMode(double value)
+    public void setOverprintMode(int value)
     {
         overprintMode = value;
     }

@@ -17,6 +17,7 @@
 
 package com.tom_roush.fontbox.ttf;
 
+import com.tom_roush.pdfbox.io.RandomAccessRead;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -34,6 +35,11 @@ class TTCDataStream extends TTFDataStream
         this.stream = stream;
     }
 
+    TTFDataStream getSharedStream()
+    {
+        return stream;
+    }
+
     @Override
     public int read() throws IOException
     {
@@ -44,18 +50,6 @@ class TTCDataStream extends TTFDataStream
     public long readLong() throws IOException
     {
         return stream.readLong();
-    }
-
-    @Override
-    public int readUnsignedShort() throws IOException
-    {
-        return stream.readUnsignedShort();
-    }
-
-    @Override
-    public short readSignedShort() throws IOException
-    {
-        return stream.readSignedShort();
     }
 
     @Override
@@ -93,5 +87,11 @@ class TTCDataStream extends TTFDataStream
     public long getOriginalDataSize()
     {
         return stream.getOriginalDataSize();
+    }
+
+    @Override
+    public RandomAccessRead createSubView(long length)
+    {
+        return stream.createSubView(length);
     }
 }

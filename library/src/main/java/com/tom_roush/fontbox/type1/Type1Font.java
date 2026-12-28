@@ -18,7 +18,13 @@
 package com.tom_roush.fontbox.type1;
 
 import android.graphics.Path;
-
+import com.tom_roush.fontbox.EncodedFont;
+import com.tom_roush.fontbox.FontBoxFont;
+import com.tom_roush.fontbox.cff.Type1CharString;
+import com.tom_roush.fontbox.cff.Type1CharStringParser;
+import com.tom_roush.fontbox.encoding.Encoding;
+import com.tom_roush.fontbox.pfb.PfbParser;
+import com.tom_roush.fontbox.util.BoundingBox;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -27,14 +33,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
-import com.tom_roush.fontbox.EncodedFont;
-import com.tom_roush.fontbox.FontBoxFont;
-import com.tom_roush.fontbox.cff.Type1CharString;
-import com.tom_roush.fontbox.cff.Type1CharStringParser;
-import com.tom_roush.fontbox.encoding.Encoding;
-import com.tom_roush.fontbox.pfb.PfbParser;
-import com.tom_roush.fontbox.util.BoundingBox;
 
 /**
  * Represents an Adobe Type 1 (.pfb) font. Thread safe.
@@ -125,12 +123,13 @@ public final class Type1Font implements Type1CharStringReader, EncodedFont, Font
     int languageGroup;
 
     // Subrs array, and CharStrings dictionary
-    final List<byte[]> subrs = new ArrayList<byte[]>();
-    final Map<String, byte[]> charstrings = new LinkedHashMap<String, byte[]>();
+    final List<byte[]> subrs = new ArrayList<>();
+    final Map<String, byte[]> charstrings = new LinkedHashMap<>();
 
     // private caches
-    private final Map<String, Type1CharString> charStringCache =
-        new ConcurrentHashMap<String, Type1CharString>();
+    private final Map<String, Type1CharString> charStringCache = new ConcurrentHashMap<>();
+
+    private Type1CharStringParser charStringParser = null;
 
     // raw data
     private final byte[] segment1;
@@ -204,12 +203,20 @@ public final class Type1Font implements Type1CharStringReader, EncodedFont, Font
                     throw new IOException(".notdef is not defined");
                 }
             }
-            Type1CharStringParser parser = new Type1CharStringParser(fontName, name);
-            List<Object> sequence = parser.parse(bytes, subrs);
+            List<Object> sequence = getParser().parse(bytes, subrs, name);
             type1 = new Type1CharString(this, fontName, name, sequence);
             charStringCache.put(name, type1);
         }
         return type1;
+    }
+
+    private Type1CharStringParser getParser()
+    {
+        if (charStringParser == null)
+        {
+            charStringParser = new Type1CharStringParser(fontName);
+        }
+        return charStringParser;
     }
 
     // font dictionary
@@ -226,6 +233,7 @@ public final class Type1Font implements Type1CharStringReader, EncodedFont, Font
 
     /**
      * Returns the Encoding, if present.
+     *
      * @return the encoding or null
      */
     @Override
@@ -269,10 +277,16 @@ public final class Type1Font implements Type1CharStringReader, EncodedFont, Font
      * Returns the font bounding box.
      *
      * @return the font bounding box
+     *
+     * @throws IOException if there are less than 4 numbers
      */
     @Override
-    public BoundingBox getFontBBox()
+    public BoundingBox getFontBBox() throws IOException
     {
+        if (fontBBox.size() < 4)
+        {
+            throw new IOException("FontBBox must have 4 numbers, but is " + fontBBox);
+        }
         return new BoundingBox(fontBBox);
     }
 
@@ -557,7 +571,6 @@ public final class Type1Font implements Type1CharStringReader, EncodedFont, Font
     public String toString()
     {
         return getClass().getName() + "[fontName=" + fontName + ", fullName=" + fullName
-            + ", encoding=" + encoding + ", charStringsDict=" + charstrings
-            + "]";
+                + ", encoding=" + encoding + ", charStringsDict=" + charstrings + "]";
     }
 }

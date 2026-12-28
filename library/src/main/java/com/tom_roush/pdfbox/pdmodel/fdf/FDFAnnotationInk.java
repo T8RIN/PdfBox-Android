@@ -16,8 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,11 +25,11 @@ import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -43,6 +41,7 @@ import org.w3c.dom.NodeList;
  */
 public class FDFAnnotationInk extends FDFAnnotation
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FDFAnnotationInk.class);
     /**
      * COS Model value for SubType entry.
      */
@@ -83,12 +82,12 @@ public class FDFAnnotationInk extends FDFAnnotation
         try
         {
             NodeList gestures = (NodeList) xpath.evaluate("inklist/gesture", element,
-                XPathConstants.NODESET);
+                    XPathConstants.NODESET);
             if (gestures.getLength() == 0)
             {
                 throw new IOException("Error: missing element 'gesture'");
             }
-            List<float[]> inklist = new ArrayList<float[]>();
+            List<float[]> inklist = new ArrayList<>();
             for (int i = 0; i < gestures.getLength(); i++)
             {
                 Node node = gestures.item(i);
@@ -104,7 +103,7 @@ public class FDFAnnotationInk extends FDFAnnotation
         }
         catch (XPathExpressionException e)
         {
-            Log.d("PdfBox-Android", "Error while evaluating XPath expression for inklist gestures");
+            LOG.debug("Error while evaluating XPath expression for inklist gestures", e);
         }
     }
 
@@ -136,10 +135,10 @@ public class FDFAnnotationInk extends FDFAnnotation
      */
     public List<float[]> getInkList()
     {
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.INKLIST);
+        COSArray array = annot.getCOSArray(COSName.INKLIST);
         if (array != null)
         {
-            List<float[]> retval = new ArrayList<float[]>(array.size());
+            List<float[]> retval = new ArrayList<>(array.size());
             for (COSBase entry : array)
             {
                 retval.add(((COSArray) entry).toFloatArray());

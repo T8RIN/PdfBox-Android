@@ -16,8 +16,7 @@
  */
 package com.tom_roush.fontbox.ttf;
 
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -29,6 +28,8 @@ import java.util.Comparator;
  */
 public class KerningSubtable
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(KerningSubtable.class);
+
     // coverage field bit masks and values
     private static final int COVERAGE_HORIZONTAL = 0x0001;
     private static final int COVERAGE_MINIMUMS = 0x0002;
@@ -152,7 +153,7 @@ public class KerningSubtable
         }
         else
         {
-            Log.w("PdfBox-Android", "No kerning subtable data available due to an unsupported kerning subtable version");
+            LOG.warn("No kerning subtable data available due to an unsupported kerning subtable version");
         }
         return kerning;
     }
@@ -168,7 +169,7 @@ public class KerningSubtable
     {
         if (pairs == null)
         {
-            Log.w("PdfBox-Android", "No kerning subtable data available due to an unsupported kerning subtable version");
+            LOG.warn("No kerning subtable data available due to an unsupported kerning subtable version");
             return 0;
         }
         return pairs.getKerning(l, r);
@@ -179,13 +180,13 @@ public class KerningSubtable
         int version = data.readUnsignedShort();
         if (version != 0)
         {
-            Log.i("PdfBox-Android", "Unsupported kerning sub-table version: " + version);
+            LOG.info("Unsupported kerning sub-table version: " + version);
             return;
         }
         int length = data.readUnsignedShort();
         if (length < 6)
         {
-            Log.w("PdfBox-Android", "Kerning sub-table too short, got " + length + " bytes, expect 6 or more.");
+            LOG.warn("Kerning sub-table too short, got " + length + " bytes, expect 6 or more.");
             return;
         }
         int coverage = data.readUnsignedShort();
@@ -212,7 +213,7 @@ public class KerningSubtable
         }
         else
         {
-            Log.d("PdfBox-Android", "Skipped kerning subtable due to an unsupported kerning subtable version: " + format);
+            LOG.debug("Skipped kerning subtable due to an unsupported kerning subtable version: " + format);
         }
     }
 
@@ -224,12 +225,12 @@ public class KerningSubtable
 
     private void readSubtable0Format2(TTFDataStream data)
     {
-        Log.i("PdfBox-Android", "Kerning subtable format 2 not yet supported.");
+        LOG.info("Kerning subtable format 2 not yet supported.");
     }
 
     private void readSubtable1(TTFDataStream data)
     {
-        Log.i("PdfBox-Android", "Kerning subtable format 1 not yet supported.");
+        LOG.info("Kerning subtable format 1 not yet supported.");
     }
 
     private static boolean isBitsSet(int bits, int mask, int shift)
@@ -287,33 +288,12 @@ public class KerningSubtable
         @Override
         public int compare(int[] p1, int[] p2)
         {
-            int l1 = p1[0];
-            int l2 = p2[0];
-            if (l1 < l2)
+            int cmp1 = Integer.compare(p1[0], p2[0]);
+            if (cmp1 != 0)
             {
-                return -1;
+                return cmp1;
             }
-            else if (l1 > l2)
-            {
-                return 1;
-            }
-            else
-            {
-                int r1 = p1[1];
-                int r2 = p2[1];
-                if (r1 < r2)
-                {
-                    return -1;
-                }
-                else if (r1 > r2)
-                {
-                    return 1;
-                }
-                else
-                {
-                    return 0;
-                }
-            }
+            return Integer.compare(p1[1], p2[1]);
         }
     }
 }

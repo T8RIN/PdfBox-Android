@@ -22,7 +22,9 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Random;
+import java.util.zip.DeflaterOutputStream;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.io.IOUtils;
@@ -30,6 +32,7 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
@@ -39,6 +42,35 @@ import static org.junit.Assume.assumeTrue;
  */
 public class TestFilters
 {
+    @Test
+    public void flateReadsShortInputChunksAndReportsEndOfStream() throws IOException
+    {
+        ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+        byte[] samples = { 50, 100, -1, 0, 0, 32 };
+        try (DeflaterOutputStream deflater = new DeflaterOutputStream(encoded))
+        {
+            deflater.write(samples);
+        }
+        ByteArrayInputStream input = new ByteArrayInputStream(encoded.toByteArray())
+        {
+            @Override
+            public int read(byte[] bytes, int offset, int length)
+            {
+                return super.read(bytes, offset, Math.min(1, length));
+            }
+        };
+        try (FlateFilterDecoderStream decoder = new FlateFilterDecoderStream(input))
+        {
+            for (byte sample : samples)
+            {
+                assertEquals(sample & 255, decoder.read());
+            }
+            assertEquals(-1, decoder.read(new byte[1]));
+            assertEquals(-1, decoder.read());
+            assertEquals(0, decoder.read(new byte[0]));
+        }
+    }
+
     /**
      * This will test all of the filters in the system. There will be COUNT
      * of deterministic tests and COUNT of non-deterministic tests, see also
@@ -100,6 +132,7 @@ public class TestFilters
                 {
                     // Skip filters that don't currently support roundtripping
                     if( filter instanceof DCTFilter ||
+                        filter instanceof JBIG2Filter ||
                         filter instanceof CCITTFaxFilter ||
                         filter instanceof JPXFilter )
                     {
@@ -131,7 +164,7 @@ public class TestFilters
     {
         File inputPdf = new File("target/pdfs/PDFBOX-4517-cryptfilter.pdf");
         assumeTrue(inputPdf.exists());
-        PDDocument.load(inputPdf,
+        Loader.loadPDF(inputPdf,
             "userpassword1234");
     }
 

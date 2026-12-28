@@ -18,6 +18,7 @@ package com.tom_roush.pdfbox.pdfwriter;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
@@ -31,7 +32,6 @@ import com.tom_roush.pdfbox.cos.COSInteger;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNull;
 import com.tom_roush.pdfbox.cos.COSString;
-import com.tom_roush.pdfbox.util.Charsets;
 
 /**
  * A class that will take a list of tokens and write out a stream with them.
@@ -95,7 +95,7 @@ public class ContentStreamWriter
         {
             writeObject(token);
         }
-        output.write("\n".getBytes(Charsets.US_ASCII));
+        output.write("\n".getBytes(StandardCharsets.US_ASCII));
     }
 
     /**
@@ -132,7 +132,7 @@ public class ContentStreamWriter
     {
         if (op.getName().equals(OperatorName.BEGIN_INLINE_IMAGE))
         {
-            output.write(OperatorName.BEGIN_INLINE_IMAGE.getBytes(Charsets.ISO_8859_1));
+            output.write(OperatorName.BEGIN_INLINE_IMAGE.getBytes(StandardCharsets.ISO_8859_1));
             output.write(EOL);
             COSDictionary dic = op.getImageParameters();
             for (COSName key : dic.keySet())
@@ -143,16 +143,16 @@ public class ContentStreamWriter
                 writeObject(value);
                 output.write(EOL);
             }
-            output.write(OperatorName.BEGIN_INLINE_IMAGE_DATA.getBytes(Charsets.ISO_8859_1));
+            output.write(OperatorName.BEGIN_INLINE_IMAGE_DATA.getBytes(StandardCharsets.ISO_8859_1));
             output.write(EOL);
             output.write(op.getImageData());
             output.write(EOL);
-            output.write(OperatorName.END_INLINE_IMAGE.getBytes(Charsets.ISO_8859_1));
+            output.write(OperatorName.END_INLINE_IMAGE.getBytes(StandardCharsets.ISO_8859_1));
             output.write(EOL);
         }
         else
         {
-            output.write(op.getName().getBytes(Charsets.ISO_8859_1));
+            output.write(op.getName().getBytes(StandardCharsets.ISO_8859_1));
             output.write(EOL);
         }
     }
@@ -212,7 +212,7 @@ public class ContentStreamWriter
         }
         else if (o instanceof COSNull)
         {
-            output.write("null".getBytes(Charsets.ISO_8859_1));
+            output.write("null".getBytes(StandardCharsets.US_ASCII));
             output.write(SPACE);
         }
         else

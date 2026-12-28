@@ -17,11 +17,12 @@
 
 package com.tom_roush.pdfbox.contentstream.operator.text;
 
-import android.util.Log;
-
 import java.io.IOException;
+
 import java.util.List;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
@@ -39,6 +40,13 @@ import com.tom_roush.pdfbox.pdmodel.graphics.state.PDTextState;
  */
 public class SetFontAndSize extends OperatorProcessor
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(SetFontAndSize.class);
+
+    public SetFontAndSize(PDFStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> arguments) throws IOException
     {
@@ -59,6 +67,7 @@ public class SetFontAndSize extends OperatorProcessor
         }
         COSName fontName = (COSName) base0;
         float fontSize = ((COSNumber) base1).floatValue();
+        PDFStreamEngine context = getContext();
         PDTextState textState = context.getGraphicsState().getTextState();
         textState.setFontSize(fontSize);
         // Get the font after the size has been set in case there is an exception
@@ -66,7 +75,7 @@ public class SetFontAndSize extends OperatorProcessor
         PDFont font = context.getResources().getFont(fontName);
         if (font == null)
         {
-            Log.w("PdfBox-Android", "font '" + fontName.getName() + "' not found in resources");
+            LOG.warn("font '" + fontName.getName() + "' not found in resources");
         }
         textState.setFont(font);
     }

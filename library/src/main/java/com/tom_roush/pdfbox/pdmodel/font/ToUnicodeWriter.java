@@ -17,16 +17,16 @@
 
 package com.tom_roush.pdfbox.pdmodel.font;
 
+import com.tom_roush.pdfbox.util.Hex;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import com.tom_roush.pdfbox.util.Charsets;
-import com.tom_roush.pdfbox.util.Hex;
 
 /**
  * Writes ToUnicode Mapping Files.
@@ -35,7 +35,7 @@ import com.tom_roush.pdfbox.util.Hex;
  */
 final class ToUnicodeWriter
 {
-    private final Map<Integer, String> cidToUnicode = new TreeMap<Integer, String>();
+    private final Map<Integer, String> cidToUnicode = new TreeMap<>();
     private int wMode;
 
     /**
@@ -90,7 +90,7 @@ final class ToUnicodeWriter
      */
     public void writeTo(OutputStream out) throws IOException
     {
-        BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, Charsets.US_ASCII));
+        BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(out, StandardCharsets.US_ASCII));
 
         writeLine(writer, "/CIDInit /ProcSet findresource begin");
         writeLine(writer, "12 dict begin\n");
@@ -116,9 +116,9 @@ final class ToUnicodeWriter
         writeLine(writer, "endcodespacerange\n");
 
         // CID -> Unicode mappings, we use ranges to generate a smaller CMap
-        List<Integer> srcFrom = new ArrayList<Integer>();
-        List<Integer> srcTo = new ArrayList<Integer>();
-        List<String> dstString = new ArrayList<String>();
+        List<Integer> srcFrom = new ArrayList<>();
+        List<Integer> srcTo = new ArrayList<>();
+        List<String> dstString = new ArrayList<>();
 
         Map.Entry<Integer, String> prev = null;
 
@@ -141,12 +141,12 @@ final class ToUnicodeWriter
 
         // limit entries per operator
         int batchCount = (int) Math.ceil(srcFrom.size() /
-            (double) MAX_ENTRIES_PER_OPERATOR);
+                                         (double) MAX_ENTRIES_PER_OPERATOR);
         for (int batch = 0; batch < batchCount; batch++)
         {
             int count = batch == batchCount - 1 ?
-                srcFrom.size() - MAX_ENTRIES_PER_OPERATOR * batch :
-                MAX_ENTRIES_PER_OPERATOR;
+                            srcFrom.size() - MAX_ENTRIES_PER_OPERATOR * batch :
+                            MAX_ENTRIES_PER_OPERATOR;
             writer.write(count + " beginbfrange\n");
             for (int j = 0; j < count; j++)
             {
@@ -184,14 +184,14 @@ final class ToUnicodeWriter
     // allowCIDToUnicodeRange returns true if the CID and Unicode destination string are allowed to follow one another
     // according to the Adobe 1.7 specification as described in Section 5.9, Example 5.16.
     static boolean allowCIDToUnicodeRange(Map.Entry<Integer, String> prev,
-        Map.Entry<Integer, String> next)
+            Map.Entry<Integer, String> next)
     {
         if (prev == null || next == null)
         {
             return false;
         }
         return allowCodeRange(prev.getKey(), next.getKey())
-            && allowDestinationRange(prev.getValue(), next.getValue());
+                && allowDestinationRange(prev.getValue(), next.getValue());
     }
 
     // allowCodeRange returns true if the 16-bit values are sequential and differ only in the low-order byte.

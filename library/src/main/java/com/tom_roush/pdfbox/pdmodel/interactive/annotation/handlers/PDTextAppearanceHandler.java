@@ -16,19 +16,19 @@
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
 import android.graphics.Path;
-import android.util.Log;
-
+import android.graphics.PathMeasure;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font;
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts;
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts.FontName;
 import com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
@@ -42,7 +42,9 @@ import com.tom_roush.pdfbox.util.Matrix;
  */
 public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
 {
-    private static final Set<String> SUPPORTED_NAMES = new HashSet<String>();
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDTextAppearanceHandler.class);
+
+    private static final Set<String> SUPPORTED_NAMES = new HashSet<>();
 
     static
     {
@@ -83,12 +85,8 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
             return;
         }
 
-        PDAppearanceContentStream contentStream = null;
-
-        try
+        try (PDAppearanceContentStream contentStream = getNormalAppearanceAsContentStream())
         {
-            contentStream = getNormalAppearanceAsContentStream();
-
             PDColor bgColor = getColor();
             if (bgColor == null)
             {
@@ -103,80 +101,63 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
 
             setOpacity(contentStream, annotation.getConstantOpacity());
 
-            String annotationTypeName =  annotation.getName();
-
-            if (PDAnnotationText.NAME_NOTE.equals(annotationTypeName))
+            switch (annotation.getName())
             {
-                drawNote(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_CROSS.equals(annotationTypeName))
-            {
-                drawZapf(annotation, contentStream, 19, 0, "a22"); // 0x2716
-            }
-            else if (PDAnnotationText.NAME_CIRCLE.equals(annotationTypeName))
-            {
-                drawCircles(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_INSERT.equals(annotationTypeName))
-            {
-                drawInsert(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_HELP.equals(annotationTypeName))
-            {
-                drawHelp(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_PARAGRAPH.equals(annotationTypeName))
-            {
-                drawParagraph(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_NEW_PARAGRAPH.equals(annotationTypeName))
-            {
-                drawNewParagraph(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_STAR.equals(annotationTypeName))
-            {
-                drawZapf(annotation, contentStream, 19, 0, "a35"); // 0x2605
-            }
-            else if (PDAnnotationText.NAME_CHECK.equals(annotationTypeName))
-            {
-                drawZapf(annotation, contentStream, 19, 50, "a20"); // 0x2714
-            }
-            else if (PDAnnotationText.NAME_RIGHT_ARROW.equals(annotationTypeName))
-            {
-                drawRightArrow(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_RIGHT_POINTER.equals(annotationTypeName))
-            {
-                drawZapf(annotation, contentStream, 17, 50, "a174"); // 0x27A4
-            }
-            else if (PDAnnotationText.NAME_CROSS_HAIRS.equals(annotationTypeName))
-            {
-                drawCrossHairs(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_UP_ARROW.equals(annotationTypeName))
-            {
-                drawUpArrow(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_UP_LEFT_ARROW.equals(annotationTypeName))
-            {
-                drawUpLeftArrow(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_COMMENT.equals(annotationTypeName))
-            {
-                drawComment(annotation, contentStream);
-            }
-            else if (PDAnnotationText.NAME_KEY.equals(annotationTypeName))
-            {
-                drawKey(annotation, contentStream);
+                case PDAnnotationText.NAME_NOTE:
+                    drawNote(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_CROSS:
+                    drawZapf(annotation, contentStream, 19, 0, "a22"); // 0x2716
+                    break;
+                case PDAnnotationText.NAME_CIRCLE:
+                    drawCircles(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_INSERT:
+                    drawInsert(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_HELP:
+                    drawHelp(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_PARAGRAPH:
+                    drawParagraph(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_NEW_PARAGRAPH:
+                    drawNewParagraph(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_STAR:
+                    drawZapf(annotation, contentStream, 19, 0, "a35"); // 0x2605
+                    break;
+                case PDAnnotationText.NAME_CHECK:
+                    drawZapf(annotation, contentStream, 19, 50, "a20"); // 0x2714
+                    break;
+                case PDAnnotationText.NAME_RIGHT_ARROW:
+                    drawRightArrow(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_RIGHT_POINTER:
+                    drawZapf(annotation, contentStream, 17, 50, "a174"); // 0x27A4
+                    break;
+                case PDAnnotationText.NAME_CROSS_HAIRS:
+                    drawCrossHairs(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_UP_ARROW:
+                    drawUpArrow(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_UP_LEFT_ARROW:
+                    drawUpLeftArrow(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_COMMENT:
+                    drawComment(annotation, contentStream);
+                    break;
+                case PDAnnotationText.NAME_KEY:
+                    drawKey(annotation, contentStream);
+                    break;
+                default:
+                    break;
             }
         }
         catch (IOException e)
         {
-            Log.e("PdfBox-Android", e.getMessage(), e);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(contentStream);
+            LOG.error(e);
         }
     }
 
@@ -209,7 +190,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
     }
 
     private void drawNote(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+            throws IOException
     {
         PDRectangle bbox = adjustRectAndBBox(annotation, 18, 20);
         contentStream.setMiterLimit(4);
@@ -222,19 +203,19 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
         float width = bbox.getWidth();
         float height = bbox.getHeight();
         contentStream.addRect(1, 1, width - 2, height - 2);
-        contentStream.moveTo(width / 4,         height / 7 * 2);
+        contentStream.moveTo(width / 4, height / 7 * 2);
         contentStream.lineTo(width * 3 / 4 - 1, height / 7 * 2);
-        contentStream.moveTo(width / 4,         height / 7 * 3);
+        contentStream.moveTo(width / 4, height / 7 * 3);
         contentStream.lineTo(width * 3 / 4 - 1, height / 7 * 3);
-        contentStream.moveTo(width / 4,         height / 7 * 4);
+        contentStream.moveTo(width / 4, height / 7 * 4);
         contentStream.lineTo(width * 3 / 4 - 1, height / 7 * 4);
-        contentStream.moveTo(width / 4,         height / 7 * 5);
+        contentStream.moveTo(width / 4, height / 7 * 5);
         contentStream.lineTo(width * 3 / 4 - 1, height / 7 * 5);
         contentStream.fillAndStroke();
     }
 
     private void drawCircles(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+            throws IOException
     {
         PDRectangle bbox = adjustRectAndBBox(annotation, 20, 20);
 
@@ -278,7 +259,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
     }
 
     private void drawInsert(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+            throws IOException
     {
         PDRectangle bbox = adjustRectAndBBox(annotation, 17, 20);
 
@@ -293,7 +274,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
     }
 
     private void drawHelp(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+            throws IOException
     {
         PDRectangle bbox = adjustRectAndBBox(annotation, 20, 20);
 
@@ -326,7 +307,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
 
         // we get the shape of an Helvetica bold "?" and use that one.
         // Adobe uses a different font (which one?), or created the shape from scratch.
-        Path path = PDType1Font.HELVETICA_BOLD.getPath("question");
+        Path path = Standard14Fonts.getGlyphPath(FontName.HELVETICA_BOLD, "question");
         addPath(contentStream, path);
         contentStream.restoreGraphicsState();
         // draw the outer circle counterclockwise to fill area between circle and "?"
@@ -335,7 +316,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
     }
 
     private void drawParagraph(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+            throws IOException
     {
         PDRectangle bbox = adjustRectAndBBox(annotation, 20, 20);
 
@@ -368,7 +349,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
 
         // we get the shape of an Helvetica "?" and use that one.
         // Adobe uses a different font (which one?), or created the shape from scratch.
-        Path path = PDType1Font.HELVETICA.getPath("paragraph");
+        Path path = Standard14Fonts.getGlyphPath(FontName.HELVETICA, "paragraph");
         addPath(contentStream, path);
         contentStream.restoreGraphicsState();
         contentStream.fillAndStroke();
@@ -377,7 +358,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
     }
 
     private void drawNewParagraph(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+            throws IOException
     {
         adjustRectAndBBox(annotation, 13, 20);
 
@@ -396,18 +377,20 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
         // values gathered by trial and error
         contentStream.transform(Matrix.getScaleInstance(0.001f * 4, 0.001f * 4));
         contentStream.transform(Matrix.getTranslateInstance(200, 0));
-        addPath(contentStream, PDType1Font.HELVETICA_BOLD.getPath("N"));
+        addPath(contentStream,
+                Standard14Fonts.getGlyphPath(FontName.HELVETICA_BOLD, "N"));
         contentStream.transform(Matrix.getTranslateInstance(1300, 0));
-        addPath(contentStream, PDType1Font.HELVETICA_BOLD.getPath("P"));
+        addPath(contentStream,
+                Standard14Fonts.getGlyphPath(FontName.HELVETICA_BOLD, "P"));
         contentStream.fill();
     }
 
     private void drawCrossHairs(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+            throws IOException
     {
-        List<Number> fontMatrix = PDType1Font.SYMBOL.getFontBoxFont().getFontMatrix();
-        float xScale = (Float) fontMatrix.get(0);
-        float yScale = (Float) fontMatrix.get(3);
+        List<Number> fontMatrix = new PDType1Font(FontName.SYMBOL).getFontBoxFont().getFontMatrix();
+        float xScale = (float) fontMatrix.get(0);
+        float yScale = (float) fontMatrix.get(3);
 
         PDRectangle bbox = adjustRectAndBBox(annotation, 20, 20);
 
@@ -423,13 +406,13 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
 
         // we get the shape of a Symbol crosshair (0x2295) and use that one.
         // Adobe uses a different font (which one?), or created the shape from scratch.
-        Path path = PDType1Font.SYMBOL.getPath("circleplus");
+        Path path = Standard14Fonts.getGlyphPath(FontName.SYMBOL, "circleplus");
         addPath(contentStream, path);
         contentStream.fillAndStroke();
     }
 
     private void drawUpArrow(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+                 throws IOException
     {
         adjustRectAndBBox(annotation, 17, 20);
 
@@ -449,7 +432,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
     }
 
     private void drawUpLeftArrow(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+                 throws IOException
     {
         adjustRectAndBBox(annotation, 17, 17);
 
@@ -471,7 +454,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
     }
 
     private void drawRightArrow(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+            throws IOException
     {
         PDRectangle bbox = adjustRectAndBBox(annotation, 20, 20);
 
@@ -512,7 +495,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
     }
 
     private void drawComment(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+                 throws IOException
     {
         adjustRectAndBBox(annotation, 18, 18);
 
@@ -562,7 +545,7 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
     }
 
     private void drawKey(PDAnnotationText annotation, final PDAppearanceContentStream contentStream)
-        throws IOException
+                 throws IOException
     {
         adjustRectAndBBox(annotation, 13, 18);
 
@@ -616,22 +599,43 @@ public class PDTextAppearanceHandler extends PDAbstractAppearanceHandler
         contentStream.setLineCapStyle(0);
         contentStream.setLineWidth(0.59f); // value from Adobe
 
-        List<Number> fontMatrix = PDType1Font.ZAPF_DINGBATS.getFontBoxFont().getFontMatrix();
-        float xScale = (Float) fontMatrix.get(0);
-        float yScale = (Float) fontMatrix.get(3);
+        List<Number> fontMatrix = new PDType1Font(FontName.ZAPF_DINGBATS).getFontBoxFont().getFontMatrix();
+        float xScale = (float) fontMatrix.get(0);
+        float yScale = (float) fontMatrix.get(3);
         contentStream.transform(Matrix.getScaleInstance(xScale * min / 0.8f, yScale * min / 0.8f));
         contentStream.transform(Matrix.getTranslateInstance(0, ty));
 
         // we get the shape of a Zapf Dingbats glyph and use that one.
         // Adobe uses a different font (which one?), or created the shape from scratch.
-        Path path = PDType1Font.ZAPF_DINGBATS.getPath(glyphName);
+        Path path = Standard14Fonts.getGlyphPath(FontName.ZAPF_DINGBATS, glyphName);
         addPath(contentStream, path);
         contentStream.fillAndStroke();
     }
 
-    private void addPath(final PDAppearanceContentStream contentStream, Path path) throws IOException
+    private void addPath(PDAppearanceContentStream stream, Path path) throws IOException
     {
-        // TODO: PdfBox-Android Can't retrieve segments from an Android Path
+        // The glyphs use font coordinates (typically 1000 units per em).
+        PathMeasure measure = new PathMeasure(path, true);
+        float[] point = new float[2];
+        do
+        {
+            float length = measure.getLength();
+            if (length == 0 || !measure.getPosTan(0, point, null))
+            {
+                continue;
+            }
+            stream.moveTo(point[0], point[1]);
+            int steps = Math.min(4096, Math.max(2, (int) Math.ceil(length / 4)));
+            for (int i = 1; i < steps; i++)
+            {
+                if (measure.getPosTan(length * i / steps, point, null))
+                {
+                    stream.lineTo(point[0], point[1]);
+                }
+            }
+            stream.closePath();
+        }
+        while (measure.nextContour());
     }
 
     @Override

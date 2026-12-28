@@ -33,12 +33,14 @@ import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNumber;
+import com.tom_roush.pdfbox.cos.COSStream;
 import com.tom_roush.pdfbox.filter.DecodeOptions;
+import com.tom_roush.pdfbox.filter.FlateFilterDecoderStream;
 import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
-import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceCMYK;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDICCBased;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDJPXColorSpace;
 import com.tom_roush.pdfbox.util.GraphicsUtil;
 
@@ -53,6 +55,23 @@ final class SampledImageReader
 
     private SampledImageReader()
     {
+    }
+
+    private static InputStream openSamples(PDImage image, DecodeOptions options) throws IOException
+    {
+        // A plain Flate image can be inflated one row at a time. The general filter chain
+        // materializes all decoded samples, even when only a small region is requested.
+        if (image instanceof PDImageXObject)
+        {
+            COSStream stream = ((PDImageXObject) image).getCOSObject();
+            COSBase filter = stream.getFilters();
+            if ((COSName.FLATE_DECODE.equals(filter) || COSName.FLATE_DECODE_ABBREVIATION.equals(filter)) &&
+                !stream.containsKey(COSName.DECODE_PARMS) && !stream.containsKey(COSName.DP))
+            {
+                return new FlateFilterDecoderStream(stream.createRawInputStream());
+            }
+        }
+        return image.createInputStream(options);
     }
 
     /**
@@ -76,7 +95,7 @@ final class SampledImageReader
         int transparent = decode[0] < decode[1] ? 1 : 0;
         byte[] row = new byte[(width + 7) / 8];
         int[] pixels = new int[width];
-        try (InputStream input = pdImage.createInputStream())
+        try (InputStream input = openSamples(pdImage, DecodeOptions.DEFAULT))
         {
             for (int y = 0; y < height; y++)
             {
@@ -102,6 +121,77 @@ final class SampledImageReader
     public static Bitmap getRGBImage(PDImage pdImage, COSArray colorKey) throws IOException
     {
         return getRGBImage(pdImage, null, 1, colorKey);
+    }
+
+    static RawImageRaster getRawRaster(PDImage image) throws IOException
+    {
+        if (image.isEmpty())
+        {
+            throw new IOException("Image stream is empty");
+        }
+        int width = image.getWidth();
+        int height = image.getHeight();
+        int bits = image.getBitsPerComponent();
+        PDColorSpace space = image.getColorSpace();
+        int components = space.getNumberOfComponents();
+        String suffix = image.getSuffix();
+        if (("jpg".equals(suffix) || "jpx".equals(suffix)) &&
+            (bits != 8 || components != 1 && components != 3))
+        {
+            throw new IOException("Codec cannot return original image components");
+        }
+        if ("jpg".equals(suffix))
+        {
+            Bitmap bitmap = decodeJPEG(image, null, 1);
+            try
+            {
+                width = bitmap.getWidth();
+                height = bitmap.getHeight();
+                RawImageRaster raster = new RawImageRaster(width, height, space, bits);
+                int[] row = new int[width];
+                byte[] samples = raster.getData();
+                int pos = 0;
+                for (int y = 0; y < height; y++)
+                {
+                    bitmap.getPixels(row, 0, width, 0, y, width, 1);
+                    for (int pixel : row)
+                    {
+                        samples[pos++] = (byte) Color.red(pixel);
+                        if (components == 3)
+                        {
+                            samples[pos++] = (byte) Color.green(pixel);
+                            samples[pos++] = (byte) Color.blue(pixel);
+                        }
+                    }
+                }
+                return raster;
+            }
+            finally
+            {
+                bitmap.recycle();
+            }
+        }
+        try (InputStream input = openSamples(image, DecodeOptions.DEFAULT))
+        {
+            RawImageRaster raster = new RawImageRaster(width, height, space, bits);
+            if (IOUtils.populateBuffer(input, raster.getData()) != raster.getData().length)
+            {
+                throw new IOException("Truncated image raster");
+            }
+            return raster;
+        }
+    }
+
+    static Bitmap getRawImage(PDImage image) throws IOException
+    {
+        PDColorSpace space = image.getColorSpace();
+        if (image.getBitsPerComponent() > 8 ||
+            space != PDDeviceGray.INSTANCE && space != PDDeviceRGB.INSTANCE &&
+            !(space instanceof PDJPXColorSpace))
+        {
+            return null;
+        }
+        return getRGBImage(image, null);
     }
 
     private static Rect clipRegion(int width, int height, Rect region, int subsampling)
@@ -158,13 +248,20 @@ final class SampledImageReader
         int height = 1 + (clipped.height() - 1) / subsampling;
         GraphicsUtil.checkBitmapDimensions(width, height);
 
-        if ("jpg".equals(pdImage.getSuffix()))
+        String suffix = pdImage.getSuffix();
+        if ("jpg".equals(suffix))
         {
-            return readJPEG(pdImage, region, subsampling);
+            return applyJPEGColorSpace(pdImage, decodeJPEG(pdImage, region, subsampling), colorKey);
         }
 
         PDColorSpace colorSpace = pdImage.getColorSpace();
         int components = colorSpace.getNumberOfComponents();
+        if ("jpx".equals(suffix) && components != 1 && components != 3)
+        {
+            // The Android JPEG 2000 decoder exposes an RGB bitmap, even for CMYK input.
+            colorSpace = PDDeviceRGB.INSTANCE;
+            components = 3;
+        }
         int bits = pdImage.getBitsPerComponent();
         if (components <= 0 || components > 32 ||
             bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16)
@@ -178,14 +275,16 @@ final class SampledImageReader
         }
         float[] ranges = colorKey != null && colorKey.size() >= components * 2 ?
             colorKey.toFloatArray() : null;
-        boolean direct = bits == 8 && ranges == null &&
+        boolean direct = (bits == 8 || bits == 16) && ranges == null &&
             Arrays.equals(decode, colorSpace.getDefaultDecode(bits));
-        boolean rgb = direct && (colorSpace == PDDeviceRGB.INSTANCE || colorSpace instanceof PDJPXColorSpace);
-        boolean gray = direct && colorSpace == PDDeviceGray.INSTANCE;
-        boolean cmyk = direct && colorSpace == PDDeviceCMYK.INSTANCE;
+        boolean rgb = bits == 8 && direct && (colorSpace == PDDeviceRGB.INSTANCE || colorSpace instanceof PDJPXColorSpace ||
+            colorSpace instanceof PDICCBased && ((PDICCBased) colorSpace).isSRGB());
+        boolean gray = bits == 8 && direct && colorSpace == PDDeviceGray.INSTANCE;
+        boolean rgb16 = bits == 16 && direct && colorSpace == PDDeviceRGB.INSTANCE;
+        boolean gray16 = bits == 16 && direct && colorSpace == PDDeviceGray.INSTANCE;
         DecodeOptions options = new DecodeOptions(subsampling);
         options.setSourceRegion(clipped);
-        try (InputStream input = pdImage.createInputStream(options))
+        try (InputStream input = openSamples(pdImage, options))
         {
             int inputWidth = pdImage.getWidth();
             if (options.isFilterSubsampled())
@@ -227,13 +326,16 @@ final class SampledImageReader
                         int value = row[offset] & 255;
                         pixels[x] = Color.rgb(value, value, value);
                     }
-                    else if (cmyk)
+                    else if (rgb16)
                     {
-                        // Same conversion as PDDeviceCMYK without allocating a float array per pixel.
-                        int k = 255 - (row[offset + 3] & 255);
-                        pixels[x] = Color.rgb(((255 - (row[offset] & 255)) * k + 127) / 255,
-                            ((255 - (row[offset + 1] & 255)) * k + 127) / 255,
-                            ((255 - (row[offset + 2] & 255)) * k + 127) / 255);
+                        int index = offset * 2;
+                        pixels[x] = Color.rgb(channel16(row, index), channel16(row, index + 2),
+                            channel16(row, index + 4));
+                    }
+                    else if (gray16)
+                    {
+                        int value = channel16(row, offset * 2);
+                        pixels[x] = Color.rgb(value, value, value);
                     }
                     else if (palette != null)
                     {
@@ -261,7 +363,8 @@ final class SampledImageReader
         }
     }
 
-    private static Bitmap readJPEG(PDImage image, Rect region, int subsampling) throws IOException
+    private static Bitmap decodeJPEG(PDImage image, Rect region, int subsampling)
+        throws IOException
     {
         // DCTFilter passes the compressed bytes through. Stop before it to avoid copying
         // the entire JPEG. Check the JPEG header independently of the PDF dictionary.
@@ -282,6 +385,7 @@ final class SampledImageReader
             (int) Math.ceil((double) options.outHeight / options.inSampleSize));
 
         options.inJustDecodeBounds = false;
+        options.inMutable = true;
         try (InputStream input = image.createInputStream(DCT_FILTERS))
         {
             Bitmap bitmap = BitmapFactory.decodeStream(input, null, options);
@@ -289,8 +393,71 @@ final class SampledImageReader
             {
                 throw new IOException("Cannot decode JPEG image");
             }
-            return sampleBitmap(bitmap, region, subsampling);
+            Bitmap sampled = sampleBitmap(bitmap, region, subsampling);
+            if (sampled != bitmap)
+            {
+                bitmap.recycle();
+            }
+            return sampled;
         }
+    }
+
+    private static Bitmap applyJPEGColorSpace(PDImage image, Bitmap bitmap, COSArray colorKey)
+        throws IOException
+    {
+        PDColorSpace space;
+        try
+        {
+            space = image.getColorSpace();
+        }
+        catch (IOException ex)
+        {
+            // A self-contained JPEG can still be displayed if the PDF omitted its ColorSpace.
+            return bitmap;
+        }
+        int components = space.getNumberOfComponents();
+        // BitmapFactory has already converted CMYK JPEGs to RGB. The original four samples
+        // are unavailable and their (usually inverted) Decode array no longer applies.
+        if (components != 1 && components != 3)
+        {
+            return bitmap;
+        }
+        float[] decode = getDecodeArray(image, space, 8);
+        float[] ranges = colorKey != null && colorKey.size() >= components * 2 ?
+            colorKey.toFloatArray() : null;
+        if (ranges == null && Arrays.equals(decode, space.getDefaultDecode(8)) &&
+            (space == PDDeviceGray.INSTANCE || space == PDDeviceRGB.INSTANCE ||
+                space instanceof PDICCBased && ((PDICCBased) space).isSRGB()))
+        {
+            return bitmap;
+        }
+        if (!bitmap.isMutable())
+        {
+            bitmap = bitmap.copy(Bitmap.Config.ARGB_8888, true);
+        }
+        if (ranges != null)
+        {
+            bitmap.setHasAlpha(true);
+        }
+        int[] row = new int[bitmap.getWidth()];
+        byte[] samples = new byte[components];
+        float[] values = new float[components];
+        for (int y = 0; y < bitmap.getHeight(); y++)
+        {
+            bitmap.getPixels(row, 0, row.length, 0, y, row.length, 1);
+            for (int x = 0; x < row.length; x++)
+            {
+                samples[0] = (byte) Color.red(row[x]);
+                if (components == 3)
+                {
+                    samples[1] = (byte) Color.green(row[x]);
+                    samples[2] = (byte) Color.blue(row[x]);
+                }
+                row[x] = readPixel(samples, 0, 8, values, decode, ranges, space);
+            }
+            bitmap.setPixels(row, 0, row.length, 0, y, row.length, 1);
+        }
+        return bitmap;
     }
 
     private static int readPixel(byte[] row, int offset, int bits, float[] values, float[] decode,
@@ -322,6 +489,12 @@ final class SampledImageReader
     private static int channel(float value)
     {
         return Math.max(0, Math.min(255, Math.round(value * 255)));
+    }
+
+    private static int channel16(byte[] row, int offset)
+    {
+        int sample = ((row[offset] & 255) << 8) | (row[offset + 1] & 255);
+        return (sample + 128) / 257;
     }
 
     private static float[] getDecodeArray(PDImage pdImage, PDColorSpace colorSpace, int bits)

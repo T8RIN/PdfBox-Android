@@ -16,19 +16,17 @@
  */
 package com.tom_roush.pdfbox.pdmodel.fdf;
 
-import android.util.Log;
-
+import com.tom_roush.harmony.awt.AWTColor;
 import java.io.IOException;
 
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 
-import com.tom_roush.harmony.awt.AWTColor;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-
 import org.w3c.dom.Element;
 
 /**
@@ -39,6 +37,7 @@ import org.w3c.dom.Element;
  */
 public class FDFAnnotationPolygon extends FDFAnnotation
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FDFAnnotationPolygon.class);
     /**
      * COS Model value for SubType entry.
      */
@@ -100,7 +99,7 @@ public class FDFAnnotationPolygon extends FDFAnnotation
         }
         catch (XPathExpressionException e)
         {
-            Log.d("PdfBox-Android", "Error while evaluating XPath expression for polygon vertices");
+            LOG.debug("Error while evaluating XPath expression for polygon vertices", e);
         }
     }
 
@@ -109,7 +108,7 @@ public class FDFAnnotationPolygon extends FDFAnnotation
      *
      * @param vertices array of floats [x1, y1, x2, y2, ...] vertex coordinates in default user space.
      */
-    public void setVertices(float[] vertices)
+    public final void setVertices(float[] vertices)
     {
         COSArray newVertices = new COSArray();
         newVertices.setFloatArray(vertices);
@@ -123,15 +122,8 @@ public class FDFAnnotationPolygon extends FDFAnnotation
      */
     public float[] getVertices()
     {
-        COSArray array = (COSArray) annot.getDictionaryObject(COSName.VERTICES);
-        if (array != null)
-        {
-            return array.toFloatArray();
-        }
-        else
-        {
-            return null; // Should never happen as this is a required item
-        }
+        COSArray array = annot.getCOSArray(COSName.VERTICES);
+        return array != null ? array.toFloatArray() : null;
     }
 
     /**

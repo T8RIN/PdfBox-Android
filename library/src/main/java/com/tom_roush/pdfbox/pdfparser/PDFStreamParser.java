@@ -16,14 +16,13 @@
  */
 package com.tom_roush.pdfbox.pdfparser;
 
-import android.util.Log;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.contentstream.PDContentStream;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
@@ -33,10 +32,7 @@ import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNull;
 import com.tom_roush.pdfbox.cos.COSNumber;
-import com.tom_roush.pdfbox.cos.COSStream;
-import com.tom_roush.pdfbox.io.RandomAccessBuffer;
-import com.tom_roush.pdfbox.pdmodel.common.PDStream;
-import com.tom_roush.pdfbox.util.Charsets;
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
 
 /**
  * This will parse a PDF byte stream and extract operands and such.
@@ -45,7 +41,10 @@ import com.tom_roush.pdfbox.util.Charsets;
  */
 public class PDFStreamParser extends BaseParser
 {
-    private final List<Object> streamObjects = new ArrayList<Object>( 100 );
+    /**
+     * Log instance.
+     */
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDFStreamParser.class);
 
     // Pattern to match numbers (integers or decimals). Safe from ReDoS: no overlapping quantifiers
     // or character classes that cause backtracking. The optional decimal group is explicit and bounded.
@@ -58,40 +57,12 @@ public class PDFStreamParser extends BaseParser
     /**
      * Constructor.
      *
-     * @param stream The stream to parse.
-     * @throws IOException If there is an error initializing the stream.
-     *
-     * @deprecated Use {@link PDFStreamParser#PDFStreamParser(PDContentStream)} instead.
-     */
-    @Deprecated
-    public PDFStreamParser(PDStream stream) throws IOException
-    {
-        super(new InputStreamSource(stream.createInputStream()));
-    }
-
-    /**
-     * Constructor.
-     *
-     * @param stream The stream to parse.
-     * @throws IOException If there is an error initializing the stream.
-     *
-     * @deprecated Use {@link PDFStreamParser#PDFStreamParser(PDContentStream)} instead.
-     */
-    @Deprecated
-    public PDFStreamParser(COSStream stream) throws IOException
-    {
-        super(new InputStreamSource(stream.createInputStream()));
-    }
-
-    /**
-     * Constructor.
-     *
-     * @param contentStream The content stream to parse.
+     * @param pdContentstream The content stream to parse.
      * @throws IOException If there is an error initializing the stream.
      */
-    public PDFStreamParser(PDContentStream contentStream) throws IOException
+    public PDFStreamParser(PDContentStream pdContentstream) throws IOException
     {
-        super(new InputStreamSource(contentStream.getContents()));
+        super(pdContentstream.getContentsForStreamParsing());
     }
 
     /**
@@ -101,31 +72,23 @@ public class PDFStreamParser extends BaseParser
      */
     public PDFStreamParser(byte[] bytes)
     {
-        super(new RandomAccessSource(new RandomAccessBuffer(bytes)));
+        super(new RandomAccessReadBuffer(bytes));
     }
 
     /**
-     * This will parse all the tokens in the stream. This will close the stream when it is finished
-     * parsing. You can then access these with {@link #getTokens() getTokens()}.
+     * This will parse all the tokens in the stream. This will close the stream when it is finished parsing.
      *
+     * @return All of the tokens in the stream.
      * @throws IOException If there is an error while parsing the stream.
      */
-    public void parse() throws IOException
+    public List<Object> parse() throws IOException
     {
+        List<Object> streamObjects = new ArrayList<>(100);
         Object token;
         while( (token = parseNextToken()) != null )
         {
             streamObjects.add( token );
         }
-    }
-
-    /**
-     * This will get the tokens that were parsed from the stream by the {@link #parse() parse()} method.
-     *
-     * @return All of the tokens in the stream.
-     */
-    public List<Object> getTokens()
-    {
         return streamObjects;
     }
 
@@ -138,39 +101,39 @@ public class PDFStreamParser extends BaseParser
      */
     public Object parseNextToken() throws IOException
     {
-        if (seqSource.isClosed())
+        if (source.isClosed())
         {
             return null;
         }
         skipSpaces();
-        if (seqSource.isEOF())
+        if (source.isEOF())
         {
             close();
             return null;
         }
-        char c = (char) seqSource.peek();
+        char c = (char) source.peek();
         switch (c)
         {
             case '<':
                 // pull off first left bracket
-                int leftBracket = seqSource.read();
+                source.read();
 
                 // check for second left bracket
-                c = (char) seqSource.peek();
+                c = (char) source.peek();
 
                 // put back first bracket
-                seqSource.unread(leftBracket);
+                source.rewind(1);
 
                 if (c == '<')
                 {
                     try
                     {
-                        return parseCOSDictionary();
+                        return parseCOSDictionary(true);
                     }
                     catch (IOException exception)
                     {
-                        Log.w("PdfBox-Android", "Stop reading invalid dictionary from content stream at offset "
-                                + seqSource.getPosition());
+                        LOG.warn("Stop reading invalid dictionary from content stream at offset "
+                                + source.getPosition());
                         close();
                         return null;
                     }
@@ -187,8 +150,8 @@ public class PDFStreamParser extends BaseParser
                 }
                 catch (IOException exception)
                 {
-                    Log.w("PdfBox-Android", "Stop reading invalid array from content stream at offset "
-                            + seqSource.getPosition());
+                    LOG.warn("Stop reading invalid array from content stream at offset "
+                            + source.getPosition());
                     close();
                     return null;
                 }
@@ -241,23 +204,24 @@ public class PDFStreamParser extends BaseParser
                  * allow 1 "." and "-" and "+" at start of number. */
                 StringBuilder buf = new StringBuilder();
                 buf.append( c );
-                seqSource.read();
+                source.read();
 
                 // Ignore double negative (this is consistent with Adobe Reader)
-                if (c == '-' && seqSource.peek() == c)
+                if (c == '-' && source.peek() == c)
                 {
-                    seqSource.read();
+                    source.read();
                 }
 
                 boolean dotNotRead = c != '.';
-                while( Character.isDigit(c = (char) seqSource.peek()) || dotNotRead && c == '.' || c == '-')
+                while (Character.isDigit(c = (char) source.peek()) || dotNotRead && c == '.'
+                        || c == '-')
                 {
                     if (c != '-')
                     {
                         // PDFBOX-4064: ignore "-" in the middle of a number
                         buf.append(c);
                     }
-                    seqSource.read();
+                    source.read();
 
                     if (dotNotRead && c == '.')
                     {
@@ -268,7 +232,7 @@ public class PDFStreamParser extends BaseParser
                 if ("+".equals(s))
                 {
                     // PDFBOX-5906
-                    Log.w("PdfBox-Android", "isolated '+' is ignored");
+                    LOG.warn("isolated '+' is ignored");
                     return COSNull.NULL;
                 }
                 return COSNumber.get(s);
@@ -282,53 +246,52 @@ public class PDFStreamParser extends BaseParser
                     {
                         // PDFBOX-6038
                         throw new IOException("Nested '" + OperatorName.BEGIN_INLINE_IMAGE +
-                                "' operator not allowed at offset " + seqSource.getPosition() + ", first: " + inlineOffset);
+                                "' operator not allowed at offset " + source.getPosition() + ", first: " + inlineOffset);
                     }
                     else
                     {
-                        inlineOffset = seqSource.getPosition();
+                        inlineOffset = source.getPosition();
                     }
                     COSDictionary imageParams = new COSDictionary();
-                    beginImageOP.setImageParameters(imageParams);
+                    beginImageOP.setImageParameters( imageParams );
                     Object nextToken = null;
-                    while ((nextToken = parseNextToken()) instanceof COSName)
+                    while( (nextToken = parseNextToken()) instanceof COSName )
                     {
                         Object value = parseNextToken();
                         if (!(value instanceof COSBase))
                         {
-                            Log.w("PdfBox-Android", "Unexpected token in inline image dictionary at offset " +
-                                    (seqSource.isClosed() ? "EOF" : seqSource.getPosition()));
+                            LOG.warn("Unexpected token in inline image dictionary at offset " +
+                                    (source.isClosed() ? "EOF" : source.getPosition()));
                             break;
                         }
-                        imageParams.setItem((COSName) nextToken, (COSBase) value);
-                        inlineImageDepth--;
+                        imageParams.setItem( (COSName)nextToken, (COSBase)value );
                     }
-                    // final token will be the image data, maybe??
+                    //final token will be the image data, maybe??
                     if (nextToken instanceof Operator)
                     {
                         Operator imageData = (Operator) nextToken;
-                        if (imageData.getImageData() == null
-                            || imageData.getImageData().length == 0)
+                        if (imageData.getImageData() == null || imageData.getImageData().length == 0)
                         {
-                            Log.w("PdfBox-Android", "empty inline image at stream offset "
-                                    + (seqSource.isClosed() ? "EOF" : seqSource.getPosition()));
+                            LOG.warn("empty inline image at stream offset " +
+                                    (source.isClosed() ? "EOF" : source.getPosition()));
                         }
                         beginImageOP.setImageData(imageData.getImageData());
+                        inlineImageDepth--;
                     }
                     else
                     {
-                        Log.w("PdfBox-Android", "nextToken " + nextToken + " at position " +
-                                (seqSource.isClosed() ? "EOF" : seqSource.getPosition()) +
+                        LOG.warn("nextToken " + nextToken + " at position " +
+                                (source.isClosed() ? "EOF" : source.getPosition()) +
                                 ", expected " + OperatorName.BEGIN_INLINE_IMAGE_DATA + "?!");
                     }
                 }
                 return beginImageOP;
             case 'I':
                 //Special case for ID operator
-                String id = Character.toString((char) seqSource.read()) + (char) seqSource.read();
+                String id = Character.toString((char) source.read()) + (char) source.read();
                 if (!id.equals(OperatorName.BEGIN_INLINE_IMAGE_DATA))
                 {
-                    long currentPosition = seqSource.getPosition();
+                    long currentPosition = source.getPosition();
                     close();
                     throw new IOException( "Error: Expected operator 'ID' actual='" + id +
                             "' at stream offset " + currentPosition);
@@ -338,34 +301,35 @@ public class PDFStreamParser extends BaseParser
                 if (!skipLinebreak() && isWhitespace())
                 {
                     // pull off the whitespace character
-                    seqSource.read();
+                    source.read();
                 }
-                int lastByte = seqSource.read();
-                int currentByte = seqSource.read();
+                int lastByte = source.read();
+                int currentByte = source.read();
                 // PDF spec is kinda unclear about this. Should a whitespace
                 // always appear before EI? Not sure, so that we just read
                 // until EI<whitespace>.
                 // Be aware not all kind of whitespaces are allowed here. see PDFBOX-1561
                 while( !(lastByte == 'E' &&
-                    currentByte == 'I' &&
-                    hasNextSpaceOrReturn() &&
-                    hasNoFollowingBinData(seqSource)) &&
-                    !seqSource.isEOF() )
+                         currentByte == 'I' &&
+                         hasNextSpaceOrReturn() &&
+                    hasNoFollowingBinData()) &&
+                    !isEOF())
                 {
                     imageData.write( lastByte );
                     lastByte = currentByte;
-                    currentByte = seqSource.read();
+                    currentByte = source.read();
                 }
                 // the EI operator isn't unread, as it won't be processed anyway
                 Operator beginImageDataOP = Operator
-                    .getOperator(OperatorName.BEGIN_INLINE_IMAGE_DATA);
+                        .getOperator(OperatorName.BEGIN_INLINE_IMAGE_DATA);
                 // save the image data to the operator, so that it can be accessed later
                 beginImageDataOP.setImageData(imageData.toByteArray());
                 return beginImageDataOP;
             case ']':
                 // some ']' around without its previous '['
                 // this means a PDF is somewhat corrupt but we will continue to parse.
-                seqSource.read();
+                source.read();
+
                 // must be a better solution than null...
                 return COSNull.NULL;
             default:
@@ -387,10 +351,10 @@ public class PDFStreamParser extends BaseParser
      * @return <code>true</code> if next bytes are probably printable ASCII
      * characters starting with a PDF operator, otherwise <code>false</code>
      */
-    private boolean hasNoFollowingBinData(SequentialSource pdfSource) throws IOException
+    private boolean hasNoFollowingBinData() throws IOException
     {
         // as suggested in PDFBOX-1164
-        final int readBytes = pdfSource.read(binCharTestArr, 0, MAX_BIN_CHAR_TEST_LENGTH);
+        final int readBytes = source.read(binCharTestArr, 0, MAX_BIN_CHAR_TEST_LENGTH);
         boolean noBinData = true;
         int startOpIdx = -1;
         int endOpIdx = -1;
@@ -413,7 +377,7 @@ public class PDFStreamParser extends BaseParser
                     startOpIdx = bIdx;
                 }
                 else if (startOpIdx != -1 && endOpIdx == -1 &&
-                    (b == 0 || b == 9 || b == 0x20 || b == 0x0a || b == 0x0d))
+                         (b == 0 || b == 9 || b == 0x20 || b == 0x0a || b == 0x0d))
                 {
                     endOpIdx = bIdx;
                 }
@@ -424,7 +388,7 @@ public class PDFStreamParser extends BaseParser
             {
                 // usually, the operator here is Q, sometimes EMC (PDFBOX-2376), S (PDFBOX-3784),
                 // or a number (PDFBOX-5957)
-                s = new String(binCharTestArr, startOpIdx, endOpIdx - startOpIdx, Charsets.US_ASCII);
+                s = new String(binCharTestArr, startOpIdx, endOpIdx - startOpIdx, StandardCharsets.US_ASCII);
                 if (!"Q".equals(s) && !"EMC".equals(s) && !"S".equals(s) &&
                     !NUMBER_PATTERN.matcher(s).find())
                 {
@@ -439,7 +403,7 @@ public class PDFStreamParser extends BaseParser
                 if (endOpIdx == -1)
                 {
                     endOpIdx = MAX_BIN_CHAR_TEST_LENGTH;
-                    s = new String(binCharTestArr, startOpIdx, endOpIdx - startOpIdx, Charsets.US_ASCII);
+                    s = new String(binCharTestArr, startOpIdx, endOpIdx - startOpIdx, StandardCharsets.US_ASCII);
                 }
                 // look for token of 3 chars max or a number
                 if (endOpIdx - startOpIdx > 3 && !NUMBER_PATTERN.matcher(s).find())
@@ -447,12 +411,12 @@ public class PDFStreamParser extends BaseParser
                     noBinData = false; // "operator" too long, assume binary data
                 }
             }
-            pdfSource.unread(binCharTestArr, 0, readBytes);
+            source.rewind(readBytes);
         }
         if (!noBinData)
         {
-            Log.w("PdfBox-Android", "ignoring 'EI' assumed to be in the middle of inline image at stream offset " +
-                    pdfSource.getPosition() + ", s = '" + s + "'");
+            LOG.warn("ignoring 'EI' assumed to be in the middle of inline image at stream offset " +
+                    source.getPosition() + ", s = '" + s + "'");
         }
         return noBinData;
     }
@@ -464,34 +428,33 @@ public class PDFStreamParser extends BaseParser
      *
      * @throws IOException If there is an error reading from the stream.
      */
-    protected String readOperator() throws IOException
+    private String readOperator() throws IOException
     {
         skipSpaces();
 
         //average string size is around 2 and the normal string buffer size is
         //about 16 so lets save some space.
         StringBuilder buffer = new StringBuilder(4);
-        int nextChar = seqSource.peek();
+        int nextChar = source.peek();
         while(
             nextChar != -1 && // EOF
-                !isWhitespace(nextChar) &&
-                !isClosing(nextChar) &&
-                nextChar != '[' &&
-                nextChar != '<' &&
-                nextChar != '(' &&
-                nextChar != '/' &&
+            !isWhitespace(nextChar) &&
+            nextChar != '[' &&
+            nextChar != '<' &&
+            nextChar != '(' &&
+            nextChar != '/' &&
             nextChar != '%' &&
-                (nextChar < '0' ||
-                    nextChar > '9' ) )
+            (nextChar < '0' ||
+             nextChar > '9' ) )
         {
-            char currentChar = (char) seqSource.read();
-            nextChar = seqSource.peek();
+            char currentChar = (char) source.read();
+            nextChar = source.peek();
             buffer.append( currentChar );
             // Type3 Glyph description has operators with a number in the name
             if (currentChar == 'd' && (nextChar == '0' || nextChar == '1') )
             {
-                buffer.append( (char) seqSource.read() );
-                nextChar = seqSource.peek();
+                buffer.append((char) source.read());
+                nextChar = source.peek();
             }
         }
         return buffer.toString();
@@ -511,7 +474,7 @@ public class PDFStreamParser extends BaseParser
      */
     private boolean hasNextSpaceOrReturn() throws IOException
     {
-        return isSpaceOrReturn( seqSource.peek() );
+        return isSpaceOrReturn(source.peek());
     }
 
     /**
@@ -521,9 +484,10 @@ public class PDFStreamParser extends BaseParser
      */
     public void close() throws IOException
     {
-        if (seqSource != null)
+        if (source != null && !source.isClosed())
         {
-            seqSource.close();
+            source.close();
         }
     }
+
 }

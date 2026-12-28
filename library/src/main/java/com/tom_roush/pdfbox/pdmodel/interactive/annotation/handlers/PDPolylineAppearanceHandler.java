@@ -17,20 +17,16 @@
 
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
-
-import com.tom_roush.pdfbox.io.IOUtils;
-import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
-import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
-import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationMarkup;
-import com.tom_roush.pdfbox.util.Matrix;
-
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationPolyline;
+import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import static com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLine.LE_NONE;
+import com.tom_roush.pdfbox.util.Matrix;
 
 /**
  * Handler to generate the polyline annotations appearance.
@@ -38,6 +34,8 @@ import static com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLi
  */
 public class PDPolylineAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDPolylineAppearanceHandler.class);
+
     public PDPolylineAppearanceHandler(PDAnnotation annotation)
     {
         super(annotation);
@@ -51,7 +49,7 @@ public class PDPolylineAppearanceHandler extends PDAbstractAppearanceHandler
     @Override
     public void generateNormalAppearance()
     {
-        PDAnnotationMarkup annotation = (PDAnnotationMarkup) getAnnotation();
+        PDAnnotationPolyline annotation = (PDAnnotationPolyline) getAnnotation();
         PDRectangle rect = annotation.getRectangle();
         if (rect == null)
         {
@@ -92,12 +90,8 @@ public class PDPolylineAppearanceHandler extends PDAbstractAppearanceHandler
         rect.setUpperRightY(Math.max(maxY + ab.width * 10, rect.getUpperRightY()));
         annotation.setRectangle(rect);
 
-        PDAppearanceContentStream cs = null;
-
-        try
+        try (PDAppearanceContentStream cs = getNormalAppearanceAsContentStream())
         {
-            cs = getNormalAppearanceAsContentStream();
-
             boolean hasBackground = cs.setNonStrokingColorOnDemand(annotation.getInteriorColor());
             setOpacity(cs, annotation.getConstantOpacity());
             boolean hasStroke = cs.setStrokingColorOnDemand(color);
@@ -199,11 +193,7 @@ public class PDPolylineAppearanceHandler extends PDAbstractAppearanceHandler
         }
         catch (IOException ex)
         {
-            Log.e("PdfBox-Android", ex.getMessage(), ex);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(cs);
+            LOG.error(ex);
         }
     }
 

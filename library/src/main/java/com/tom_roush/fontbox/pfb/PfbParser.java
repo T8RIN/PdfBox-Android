@@ -16,17 +16,17 @@
  */
 package com.tom_roush.fontbox.pfb;
 
-import android.util.Log;
-import java.io.BufferedInputStream;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Parser for a pfb-file.
@@ -36,6 +36,7 @@ import java.util.Arrays;
  */
 public class PfbParser
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PfbParser.class);
 
     /**
      * the pfb header length.
@@ -80,7 +81,7 @@ public class PfbParser
     private final int[] lengths = new int[3];
 
     // sample (pfb-file)
-    // 00000000 80 01 8b 15  00 00 25 21  50 53 2d 41  64 6f 62 65  
+    // 00000000 80 01 8b 15  00 00 25 21  50 53 2d 41  64 6f 62 65
     //          ......%!PS-Adobe
 
 
@@ -91,19 +92,9 @@ public class PfbParser
      */
     public PfbParser(final String filename) throws IOException
     {
-        BufferedInputStream in = null;
-        try
+        try (InputStream in = new FileInputStream(filename))
         {
-            in = new BufferedInputStream(new FileInputStream(filename), BUFFER_SIZE);
-            byte[] pfb = readFully(in);
-            parsePfb(pfb);
-        }
-        finally
-        {
-            if (in != null)
-            {
-                in.close();
-            }
+            parsePfb(readFully(in));
         }
     }
 
@@ -140,8 +131,8 @@ public class PfbParser
             throw new IOException("PFB header missing");
         }
         // read into segments and keep them
-        List<Integer> typeList = new ArrayList<Integer>(3);
-        List<byte[]> barrList = new ArrayList<byte[]>(3);
+        List<Integer> typeList = new ArrayList<>(3);
+        List<byte[]> barrList = new ArrayList<>(3);
         ByteArrayInputStream in = new ByteArrayInputStream(pfb);
         long total = 0;
         do
@@ -169,9 +160,9 @@ public class PfbParser
             size += in.read() << 8;
             size += in.read() << 16;
             size += in.read() << 24;
-            if (Log.isLoggable("PdfBox-Android", Log.DEBUG))
+            if (LOG.isDebugEnabled())
             {
-                Log.d("PdfBox-Android", "record type: " + recordType + ", segment size: " + size);
+                LOG.debug("record type: " + recordType + ", segment size: " + size);
             }
             if (size < 0)
             {
@@ -216,7 +207,7 @@ public class PfbParser
             }
             byte[] ar = barrList.get(i);
             if (i == typeList.size() - 1 && ar.length < 600 &&
-                    new String(ar, "US-ASCII").contains("cleartomark"))
+                    new String(ar, StandardCharsets.US_ASCII).contains("cleartomark"))
             {
                 cleartomarkSegment = ar;
                 continue;

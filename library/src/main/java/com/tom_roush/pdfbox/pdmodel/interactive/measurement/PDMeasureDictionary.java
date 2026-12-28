@@ -82,7 +82,7 @@ public class PDMeasureDictionary implements COSObjectable
     public String getSubtype()
     {
         return this.getCOSObject().getNameAsString(COSName.SUBTYPE,
-            PDRectlinearMeasureDictionary.SUBTYPE);
+                PDRectlinearMeasureDictionary.SUBTYPE);
     }
 
     /**

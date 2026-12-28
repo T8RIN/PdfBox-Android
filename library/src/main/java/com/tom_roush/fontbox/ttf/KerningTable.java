@@ -16,8 +16,7 @@
  */
 package com.tom_roush.fontbox.ttf;
 
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.IOException;
 
 /**
@@ -28,6 +27,8 @@ import java.io.IOException;
 public class KerningTable extends TTFTable
 {
 
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(KerningTable.class);
+
     /**
      * Tag to identify this table.
      */
@@ -35,9 +36,9 @@ public class KerningTable extends TTFTable
 
     private KerningSubtable[] subtables;
 
-    KerningTable(TrueTypeFont font)
+    KerningTable()
     {
-        super(font);
+        super();
     }
 
     /**
@@ -66,7 +67,7 @@ public class KerningTable extends TTFTable
         }
         else
         {
-            Log.d("PdfBox-Android", "Skipped kerning table due to an unsupported kerning table version: " + version);
+            LOG.debug("Skipped kerning table due to an unsupported kerning table version: " + version);
         }
         if (numSubtables > 0)
         {

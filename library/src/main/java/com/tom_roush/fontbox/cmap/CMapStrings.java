@@ -17,10 +17,9 @@
 
 package com.tom_roush.fontbox.cmap;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-
-import com.tom_roush.fontbox.util.Charsets;
 
 /**
  * Many CMaps are using the same values for the mapped strings. This class provides all common one- and two-byte
@@ -28,12 +27,12 @@ import com.tom_roush.fontbox.util.Charsets;
  */
 public class CMapStrings
 {
-    private static final List<String> twoByteMappings = new ArrayList<String>(256 * 256);
-    private static final List<String> oneByteMappings = new ArrayList<String>(256);
+    private static final List<String> twoByteMappings = new ArrayList<>(256 * 256);
+    private static final List<String> oneByteMappings = new ArrayList<>(256);
 
-    private static final List<Integer> indexValues = new ArrayList<Integer>(256 * 256);
-    private static final List<byte[]> oneByteValues = new ArrayList<byte[]>(256);
-    private static final List<byte[]> twoByteValues = new ArrayList<byte[]>(256 * 256);
+    private static final List<Integer> indexValues = new ArrayList<>(256 * 256);
+    private static final List<byte[]> oneByteValues = new ArrayList<>(256);
+    private static final List<byte[]> twoByteValues = new ArrayList<>(256 * 256);
 
     static
     {
@@ -52,7 +51,7 @@ public class CMapStrings
             for (int j = 0; j < 256; j++)
             {
                 byte[] bytes = { (byte) i, (byte) j };
-                twoByteMappings.add(new String(bytes, Charsets.UTF_16BE));
+                twoByteMappings.add(new String(bytes, StandardCharsets.UTF_16BE));
                 twoByteValues.add(bytes);
                 indexValues.add((i * 256) + j);
             }
@@ -60,7 +59,7 @@ public class CMapStrings
         for (int i = 0; i < 256; i++)
         {
             byte[] bytes = { (byte) i };
-            oneByteMappings.add(new String(bytes, Charsets.ISO_8859_1));
+            oneByteMappings.add(new String(bytes, StandardCharsets.ISO_8859_1));
             oneByteValues.add(bytes);
         }
     }
@@ -78,8 +77,8 @@ public class CMapStrings
         {
             return null;
         }
-        return bytes.length == 1 ? oneByteMappings.get(CMap.toInt(bytes, 1))
-                : twoByteMappings.get(CMap.toInt(bytes, bytes.length));
+        return bytes.length == 1 ? oneByteMappings.get(CMap.toInt(bytes))
+                : twoByteMappings.get(CMap.toInt(bytes));
     }
 
     /**
@@ -96,7 +95,7 @@ public class CMapStrings
         {
             return null;
         }
-        return indexValues.get(CMap.toInt(bytes, bytes.length));
+        return indexValues.get(CMap.toInt(bytes));
     }
 
     /**
@@ -112,7 +111,7 @@ public class CMapStrings
         {
             return null;
         }
-        return bytes.length == 1 ? oneByteValues.get(CMap.toInt(bytes, 1))
-                : twoByteValues.get(CMap.toInt(bytes, 2));
+        return bytes.length == 1 ? oneByteValues.get(CMap.toInt(bytes))
+                : twoByteValues.get(CMap.toInt(bytes));
     }
 }

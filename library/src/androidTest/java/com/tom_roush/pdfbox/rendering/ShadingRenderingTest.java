@@ -5,11 +5,13 @@ import android.graphics.Color;
 
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import java.nio.charset.StandardCharsets;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
 import com.tom_roush.harmony.awt.geom.AffineTransform;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
@@ -27,7 +29,6 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDPattern;
 import com.tom_roush.pdfbox.pdmodel.graphics.pattern.PDShadingPattern;
 import com.tom_roush.pdfbox.pdmodel.graphics.shading.PDShading;
 import com.tom_roush.pdfbox.pdmodel.graphics.shading.PDShadingType1;
-import com.tom_roush.pdfbox.util.Charsets;
 import com.tom_roush.pdfbox.util.Matrix;
 
 import org.junit.Before;
@@ -57,7 +58,7 @@ public class ShadingRenderingTest
             try (OutputStream output = function.createOutputStream())
             {
                 // The two inputs are red and green. Push zero for blue.
-                output.write("{ 0 }".getBytes(Charsets.US_ASCII));
+                output.write("{ 0 }".getBytes(StandardCharsets.US_ASCII));
             }
             PDShadingType1 shading = new PDShadingType1(new COSDictionary());
             shading.setShadingType(1);
@@ -230,7 +231,7 @@ public class ShadingRenderingTest
     {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         document.save(output);
-        try (PDDocument saved = PDDocument.load(output.toByteArray()))
+        try (PDDocument saved = Loader.loadPDF(output.toByteArray()))
         {
             return new PDFRenderer(saved).renderImage(0);
         }

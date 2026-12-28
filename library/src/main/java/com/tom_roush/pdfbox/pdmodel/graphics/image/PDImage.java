@@ -25,6 +25,7 @@ import java.io.InputStream;
 import java.util.List;
 
 import com.tom_roush.pdfbox.cos.COSArray;
+import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.filter.DecodeOptions;
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
 import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
@@ -36,6 +37,9 @@ import com.tom_roush.pdfbox.pdmodel.graphics.color.PDColorSpace;
  */
 public interface PDImage extends COSObjectable
 {
+    @Override
+    COSDictionary getCOSObject();
+
     /**
      * Returns the content of this image as a Bitmap with ARGB_8888.
      * The size of the returned image is the larger of the size of the image itself or its mask. 
@@ -44,12 +48,22 @@ public interface PDImage extends COSObjectable
      */
     Bitmap getImage() throws IOException;
 
-//    WritableRaster getRawRaster() throws IOException; TODO: PdfBox-Android
-
-//    BufferedImage getRawImage() throws IOException; TODO: PdfBox-Android
+    /**
+     * Returns unconverted samples in PDF row order, including packed components and padding.
+     * JPEG and JPEG 2000 are limited to the 8-bit gray or RGB samples available from Android
+     * decoders. If the codec cannot provide the original bands, this method throws IOException.
+     */
+    RawImageRaster getRawRaster() throws IOException;
 
     /**
-     * Returns the content of this image as an AWT buffered image with an (A)RGB colored space. Only
+     * Returns the unmasked DeviceRGB or DeviceGray image in ARGB_8888, or null for a color
+     * space or sample depth that cannot be represented without conversion. Use
+     * {@link #getRawRaster()} to extract the individual sample values.
+     */
+    Bitmap getRawImage() throws IOException;
+
+    /**
+     * Returns the content of this image as an ARGB bitmap. Only
      * the subregion specified is rendered, and is subsampled by advancing the specified amount of
      * rows and columns in the source image for every resulting pixel.
      *

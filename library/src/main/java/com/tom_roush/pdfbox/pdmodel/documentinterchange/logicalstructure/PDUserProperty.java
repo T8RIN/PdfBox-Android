@@ -146,9 +146,9 @@ public class PDUserProperty extends PDDictionaryWrapper
     public String toString()
     {
         return "Name=" + this.getName() +
-            ", Value=" + this.getValue() +
-            ", FormattedValue=" + this.getFormattedValue() +
-            ", Hidden=" + this.isHidden();
+                ", Value=" + this.getValue() +
+                ", FormattedValue=" + this.getFormattedValue() +
+                ", Hidden=" + this.isHidden();
     }
 
 
@@ -189,7 +189,7 @@ public class PDUserProperty extends PDDictionaryWrapper
         final int prime = 31;
         int result = super.hashCode();
         result = prime * result
-            + ((userAttributeObject == null) ? 0 : userAttributeObject.hashCode());
+                + ((userAttributeObject == null) ? 0 : userAttributeObject.hashCode());
         return result;
     }
 

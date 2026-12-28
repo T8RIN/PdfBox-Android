@@ -16,7 +16,6 @@
  */
 package com.tom_roush.pdfbox.text;
 
-import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,6 +31,8 @@ import com.tom_roush.pdfbox.contentstream.operator.markedcontent.BeginMarkedCont
 import com.tom_roush.pdfbox.contentstream.operator.markedcontent.BeginMarkedContentSequenceWithProperties;
 import com.tom_roush.pdfbox.contentstream.operator.markedcontent.DrawObject;
 import com.tom_roush.pdfbox.contentstream.operator.markedcontent.EndMarkedContentSequence;
+import com.tom_roush.pdfbox.contentstream.operator.markedcontent.MarkedContentPoint;
+import com.tom_roush.pdfbox.contentstream.operator.markedcontent.MarkedContentPointWithProperties;
 
 /**
  * This is an stream engine to extract the marked content of a pdf.
@@ -41,14 +42,14 @@ import com.tom_roush.pdfbox.contentstream.operator.markedcontent.EndMarkedConten
 public class PDFMarkedContentExtractor extends LegacyPDFStreamEngine
 {
     private boolean suppressDuplicateOverlappingText = true;
-    private final List<PDMarkedContent> markedContents = new ArrayList<PDMarkedContent>();
-    private final Deque<PDMarkedContent> currentMarkedContents = new ArrayDeque<PDMarkedContent>();
-    private final Map<String, List<TextPosition>> characterListMapping = new HashMap<String, List<TextPosition>>();
+    private final List<PDMarkedContent> markedContents = new ArrayList<>();
+    private final Deque<PDMarkedContent> currentMarkedContents = new ArrayDeque<>();
+    private final Map<String, List<TextPosition>> characterListMapping = new HashMap<>();
 
     /**
-     * Instantiate a new PDFTextStripper object.
+     * Instantiate a new PDFMarkedContentExtractor object.
      */
-    public PDFMarkedContentExtractor() throws IOException
+    public PDFMarkedContentExtractor()
     {
         this(null);
     }
@@ -58,14 +59,14 @@ public class PDFMarkedContentExtractor extends LegacyPDFStreamEngine
      *
      * @param encoding The encoding that the output will be written in.
      */
-    public PDFMarkedContentExtractor(String encoding) throws IOException
+    public PDFMarkedContentExtractor(String encoding)
     {
-        addOperator(new BeginMarkedContentSequenceWithProperties());
-        addOperator(new BeginMarkedContentSequence());
-        addOperator(new EndMarkedContentSequence());
-        addOperator(new DrawObject());
-        // todo: DP - Marked Content Point
-        // todo: MP - Marked Content Point with Properties
+        addOperator(new BeginMarkedContentSequenceWithProperties(this));
+        addOperator(new BeginMarkedContentSequence(this));
+        addOperator(new EndMarkedContentSequence(this));
+        addOperator(new DrawObject(this));
+        addOperator(new MarkedContentPoint(this));
+        addOperator(new MarkedContentPointWithProperties(this));
     }
 
     /**
@@ -88,7 +89,6 @@ public class PDFMarkedContentExtractor extends LegacyPDFStreamEngine
     {
         this.suppressDuplicateOverlappingText = suppressDuplicateOverlappingText;
     }
-
 
     /**
      * This will determine of two floating point numbers are within a specified variance.
@@ -131,6 +131,13 @@ public class PDFMarkedContentExtractor extends LegacyPDFStreamEngine
         }
     }
 
+    @Override
+    public void markedContentPoint(COSName tag, COSDictionary properties)
+    {
+        // Nothing happens here yet. If you know anything useful that should happen, please tell us.
+        super.markedContentPoint(tag, properties);
+    }
+
     public void xobject(PDXObject xobject)
     {
         if (!this.currentMarkedContents.isEmpty())
@@ -156,12 +163,8 @@ public class PDFMarkedContentExtractor extends LegacyPDFStreamEngine
             String textCharacter = text.getUnicode();
             float textX = text.getX();
             float textY = text.getY();
-            List<TextPosition> sameTextCharacters = this.characterListMapping.get( textCharacter );
-            if( sameTextCharacters == null )
-            {
-                sameTextCharacters = new ArrayList<TextPosition>();
-                this.characterListMapping.put( textCharacter, sameTextCharacters );
-            }
+            List<TextPosition> sameTextCharacters =
+                    this.characterListMapping.computeIfAbsent(textCharacter, k -> new ArrayList<>());
 
             // RDD - Here we compute the value that represents the end of the rendered
             // text.  This value is used to determine whether subsequent text rendered
@@ -183,11 +186,11 @@ public class PDFMarkedContentExtractor extends LegacyPDFStreamEngine
                 float charY = sameTextCharacter.getY();
                 //only want to suppress
                 if( charCharacter != null &&
-                    //charCharacter.equals( textCharacter ) &&
-                    within( charX, textX, tolerance ) &&
-                    within( charY,
-                        textY,
-                        tolerance ) )
+                        //charCharacter.equals( textCharacter ) &&
+                        within( charX, textX, tolerance ) &&
+                        within( charY,
+                                textY,
+                                tolerance ) )
                 {
                     suppressCharacter = true;
                     break;

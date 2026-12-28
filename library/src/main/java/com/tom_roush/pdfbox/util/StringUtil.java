@@ -26,4 +26,15 @@ public final class StringUtil
     {
         return PATTERN_SPACE.split(s);
     }
+
+    /**
+     * Split at spaces but keep them
+     *
+     * @param s
+     * @return
+     */
+    public static String[] tokenizeOnSpace(String s)
+    {
+        return s.split("(?<=" + StringUtil.PATTERN_SPACE + ")|(?=" + StringUtil.PATTERN_SPACE + ")");
+    }
 }

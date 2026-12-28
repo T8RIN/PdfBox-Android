@@ -82,7 +82,7 @@ public abstract class PDFunction implements COSObjectable
      * @return The stream for this object.
      */
     @Override
-    public COSDictionary getCOSObject()
+    public final COSDictionary getCOSObject()
     {
         if (functionStream != null)
         {
@@ -127,7 +127,7 @@ public abstract class PDFunction implements COSObjectable
         if (!(base instanceof COSDictionary))
         {
             throw new IOException("Error: Function must be a Dictionary, but is " +
-                (base == null ? "(null)" : base.getClass().getSimpleName()));
+                    (base == null ? "(null)" : base.getClass().getSimpleName()));
         }
         COSDictionary functionDictionary = (COSDictionary) base;
         int functionType = functionDictionary.getInt(COSName.FUNCTION_TYPE);
@@ -243,40 +243,23 @@ public abstract class PDFunction implements COSObjectable
     }
 
     /**
-     * @param input The array of input values for the function.
-     *
-     * @return The of outputs the function returns based on those inputs.
-     * @throws IOException if something went wrong.
-     *
-     * @deprecated Replaced by {@link #eval(float[] input)}
-     */
-    @Deprecated
-    public COSArray eval(COSArray input) throws IOException
-    {
-        float[] outputValues = eval(input.toFloatArray());
-        COSArray array = new COSArray();
-        array.setFloatArray(outputValues);
-        return array;
-    }
-
-    /**
      * Evaluates the function at the given input.
      * ReturnValue = f(input)
      *
-     * @param input The array of input values for the function. 
+     * @param input The array of input values for the function.
      * In many cases will be an array of a single value, but not always.
      *
-     * @return The of outputs the function returns based on those inputs. 
+     * @return The of outputs the function returns based on those inputs.
      * In many cases will be an array of a single value, but not always.
      *
-     * @throws IOException if something went wrong processing the function.  
+     * @throws IOException if something went wrong processing the function.
      */
     public abstract float[] eval(float[] input) throws IOException;
 
     /**
      * Returns all ranges for the output values as COSArray .
      * Required for type 0 and type 4 functions
-     * @return the ranges array. 
+     * @return the ranges array.
      */
     protected COSArray getRangeValues()
     {
@@ -290,7 +273,7 @@ public abstract class PDFunction implements COSObjectable
     /**
      * Returns all domains for the input values as COSArray.
      * Required for all function types.
-     * @return the domains array. 
+     * @return the domains array.
      */
     private COSArray getDomainValues()
     {
@@ -352,8 +335,8 @@ public abstract class PDFunction implements COSObjectable
     }
 
     /**
-     * For a given value of x, interpolate calculates the y value 
-     * on the line defined by the two points (xRangeMin , xRangeMax ) 
+     * For a given value of x, interpolate calculates the y value
+     * on the line defined by the two points (xRangeMin , xRangeMax )
      * and (yRangeMin , yRangeMax ).
      *
      * @param x the to be interpolated value.

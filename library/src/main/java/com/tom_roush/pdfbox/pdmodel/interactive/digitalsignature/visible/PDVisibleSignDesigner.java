@@ -16,8 +16,8 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.digitalsignature.visible;
 
+import com.tom_roush.harmony.awt.geom.AffineTransform;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 
 import java.io.BufferedInputStream;
 import java.io.File;
@@ -25,9 +25,11 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-import com.tom_roush.harmony.awt.geom.AffineTransform;
-import com.tom_roush.pdfbox.io.IOUtils;
+import android.graphics.BitmapFactory;
+
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.Loader;
+import com.tom_roush.pdfbox.io.RandomAccessRead;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 
@@ -47,7 +49,6 @@ public class PDVisibleSignDesigner
     private float pageWidth;
     private Bitmap image;
     private String signatureFieldName = "sig";
-    private byte[] formatterRectangleParams = { 0, 0, 100, 50 };
     private int[] formatterRectangleParameters = { 0, 0, 100, 50 };
     private AffineTransform affineTransform = new AffineTransform();
     private float imageSizeInPercents;
@@ -59,10 +60,10 @@ public class PDVisibleSignDesigner
      * @param filename Path of the PDF file
      * @param imageStream image as a stream
      * @param page The 1-based page number for which the page size should be calculated.
-     * @throws IOException
+     * @throws IOException if the new instance of PDVisibleSignDesigner could not be created
      */
     public PDVisibleSignDesigner(String filename, InputStream imageStream, int page)
-        throws IOException
+            throws IOException
     {
         // set visible signature image Input stream
         readImageStream(imageStream);
@@ -74,19 +75,19 @@ public class PDVisibleSignDesigner
     /**
      * Constructor.
      *
-     * @param documentStream Original PDF document as stream
+     * @param documentSource Original PDF document as RandomAccessRead
      * @param imageStream Image as a stream
      * @param page The 1-based page number for which the page size should be calculated.
-     * @throws IOException
+     * @throws IOException if the new instance of PDVisibleSignDesigner could not be created
      */
-    public PDVisibleSignDesigner(InputStream documentStream, InputStream imageStream, int page)
-        throws IOException
+    public PDVisibleSignDesigner(RandomAccessRead documentSource, InputStream imageStream, int page)
+            throws IOException
     {
         // set visible signature image Input stream
         readImageStream(imageStream);
 
         // calculate height and width of document page
-        calculatePageSizeFromStream(documentStream, page);
+        calculatePageSizeFromRandomAccessRead(documentSource, page);
     }
 
     /**
@@ -107,12 +108,12 @@ public class PDVisibleSignDesigner
      * Constructor.
      *
      * @param filename Path of the PDF file
-     * @param image
+     * @param image the image to be used for the visible signature
      * @param page The 1-based page number for which the page size should be calculated.
-     * @throws IOException
+     * @throws IOException if the new instance of PDVisibleSignDesigner could not be created
      */
     public PDVisibleSignDesigner(String filename, Bitmap image, int page)
-        throws IOException
+            throws IOException
     {
         // set visible signature image
         setImage(image);
@@ -124,26 +125,26 @@ public class PDVisibleSignDesigner
     /**
      * Constructor.
      *
-     * @param documentStream Original PDF document as stream
-     * @param image
+     * @param documentSource Original PDF document as RandomAccessRead
+     * @param image the image to be used for the visible signature
      * @param page The 1-based page number for which the page size should be calculated.
-     * @throws IOException
+     * @throws IOException if the new instance of PDVisibleSignDesigner could not be created
      */
-    public PDVisibleSignDesigner(InputStream documentStream, Bitmap image, int page)
-        throws IOException
+    public PDVisibleSignDesigner(RandomAccessRead documentSource, Bitmap image, int page)
+            throws IOException
     {
         // set visible signature image
         setImage(image);
 
         // calculate height and width of document page
-        calculatePageSizeFromStream(documentStream, page);
+        calculatePageSizeFromRandomAccessRead(documentSource, page);
     }
 
     /**
      * Constructor.
      *
      * @param document Already created PDDocument of your PDF document.
-     * @param image
+     * @param image the image to be used for the visible signature
      * @param page The 1-based page number for which the page size should be calculated.
      */
     public PDVisibleSignDesigner(PDDocument document, Bitmap image, int page)
@@ -156,7 +157,7 @@ public class PDVisibleSignDesigner
      * Constructor usable for signing existing signature fields.
      *
      * @param imageStream image as a stream
-     * @throws IOException
+     * @throws IOException if the new instance of PDVisibleSignDesigner could not be created
      */
     public PDVisibleSignDesigner(InputStream imageStream) throws IOException
     {
@@ -166,24 +167,21 @@ public class PDVisibleSignDesigner
 
     private void calculatePageSizeFromFile(String filename, int page) throws IOException
     {
-        // create PD document
-        PDDocument document = PDDocument.load(new File(filename));
-
-        // calculate height and width of document page
-        calculatePageSize(document, page);
-
-        document.close();
+        try (PDDocument document = Loader.loadPDF(new File(filename)))
+        {
+            // calculate height and width of document page
+            calculatePageSize(document, page);
+        }
     }
 
-    private void calculatePageSizeFromStream(InputStream documentStream, int page) throws IOException
+    private void calculatePageSizeFromRandomAccessRead(RandomAccessRead documentSource, int page)
+            throws IOException
     {
-        // create PD document
-        PDDocument document = PDDocument.load(documentStream);
-
-        // calculate height and width of document page
-        calculatePageSize(document, page);
-
-        document.close();
+        try (PDDocument document = Loader.loadPDF(documentSource))
+        {
+            // calculate height and width of document page
+            calculatePageSize(document, page);
+        }
     }
 
     /**
@@ -226,7 +224,7 @@ public class PDVisibleSignDesigner
                 xAxis = temp;
 
                 affineTransform = new AffineTransform(
-                    0, imageHeight / imageWidth, -imageWidth / imageHeight, 0, imageWidth, 0);
+                        0, imageHeight / imageWidth, -imageWidth / imageHeight, 0, imageWidth, 0);
 
                 temp = imageHeight;
                 imageHeight = imageWidth;
@@ -248,7 +246,7 @@ public class PDVisibleSignDesigner
                 yAxis = temp;
 
                 affineTransform = new AffineTransform(
-                    0, -imageHeight / imageWidth, imageWidth / imageHeight, 0, 0, imageHeight);
+                        0, -imageHeight / imageWidth, imageWidth / imageHeight, 0, 0, imageHeight);
 
                 temp = imageHeight;
                 imageHeight = imageWidth;
@@ -267,19 +265,13 @@ public class PDVisibleSignDesigner
      *
      * @param path Path of the image file.
      * @return Visible Signature Configuration Object
-     * @throws IOException
+     * @throws IOException if the image for the signature could not be set
      */
     public PDVisibleSignDesigner signatureImage(String path) throws IOException
     {
-        InputStream in = null;
-        try
+        try (InputStream in = new BufferedInputStream(new FileInputStream(path)))
         {
-            in = new BufferedInputStream(new FileInputStream(path));
             readImageStream(in);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(in);
         }
         return this;
     }
@@ -323,7 +315,7 @@ public class PDVisibleSignDesigner
 
     /**
      *
-     * @param xAxis  - x coordinate 
+     * @param xAxis  - x coordinate
      * @return Visible Signature Configuration Object
      */
     public PDVisibleSignDesigner xAxis(float xAxis)
@@ -343,7 +335,7 @@ public class PDVisibleSignDesigner
 
     /**
      *
-     * @param yAxis
+     * @param yAxis y coordinate
      * @return Visible Signature Configuration Object
      */
     public PDVisibleSignDesigner yAxis(float yAxis)
@@ -425,7 +417,7 @@ public class PDVisibleSignDesigner
 
     /**
      *
-     * @param signatureFieldName
+     * @param signatureFieldName the name of the signature field
      * @return Visible Signature Configuration Object
      */
     public PDVisibleSignDesigner signatureFieldName(String signatureFieldName)
@@ -451,7 +443,12 @@ public class PDVisibleSignDesigner
      */
     private void readImageStream(InputStream stream) throws IOException
     {
-        setImage(BitmapFactory.decodeStream(stream));
+        Bitmap decoded = BitmapFactory.decodeStream(stream);
+        if (decoded == null)
+        {
+            throw new IOException("Invalid signature image");
+        }
+        setImage(decoded);
     }
 
     /**
@@ -470,25 +467,6 @@ public class PDVisibleSignDesigner
 
     /**
      * @return Affine Transform parameters for PDF Matrix
-     *
-     * @deprecated use {@link #getTransform() }.
-     */
-    @Deprecated
-    public byte[] getAffineTransformParams()
-    {
-        return new byte[]
-            {
-                (byte) affineTransform.getScaleX(),
-                (byte) affineTransform.getShearY(),
-                (byte) affineTransform.getShearX(),
-                (byte) affineTransform.getScaleY(),
-                (byte) affineTransform.getTranslateX(),
-                (byte) affineTransform.getTranslateY()
-            };
-    }
-
-    /**
-     * @return Affine Transform parameters for PDF Matrix
      */
     public AffineTransform getTransform()
     {
@@ -497,38 +475,13 @@ public class PDVisibleSignDesigner
 
     /**
      *
-     * @param affineTransformParams
-     * @return Visible Signature Configuration Object
-     * @deprecated use {@link #transform}.
-     */
-    @Deprecated
-    public PDVisibleSignDesigner affineTransformParams(byte[] affineTransformParams)
-    {
-        affineTransform = new AffineTransform(affineTransformParams[0], affineTransformParams[1],
-            affineTransformParams[2], affineTransformParams[3],
-            affineTransformParams[4], affineTransformParams[5]);
-        return this;
-    }
-
-    /**
-     *
-     * @param affineTransform
+     * @param affineTransform the affine transformation
      * @return Visible Signature Configuration Object
      */
     public PDVisibleSignDesigner transform(AffineTransform affineTransform)
     {
         this.affineTransform = new AffineTransform(affineTransform);
         return this;
-    }
-
-    /**
-     * @return formatter PDRectangle parameters
-     * @deprecated use {@link #getFormatterRectangleParameters() getFormatterRectangleParameters()}
-     */
-    @Deprecated
-    public byte[] getFormatterRectangleParams()
-    {
-        return formatterRectangleParams;
     }
 
     /**
@@ -543,21 +496,7 @@ public class PDVisibleSignDesigner
     /**
      * Sets formatter PDRectangle
      *
-     * @param formatterRectangleParams
-     * @return Visible Signature Configuration Object
-     * @deprecated use {@link #formatterRectangleParameters(int[]) formatterRectangleParameters(int[])}
-     */
-    @Deprecated
-    public PDVisibleSignDesigner formatterRectangleParams(byte[] formatterRectangleParams)
-    {
-        this.formatterRectangleParams = formatterRectangleParams;
-        return this;
-    }
-
-    /**
-     * Sets formatter PDRectangle
-     *
-     * @param formatterRectangleParameters
+     * @param formatterRectangleParameters rectangle parameter of the formatter
      * @return Visible Signature Configuration Object
      */
     public PDVisibleSignDesigner formatterRectangleParameters(int[] formatterRectangleParameters)
@@ -604,10 +543,10 @@ public class PDVisibleSignDesigner
         return imageSizeInPercents;
     }
 
-    /**
-     *
-     * @param imageSizeInPercents
-     */
+   /**
+    *
+    * @param imageSizeInPercents image size in percents
+    */
     public void imageSizeInPercents(float imageSizeInPercents)
     {
         this.imageSizeInPercents = imageSizeInPercents;

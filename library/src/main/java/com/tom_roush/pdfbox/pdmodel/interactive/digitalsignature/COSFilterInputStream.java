@@ -21,6 +21,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
+
 import com.tom_roush.pdfbox.io.IOUtils;
 
 /**
@@ -108,7 +109,7 @@ public class COSFilterInputStream extends FilterInputStream
                 if (skipped == 0)
                 {
                     throw new IOException("FilterInputStream.skip() returns 0, range: " +
-                        Arrays.toString(this.ranges[this.range]));
+                            Arrays.toString(this.ranges[this.range]));
                 }
                 this.position += skipped;
             }

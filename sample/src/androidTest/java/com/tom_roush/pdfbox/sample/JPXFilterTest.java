@@ -3,19 +3,25 @@ package com.tom_roush.pdfbox.sample;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 
+import androidx.test.platform.app.InstrumentationRegistry;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.filter.DecodeResult;
 import com.tom_roush.pdfbox.filter.JPXFilter;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDCalGray;
+import com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceCMYK;
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -54,6 +60,37 @@ public class JPXFilterTest
             Bitmap decoded = image.getImage();
             assertEquals(Color.CYAN, decoded.getPixel(0, 0));
             assertEquals(Color.RED, decoded.getPixel(31, 15));
+        }
+    }
+
+    @Test
+    public void singleComponentJpxKeepsRowBoundaries() throws IOException
+    {
+        try (PDDocument document = new PDDocument();
+             InputStream input = InstrumentationRegistry.getInstrumentation().getContext()
+                 .getAssets().open("gray.jp2"))
+        {
+            PDImageXObject image = new PDImageXObject(document, input, COSName.JPX_DECODE,
+                2, 2, 8, new PDCalGray());
+            assertArrayEquals(new byte[] { 0, 127, -1, (byte) 171 }, image.getRawRaster().getData());
+        }
+    }
+
+    @Test
+    public void cmykJpxIsConvertedOnlyOnce() throws IOException
+    {
+        // Lossless 2x2 JP2, one full-strength C, Y, M or K sample per pixel.
+        try (PDDocument document = new PDDocument();
+             InputStream input = InstrumentationRegistry.getInstrumentation().getContext()
+                 .getAssets().open("cmyk.jp2"))
+        {
+            PDImageXObject image = new PDImageXObject(document, input, COSName.JPX_DECODE,
+                2, 2, 8, PDDeviceCMYK.INSTANCE);
+            Bitmap bitmap = image.getImage();
+            assertEquals(Color.CYAN, bitmap.getPixel(0, 0));
+            assertEquals(Color.YELLOW, bitmap.getPixel(1, 0));
+            assertEquals(Color.MAGENTA, bitmap.getPixel(0, 1));
+            assertEquals(Color.BLACK, bitmap.getPixel(1, 1));
         }
     }
 

@@ -16,8 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.graphics.PointF;
-
 import java.io.IOException;
 import java.util.ArrayList;
 
@@ -103,19 +101,19 @@ class CloudyBorder
     void createCloudyPolygon(float[][] path) throws IOException
     {
         int n = path.length;
-        PointF[] polygon = new PointF[n];
+        Point[] polygon = new Point[n];
 
         for (int i = 0; i < n; i++)
         {
             float[] array = path[i];
             if (array.length == 2)
             {
-                polygon[i] = new PointF(array[0], array[1]);
+                polygon[i] = new Point(array[0], array[1]);
             }
             else if (array.length == 6)
             {
                 // TODO Curve segments are not yet supported in cloudy border.
-                polygon[i] = new PointF(array[4], array[5]);
+                polygon[i] = new Point(array[4], array[5]);
             }
         }
 
@@ -238,32 +236,32 @@ class CloudyBorder
         }
 
         // Make a polygon with direction equal to the positive angle direction.
-        PointF[] polygon;
+        Point[] polygon;
 
         if (w < 1.0)
         {
-            polygon = new PointF[]
-                {
-                    new PointF((float)left, (float)bottom), new PointF((float)left, (float)top),
-                    new PointF((float)left, (float)bottom)
-                };
+            polygon = new Point[]
+            {
+                new Point(left, bottom), new Point(left, top),
+                new Point(left, bottom)
+            };
         }
         else if (h < 1.0)
         {
-            polygon = new PointF[]
-                {
-                    new PointF((float)left, (float)bottom), new PointF((float)right, (float)bottom),
-                    new PointF((float)left, (float)bottom)
-                };
+            polygon = new Point[]
+            {
+                new Point(left, bottom), new Point(right, bottom),
+                new Point(left, bottom)
+            };
         }
         else
         {
-            polygon = new PointF[]
-                {
-                    new PointF((float)left, (float)bottom), new PointF((float)right, (float)bottom),
-                    new PointF((float)right, (float)top), new PointF((float)left, (float)top),
-                    new PointF((float)left, (float)bottom)
-                };
+            polygon = new Point[]
+            {
+                new Point(left, bottom), new Point(right, bottom),
+                new Point(right, top), new Point(left, top),
+                new Point(left, bottom)
+            };
         }
 
         cloudyPolygonImpl(polygon, isEllipse);
@@ -275,10 +273,10 @@ class CloudyBorder
      * @param vertices polygon vertices; first and last point must be equal
      * @param isEllipse specifies if the polygon represents an ellipse
      */
-    private void cloudyPolygonImpl(PointF[] vertices, boolean isEllipse)
+    private void cloudyPolygonImpl(Point[] vertices, boolean isEllipse)
         throws IOException
     {
-        PointF[] polygon = removeZeroLengthSegments(vertices);
+        Point[] polygon = removeZeroLengthSegments(vertices);
         getPositivePolygon(polygon);
         int numPoints = polygon.length;
 
@@ -319,14 +317,14 @@ class CloudyBorder
 
         // Find the adjusted angle `alpha` for the first corner curl.
         int n0 = computeParamsPolygon(advIntermDefault, advCornerDefault, k, cloudRadius,
-            Math.hypot(polygon[0].x - polygon[numPoints - 2].x, polygon[0].y - polygon[numPoints - 2].y), array);
+            polygon[numPoints - 2].distance(polygon[0]), array);
         double alphaPrev = (n0 == 0) ? array[0] : ANGLE_34_DEG;
 
         for (int j = 0; j + 1 < numPoints; j++)
         {
-            PointF pt = polygon[j];
-            PointF ptNext = polygon[j + 1];
-            double length = Math.hypot(ptNext.x - pt.x, ptNext.y - pt.y);
+            Point pt = polygon[j];
+            Point ptNext = polygon[j + 1];
+            double length = pt.distance(ptNext);
             if (Double.compare(length, 0.0) == 0)
             {
                 alphaPrev = ANGLE_34_DEG;
@@ -351,7 +349,7 @@ class CloudyBorder
             double angleCur = Math.atan2(ptNext.y - pt.y, ptNext.x - pt.x);
             if (j == 0)
             {
-                PointF ptPrev = polygon[numPoints - 2];
+                Point ptPrev = polygon[numPoints - 2];
                 anglePrev = Math.atan2(pt.y - ptPrev.y, pt.x - ptPrev.x);
             }
 
@@ -378,7 +376,7 @@ class CloudyBorder
             }
 
             // Create one intermediate curl and replicate it along the polygon segment.
-            PointF[] template = getIntermediateCurlTemplate(angleCur, cloudRadius);
+            Point[] template = getIntermediateCurlTemplate(angleCur, cloudRadius);
             for (int i = 0; i < numInterm; i++)
             {
                 outputCurlTemplate(template, x, y);
@@ -454,10 +452,10 @@ class CloudyBorder
     /**
      * Returns a template for intermediate curls in a cloudy polygon.
      */
-    private PointF[] getIntermediateCurlTemplate(double angleCur, double r)
+    private Point[] getIntermediateCurlTemplate(double angleCur, double r)
         throws IOException
     {
-        ArrayList<PointF> points = new ArrayList<PointF>();
+        ArrayList<Point> points = new ArrayList<>();
         double a = angleCur + ANGLE_180_DEG;
 
         getArcSegment(a + ANGLE_34_DEG, a + ANGLE_12_DEG, 0, 0, r, r, points, false);
@@ -465,13 +463,13 @@ class CloudyBorder
         getArcSegment(a + ANGLE_90_DEG, a + ANGLE_180_DEG - ANGLE_34_DEG,
             0, 0, r, r, points, false);
 
-        return points.toArray(new PointF[points.size()]);
+        return points.toArray(new Point[points.size()]);
     }
 
     /**
      * Writes the curl template points to the output and applies translation (x, y).
      */
-    private void outputCurlTemplate(PointF[] template, double x, double y)
+    private void outputCurlTemplate(Point[] template, double x, double y)
         throws IOException
     {
         int n = template.length;
@@ -479,15 +477,15 @@ class CloudyBorder
 
         if ((n % 3) == 1)
         {
-            PointF a = template[0];
+            Point a = template[0];
             moveTo(a.x + x, a.y + y);
             i++;
         }
         for (; i + 2 < n; i += 3)
         {
-            PointF a = template[i];
-            PointF b = template[i + 1];
-            PointF c = template[i + 2];
+            Point a = template[i];
+            Point b = template[i + 1];
+            Point c = template[i + 2];
             curveTo(a.x + x, a.y + y, b.x + x, b.y + y, c.x + x, c.y + y);
         }
     }
@@ -499,11 +497,11 @@ class CloudyBorder
         float rectRight = annotRect.getUpperRightX();
         float rectTop = annotRect.getUpperRightY();
 
-        // Normalize
+        // Normalize before applying the insets.
         rectLeft = Math.min(rectLeft, rectRight);
         rectBottom = Math.min(rectBottom, rectTop);
-        rectRight = Math.max(rectLeft, rectRight);
-        rectTop = Math.max(rectBottom, rectTop);
+        rectRight = Math.max(annotRect.getLowerLeftX(), rectRight);
+        rectTop = Math.max(annotRect.getLowerLeftY(), rectTop);
 
         float rdLeft;
         float rdBottom;
@@ -533,15 +531,15 @@ class CloudyBorder
         return new PDRectangle(rectLeft, rectBottom, rectRight - rectLeft, rectTop - rectBottom);
     }
 
-    private void reversePolygon(PointF[] points)
+    private void reversePolygon(Point[] points)
     {
         int len = points.length;
         int n = len / 2;
         for (int i = 0; i < n; i++)
         {
             int j = len - i - 1;
-            PointF pi = points[i];
-            PointF pj = points[j];
+            Point pi = points[i];
+            Point pj = points[j];
             points[i] = pj;
             points[j] = pi;
         }
@@ -552,7 +550,7 @@ class CloudyBorder
      * direction in the coordinate system.
      * The polygon must not intersect itself.
      */
-    private void getPositivePolygon(PointF[] points)
+    private void getPositivePolygon(Point[] points)
     {
         if (getPolygonDirection(points) < 0)
         {
@@ -569,7 +567,7 @@ class CloudyBorder
      * The polygon must not intersect itself. A 2-point polygon is not acceptable.
      * This is based on the "shoelace formula".
      */
-    private double getPolygonDirection(PointF[] points)
+    private double getPolygonDirection(Point[] points)
     {
         double a = 0;
         int len = points.length;
@@ -589,7 +587,7 @@ class CloudyBorder
      * variable `output`.
      */
     private void getArc(double startAng, double endAng, double rx, double ry,
-        double cx, double cy, ArrayList<PointF> out, boolean addMoveTo) throws IOException
+        double cx, double cy, ArrayList<Point> out, boolean addMoveTo) throws IOException
     {
         final double angleIncr = Math.PI / 2;
         double startx = rx * Math.cos(startAng) + cx;
@@ -607,7 +605,7 @@ class CloudyBorder
         {
             if (out != null)
             {
-                out.add(new PointF((float)startx, (float)starty));
+                out.add(new Point(startx, starty));
             }
             else
             {
@@ -636,7 +634,7 @@ class CloudyBorder
      * variable `output`.
      */
     private void getArcSegment(double startAng, double endAng, double cx, double cy,
-        double rx, double ry, ArrayList<PointF> out, boolean addMoveTo) throws IOException
+        double rx, double ry, ArrayList<Point> out, boolean addMoveTo) throws IOException
     {
         // Algorithm is from the FAQ of the news group comp.text.pdf
 
@@ -655,7 +653,7 @@ class CloudyBorder
                 double ys = cy + ry * sinA;
                 if (out != null)
                 {
-                    out.add(new PointF((float)xs, (float)ys));
+                    out.add(new Point(xs, ys));
                 }
                 else
                 {
@@ -678,7 +676,7 @@ class CloudyBorder
             double ys = cy + ry * sinA;
             if (out != null)
             {
-                out.add(new PointF((float)xs, (float)ys));
+                out.add(new Point(xs, ys));
             }
             else
             {
@@ -688,9 +686,9 @@ class CloudyBorder
 
         if (out != null)
         {
-            out.add(new PointF((float)p1x, (float)p1y));
-            out.add(new PointF((float)p2x, (float)p2y));
-            out.add(new PointF((float)p3x, (float)p3y));
+            out.add(new Point(p1x, p1y));
+            out.add(new Point(p2x, p2y));
+            out.add(new Point(p3x, p3y));
         }
         else
         {
@@ -698,13 +696,75 @@ class CloudyBorder
         }
     }
 
-    /**
-     * Flattens an ellipse into a polygon.
-     */
-    private static PointF[] flattenEllipse(double left, double bottom,
-        double right, double top)
+    private static final class Point
     {
-        return new PointF[0]; // TODO: PdfBox-Android
+        final double x;
+        final double y;
+
+        Point(double x, double y)
+        {
+            this.x = x;
+            this.y = y;
+        }
+
+        double distance(Point other)
+        {
+            return Math.hypot(x - other.x, y - other.y);
+        }
+
+        Point midpoint(Point other)
+        {
+            return new Point((x + other.x) / 2, (y + other.y) / 2);
+        }
+    }
+
+    /**
+     * Flatten the four cubic arcs with the same 0.5 unit tolerance as the desktop path iterator.
+     */
+    private static Point[] flattenEllipse(double left, double bottom, double right, double top)
+    {
+        double cx = (left + right) / 2;
+        double cy = (bottom + top) / 2;
+        double kappa = 4 * (Math.sqrt(2) - 1) / 3;
+        double dx = (right - left) * kappa / 2;
+        double dy = (top - bottom) * kappa / 2;
+
+        Point east = new Point(right, cy);
+        Point north = new Point(cx, top);
+        Point west = new Point(left, cy);
+        Point south = new Point(cx, bottom);
+        ArrayList<Point> points = new ArrayList<>();
+        points.add(east);
+        flattenArc(east, new Point(right, cy + dy), new Point(cx + dx, top), north, points, 0);
+        flattenArc(north, new Point(cx - dx, top), new Point(left, cy + dy), west, points, 0);
+        flattenArc(west, new Point(left, cy - dy), new Point(cx - dx, bottom), south, points, 0);
+        flattenArc(south, new Point(cx + dx, bottom), new Point(right, cy - dy), east, points, 0);
+        return points.toArray(new Point[points.size()]);
+    }
+
+    private static void flattenArc(Point start, Point a, Point b, Point end,
+        ArrayList<Point> points, int depth)
+    {
+        // Both controls of a quarter ellipse project onto the segment between its endpoints.
+        double dx = end.x - start.x;
+        double dy = end.y - start.y;
+        double da = dx * (a.y - start.y) - dy * (a.x - start.x);
+        double db = dx * (b.y - start.y) - dy * (b.x - start.x);
+        double lengthSquared = dx * dx + dy * dy;
+        if (depth == 10 || lengthSquared == 0 || Math.max(da * da, db * db) < 0.25 * lengthSquared)
+        {
+            points.add(end);
+            return;
+        }
+
+        Point ab = a.midpoint(b);
+        Point left = start.midpoint(a);
+        Point right = b.midpoint(end);
+        Point leftControl = left.midpoint(ab);
+        Point rightControl = ab.midpoint(right);
+        Point mid = leftControl.midpoint(rightControl);
+        flattenArc(start, left, leftControl, mid, points, depth + 1);
+        flattenArc(mid, rightControl, right, end, points, depth + 1);
     }
 
     /**
@@ -775,7 +835,7 @@ class CloudyBorder
         // interpolate between polygon points when it computes the center points
         // at which each curl is placed.
 
-        PointF[] flatPolygon = flattenEllipse(left, bottom, right, top);
+        Point[] flatPolygon = flattenEllipse(left, bottom, right, top);
         int numPoints = flatPolygon.length;
         if (numPoints < 2)
         {
@@ -783,8 +843,9 @@ class CloudyBorder
         }
 
         double totLen = 0;
-        for(int i = 1; i < numPoints; i++){
-            totLen += Math.hypot(flatPolygon[i].x - flatPolygon[i - 1].x, flatPolygon[i].y - flatPolygon[i - 1].y);
+        for (int i = 1; i < numPoints; i++)
+        {
+            totLen += flatPolygon[i - 1].distance(flatPolygon[i]);
         }
 
         final double k = Math.cos(ANGLE_34_DEG);
@@ -817,18 +878,18 @@ class CloudyBorder
         // is not true in regions where the ellipse curvature is high.
 
         int centerPointsLength = n;
-        PointF[] centerPoints = new PointF[centerPointsLength];
+        Point[] centerPoints = new Point[centerPointsLength];
         int centerPointsIndex = 0;
         double lengthRemain = 0;
         final double comparisonToler = lineWidth * 0.10;
 
         for (int i = 0; i + 1 < numPoints; i++)
         {
-            PointF p1 = flatPolygon[i];
-            PointF p2 = flatPolygon[i + 1];
+            Point p1 = flatPolygon[i];
+            Point p2 = flatPolygon[i + 1];
             double dx = p2.x - p1.x;
             double dy = p2.y - p1.y;
-            double length = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            double length = p1.distance(p2);
             if (Double.compare(length, 0.0) == 0)
             {
                 continue;
@@ -845,7 +906,7 @@ class CloudyBorder
                     double y = p1.y + d * sin;
                     if (centerPointsIndex < centerPointsLength)
                     {
-                        centerPoints[centerPointsIndex++] = new PointF((float)x, (float)y);
+                        centerPoints[centerPointsIndex++] = new Point(x, y);
                     }
                     lengthTodo -= curlAdvance;
                     d += curlAdvance;
@@ -883,12 +944,12 @@ class CloudyBorder
             {
                 idxNext = 0;
             }
-            PointF pt = centerPoints[i];
-            PointF ptNext = centerPoints[idxNext];
+            Point pt = centerPoints[i];
+            Point ptNext = centerPoints[idxNext];
 
             if (i == 0)
             {
-                PointF ptPrev = centerPoints[numPoints - 1];
+                Point ptPrev = centerPoints[numPoints - 1];
                 anglePrev = Math.atan2(pt.y - ptPrev.y, pt.x - ptPrev.x);
                 alphaPrev = computeParamsEllipse(ptPrev, pt, cloudRadius, curlAdvance);
             }
@@ -907,10 +968,10 @@ class CloudyBorder
     /**
      * Computes the alpha parameter for an ellipse curl.
      */
-    private double computeParamsEllipse(PointF pt, PointF ptNext,
+    private double computeParamsEllipse(Point pt, Point ptNext,
         double r, double curlAdv)
     {
-        double length = Math.hypot(ptNext.x - pt.x, ptNext.y - pt.y);
+        double length = pt.distance(ptNext);
         if (Double.compare(length, 0.0) == 0)
         {
             return ANGLE_34_DEG;
@@ -921,7 +982,7 @@ class CloudyBorder
         return (arg < -1.0 || arg > 1.0) ? 0.0 : Math.acos(arg);
     }
 
-    private PointF[] removeZeroLengthSegments(PointF[] polygon)
+    private Point[] removeZeroLengthSegments(Point[] polygon)
     {
         int np = polygon.length;
         if (np <= 2)
@@ -931,12 +992,12 @@ class CloudyBorder
 
         final double toler = 0.50;
         int npNew = np;
-        PointF ptPrev = polygon[0];
+        Point ptPrev = polygon[0];
 
         // Don't remove the last point if it equals the first point.
         for (int i = 1; i < np; i++)
         {
-            PointF pt = polygon[i];
+            Point pt = polygon[i];
             if (Math.abs(pt.x - ptPrev.x) < toler && Math.abs(pt.y - ptPrev.y) < toler)
             {
                 polygon[i] = null;
@@ -950,11 +1011,11 @@ class CloudyBorder
             return polygon;
         }
 
-        PointF[] polygonNew = new PointF[npNew];
+        Point[] polygonNew = new Point[npNew];
         int j = 0;
         for (int i = 0; i < np; i++)
         {
-            PointF pt = polygon[i];
+            Point pt = polygon[i];
             if (pt != null)
             {
                 polygonNew[j++] = pt;
@@ -996,7 +1057,7 @@ class CloudyBorder
         bboxMaxY = Math.max(bboxMaxY, y);
     }
 
-    private void moveTo(PointF p) throws IOException
+    private void moveTo(Point p) throws IOException
     {
         moveTo(p.x, p.y);
     }
@@ -1015,7 +1076,7 @@ class CloudyBorder
         output.moveTo((float)x, (float)y);
     }
 
-    private void lineTo(PointF p) throws IOException
+    private void lineTo(Point p) throws IOException
     {
         lineTo(p.x, p.y);
     }

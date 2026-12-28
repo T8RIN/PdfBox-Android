@@ -16,17 +16,17 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.graphics;
 
-import android.graphics.PointF;
-import android.util.Log;
-
 import java.io.IOException;
 import java.util.List;
+import android.graphics.PointF;
 
+import com.tom_roush.pdfbox.android.PDFBoxLog;
+import com.tom_roush.pdfbox.contentstream.PDFGraphicsStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.MissingOperandException;
-import com.tom_roush.pdfbox.contentstream.operator.Operator;
-import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSNumber;
+import com.tom_roush.pdfbox.contentstream.operator.Operator;
+import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 
 /**
  * l Append straight line segment to path.
@@ -35,6 +35,13 @@ import com.tom_roush.pdfbox.cos.COSNumber;
  */
 public class LineTo extends GraphicsOperatorProcessor
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(LineTo.class);
+
+    public LineTo(PDFGraphicsStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> operands) throws IOException
     {
@@ -56,11 +63,12 @@ public class LineTo extends GraphicsOperatorProcessor
         COSNumber x = (COSNumber) base0;
         COSNumber y = (COSNumber) base1;
 
+        PDFGraphicsStreamEngine context = getGraphicsContext();
         PointF pos = context.transformedPoint(x.floatValue(), y.floatValue());
 
         if (context.getCurrentPoint() == null)
         {
-            Log.w("PdfBox-Android", "LineTo (" + pos.x + "," + pos.y + ") without initial MoveTo");
+            LOG.warn("LineTo (" + pos.x + "," + pos.y + ") without initial MoveTo");
             context.moveTo(pos.x, pos.y);
         }
         else

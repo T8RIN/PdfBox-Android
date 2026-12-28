@@ -30,9 +30,9 @@ import com.tom_roush.pdfbox.cos.COSName;
 public class PDPageLabelRange implements COSObjectable
 {
 
-    private COSDictionary root;
+    private final COSDictionary root;
 
-    // Page label dictonary (PDF32000-1:2008 Section 12.4.2, Table 159)
+    // Page label dictionary (PDF32000-1:2008 Section 12.4.2, Table 159)
     private static final COSName KEY_START = COSName.ST;
     private static final COSName KEY_PREFIX = COSName.P;
     private static final COSName KEY_STYLE = COSName.S;
@@ -148,7 +148,7 @@ public class PDPageLabelRange implements COSObjectable
         if (start <= 0)
         {
             throw new IllegalArgumentException(
-                "The page numbering start value must be a positive integer");
+                    "The page numbering start value must be a positive integer");
         }
         root.setInt(KEY_START, start);
     }

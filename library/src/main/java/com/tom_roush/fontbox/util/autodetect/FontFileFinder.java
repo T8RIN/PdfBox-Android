@@ -17,22 +17,21 @@
 
 package com.tom_roush.fontbox.util.autodetect;
 
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.File;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import com.tom_roush.pdfbox.android.PDFBoxConfig;
-
 /**
  * Helps to autodetect/locate available operating system fonts. This class is based on a class provided by Apache FOP.
- * see com.tom_roush.fop.fonts.autodetect.FontFileFinder
+ * see org.apache.fop.fonts.autodetect.FontFileFinder
  */
 public class FontFileFinder
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(FontFileFinder.class);
+
     private FontDirFinder fontDirFinder = null;
 
     /**
@@ -44,31 +43,26 @@ public class FontFileFinder
 
     private FontDirFinder determineDirFinder()
     {
-        // Should only return with an Android Font Directory
-        if (System.getProperty("java.vendor").equals("The Android Project"))
+        if ("The Android Project".equals(System.getProperty("java.vendor")))
         {
             return new AndroidFontDirFinder();
         }
+        final String osName = System.getProperty("os.name");
+        if (osName.startsWith("Windows"))
+        {
+            return new WindowsFontDirFinder();
+        }
+        else if (osName.startsWith("Mac"))
+        {
+            return new MacFontDirFinder();
+        }
+        else if (osName.startsWith("OS/400"))
+        {
+            return new OS400FontDirFinder();
+        }
         else
         {
-            // Should never happen, but it's here just in case
-            final String osName = System.getProperty("os.name");
-            if (osName.startsWith("Windows"))
-            {
-                return new WindowsFontDirFinder();
-            }
-            else if (osName.startsWith("Mac"))
-            {
-                return new MacFontDirFinder();
-            }
-            else if (osName.startsWith("OS/400"))
-            {
-                return new OS400FontDirFinder();
-            }
-            else
-            {
-                return new UnixFontDirFinder();
-            }
+            return new UnixFontDirFinder();
         }
     }
 
@@ -84,11 +78,8 @@ public class FontFileFinder
             fontDirFinder = determineDirFinder();
         }
         List<File> fontDirs = fontDirFinder.find();
-        List<URI> results = new ArrayList<URI>();
-        for (File dir : fontDirs)
-        {
-            walk(dir, results);
-        }
+        List<URI> results = new ArrayList<>();
+        fontDirs.forEach(dir -> walk(dir, results));
         return results;
     }
 
@@ -100,7 +91,7 @@ public class FontFileFinder
      */
     public List<URI> find(String dir)
     {
-        List<URI> results = new ArrayList<URI>();
+        List<URI> results = new ArrayList<>();
         File directory = new File(dir);
         if (directory.isDirectory())
         {
@@ -132,23 +123,27 @@ public class FontFileFinder
             if (file.isDirectory())
             {
                 // skip hidden directories
-                if (file.getName().startsWith("."))
+                if (file.isHidden())
                 {
+                    if (LOG.isDebugEnabled())
+                    {
+                        LOG.debug("skip hidden directory " + file);
+                    }
                     continue;
                 }
                 walk(file, results);
             }
             else
             {
-                if (PDFBoxConfig.isDebugEnabled())
+                if (LOG.isDebugEnabled())
                 {
-                    Log.d("PdfBox-Android", "checkFontfile check " + file);
+                    LOG.debug("checkFontfile check " + file);
                 }
                 if (checkFontfile(file))
                 {
-                    if (PDFBoxConfig.isDebugEnabled())
+                    if (LOG.isDebugEnabled())
                     {
-                        Log.d("PdfBox-Android", "checkFontfile found " + file);
+                        LOG.debug("checkFontfile found " + file);
                     }
                     results.add(file.toURI());
                 }
@@ -166,7 +161,7 @@ public class FontFileFinder
     {
         String name = file.getName().toLowerCase(Locale.US);
         return (name.endsWith(".ttf") || name.endsWith(".otf") || name.endsWith(".pfb") || name.endsWith(".ttc"))
-            // PDFBOX-3377 exclude weird files in AIX
-            && !name.startsWith("fonts.");
+                // PDFBOX-3377 exclude weird files in AIX
+                && !name.startsWith("fonts.");
     }
 }

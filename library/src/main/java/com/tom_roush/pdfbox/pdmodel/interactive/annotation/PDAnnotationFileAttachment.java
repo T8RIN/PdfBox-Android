@@ -20,7 +20,10 @@ import java.io.IOException;
 
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.common.filespecification.PDFileSpecification;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers.PDAppearanceHandler;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers.PDFileAttachmentAppearanceHandler;
 
 /**
  * This is the class that represents a file attachment.
@@ -51,6 +54,8 @@ public class PDAnnotationFileAttachment extends PDAnnotationMarkup
      */
     public static final String SUB_TYPE = "FileAttachment";
 
+    private PDAppearanceHandler customAppearanceHandler;
+
     /**
      * Constructor.
      */
@@ -78,7 +83,7 @@ public class PDAnnotationFileAttachment extends PDAnnotationMarkup
      */
     public PDFileSpecification getFile() throws IOException
     {
-        return PDFileSpecification.createFS(getCOSObject().getDictionaryObject("FS"));
+        return PDFileSpecification.createFS(getCOSObject().getDictionaryObject(COSName.FS));
     }
 
     /**
@@ -88,7 +93,7 @@ public class PDAnnotationFileAttachment extends PDAnnotationMarkup
      */
     public void setFile(PDFileSpecification file)
     {
-        getCOSObject().setItem("FS", file);
+        getCOSObject().setItem(COSName.FS, file);
     }
 
     /**
@@ -105,21 +110,39 @@ public class PDAnnotationFileAttachment extends PDAnnotationMarkup
      * Set the name used to draw the attachment icon. See the ATTACHMENT_NAME_XXX constants.
      *
      * @param name The name of the visual icon to draw.
-     * @deprecated use {@link #setAttachmentName(java.lang.String)}.
      */
-    @Deprecated
-    public void setAttachementName(String name)
+    public void setAttachmentName(String name)
     {
         getCOSObject().setName(COSName.NAME, name);
     }
 
     /**
-     * Set the name used to draw the attachment icon. See the ATTACHMENT_NAME_XXX constants.
+     * Set a custom appearance handler for generating the annotations appearance streams.
      *
-     * @param name The name of the visual icon to draw.
+     * @param appearanceHandler custom appearance handler
      */
-    public void setAttachmentName(String name)
+    public void setCustomAppearanceHandler(PDAppearanceHandler appearanceHandler)
     {
-        getCOSObject().setName(COSName.NAME, name);
+        customAppearanceHandler = appearanceHandler;
+    }
+
+    @Override
+    public void constructAppearances()
+    {
+        this.constructAppearances(null);
+    }
+
+    @Override
+    public void constructAppearances(PDDocument document)
+    {
+        if (customAppearanceHandler == null)
+        {
+            PDFileAttachmentAppearanceHandler appearanceHandler = new PDFileAttachmentAppearanceHandler(this, document);
+            appearanceHandler.generateAppearanceStreams();
+        }
+        else
+        {
+            customAppearanceHandler.generateAppearanceStreams();
+        }
     }
 }

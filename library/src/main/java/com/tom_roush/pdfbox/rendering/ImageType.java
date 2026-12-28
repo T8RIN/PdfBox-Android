@@ -16,62 +16,19 @@
  */
 package com.tom_roush.pdfbox.rendering;
 
-import android.graphics.Bitmap;
-
 /**
  * Image type for rendering.
  */
 public enum ImageType
 {
-    /** Black or white. */
-    BINARY
-        {
-            @Override
-            Bitmap.Config toBitmapConfig()
-            {
-                return Bitmap.Config.ALPHA_8; // TODO: PdfBox-Android Need to take care with this
-            }
-        },
-
-    /** Shades of gray */
-    GRAY
-        {
-            @Override
-            Bitmap.Config toBitmapConfig()
-            {
-                return Bitmap.Config.ALPHA_8;
-            }
-        },
-
-    /** Red, Green, Blue */
-    RGB
-        {
-            @Override // TODO: PdfBox-Android 565?
-            Bitmap.Config toBitmapConfig()
-            {
-                return Bitmap.Config.ARGB_8888;
-            }
-        },
-
-    /** Alpha, Red, Green, Blue */
-    ARGB
-        {
-            @Override
-            Bitmap.Config toBitmapConfig()
-            {
-                return Bitmap.Config.ARGB_8888;
-            }
-        },
-
-    /** Blue, Green, Red */
+    /** Black or white, stored as opaque pixels. */
+    BINARY,
+    /** Shades of gray, stored as opaque pixels. */
+    GRAY,
+    /** Red, green, blue. */
+    RGB,
+    /** Alpha, red, green, blue. */
+    ARGB,
+    /** Android bitmaps expose RGB and BGR in the same packed pixel format. */
     BGR
-        {
-            @Override
-            Bitmap.Config toBitmapConfig()
-            {
-                return Bitmap.Config.ARGB_8888;
-            }
-        };
-
-    abstract Bitmap.Config toBitmapConfig();
 }

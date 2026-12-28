@@ -16,6 +16,7 @@
  */
 package com.tom_roush.pdfbox.pdmodel.documentinterchange.logicalstructure;
 
+import java.util.Collections;
 import java.util.Map;
 
 import com.tom_roush.pdfbox.cos.COSArray;
@@ -92,12 +93,8 @@ public class PDStructureElement extends PDStructureNode
      */
     public PDStructureNode getParent()
     {
-        COSBase base = this.getCOSObject().getDictionaryObject(COSName.P);
-        if (base instanceof COSDictionary)
-        {
-            return PDStructureNode.create((COSDictionary) base);
-        }
-        return null;
+        COSDictionary parent = getCOSObject().getCOSDictionary(COSName.P);
+        return parent != null ? PDStructureNode.create(parent) : null;
     }
 
     /**
@@ -139,12 +136,8 @@ public class PDStructureElement extends PDStructureNode
      */
     public PDPage getPage()
     {
-        COSBase base = this.getCOSObject().getDictionaryObject(COSName.PG);
-        if (base instanceof COSDictionary)
-        {
-            return new PDPage((COSDictionary) base);
-        }
-        return null;
+        COSDictionary page = getCOSObject().getCOSDictionary(COSName.PG);
+        return page != null ? new PDPage(page) : null;
     }
 
     /**
@@ -165,7 +158,7 @@ public class PDStructureElement extends PDStructureNode
      */
     public Revisions<PDAttributeObject> getAttributes()
     {
-        Revisions<PDAttributeObject> attributes = new Revisions<PDAttributeObject>();
+        Revisions<PDAttributeObject> attributes = new Revisions<>();
         COSBase a = this.getCOSObject().getDictionaryObject(COSName.A);
         if (a instanceof COSArray)
         {
@@ -332,7 +325,7 @@ public class PDStructureElement extends PDStructureNode
     public Revisions<String> getClassNames()
     {
         COSName key = COSName.C;
-        Revisions<String> classNames = new Revisions<String>();
+        Revisions<String> classNames = new Revisions<>();
         COSBase c = this.getCOSObject().getDictionaryObject(key);
         if (c instanceof COSName)
         {
@@ -763,7 +756,7 @@ public class PDStructureElement extends PDStructureNode
         {
             return root.getRoleMap();
         }
-        return null;
+        return Collections.emptyMap();
     }
 
 }

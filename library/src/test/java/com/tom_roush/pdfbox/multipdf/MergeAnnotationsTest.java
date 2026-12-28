@@ -17,15 +17,13 @@
 package com.tom_roush.pdfbox.multipdf;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentNameDestinationDictionary;
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
@@ -59,25 +57,20 @@ public class MergeAnnotationsTest
 
         // Merge the PDFs from PDFBOX-1065
         PDFMergerUtility merger = new PDFMergerUtility();
-        InputStream is1 = null;
-        InputStream is2 = null;
 
-        try {
-            File file1 = new File(TARGET_PDF_DIR, "PDFBOX-1065-1.pdf");
-            assumeTrue(file1.exists());
-            is1 = new FileInputStream(file1);
+        File file1 = new File(TARGET_PDF_DIR, "PDFBOX-1065-1.pdf");
+        assumeTrue(file1.exists());
 
-            File file2 = new File(TARGET_PDF_DIR, "PDFBOX-1065-2.pdf");
-            assumeTrue(file2.exists());
-            is2 = new FileInputStream(file2);
-            File pdfOutput = new File(OUT_DIR, "PDFBOX-1065.pdf");
-            merger.setDestinationFileName(pdfOutput.getAbsolutePath());
-            merger.addSource(is1);
-            merger.addSource(is2);
-            merger.mergeDocuments(null);
+        File file2 = new File(TARGET_PDF_DIR, "PDFBOX-1065-2.pdf");
+        assumeTrue(file2.exists());
+        File pdfOutput = new File(OUT_DIR, "PDFBOX-1065.pdf");
+        merger.setDestinationFileName(pdfOutput.getAbsolutePath());
+        merger.addSource(file1);
+        merger.addSource(file2);
+        merger.mergeDocuments(null);
 
-            // Test merge result
-            PDDocument mergedPDF = PDDocument.load(pdfOutput);
+        try (PDDocument mergedPDF = Loader.loadPDF(pdfOutput))
+        {
             assertEquals("There shall be 6 pages", 6, mergedPDF.getNumberOfPages());
 
             PDDocumentNameDestinationDictionary destinations = mergedPDF.getDocumentCatalog().getDests();
@@ -101,10 +94,6 @@ public class MergeAnnotationsTest
             assertEquals("There shall be 3 source annotations at the first page", 3, sourceAnnotations02.size());
             assertEquals("There shall be 3 source annotations at the third page", 3, targetAnnotations02.size());
             assertTrue("The annotations shall match to each other", testAnnotationsMatch(sourceAnnotations02, targetAnnotations02));
-            mergedPDF.close();
-        } finally {
-            IOUtils.closeQuietly(is1);
-            IOUtils.closeQuietly(is2);
         }
     }
 

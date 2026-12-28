@@ -44,7 +44,7 @@ class PlainText
      * Construct the text block from a single value.
      *
      * Constructs the text block from a single value splitting
-     * into individual {@link Paragraph} when a new line character is 
+     * into individual {@link Paragraph} when a new line character is
      * encountered.
      *
      * @param textValue the text block string.
@@ -53,17 +53,17 @@ class PlainText
     {
         if (textValue.isEmpty())
         {
-            paragraphs = new ArrayList<Paragraph>(1);
+            paragraphs = new ArrayList<>(1);
             paragraphs.add(new Paragraph(""));
         }
         else
         {
-            String[] parts = textValue.replace('\t', ' ').split("\\r\\n|\\n|\\r|\\u2028|\\u2029");
-            paragraphs = new ArrayList<Paragraph>(parts.length);
+            String[] parts = textValue.replace('\t', ' ').split("\\R");
+            paragraphs = new ArrayList<>(parts.length);
             for (String part : parts)
             {
                 // Acrobat prints a space for an empty paragraph
-                if (part.length() == 0)
+                if (part.isEmpty())
                 {
                     part = " ";
                 }
@@ -82,11 +82,8 @@ class PlainText
      */
     PlainText(List<String> listValue)
     {
-        paragraphs = new ArrayList<Paragraph>();
-        for (String part : listValue)
-        {
-            paragraphs.add(new Paragraph(part));
-        }
+        paragraphs = new ArrayList<>(listValue.size());
+        listValue.forEach(part -> paragraphs.add(new Paragraph(part)));
     }
 
     /**
@@ -177,7 +174,7 @@ class PlainText
             int end = iterator.next();
             float lineWidth = 0;
 
-            List<Line> textLines = new ArrayList<Line>();
+            List<Line> textLines = new ArrayList<>();
             Line textLine = new Line();
 
             while (end != BreakIterator.DONE)
@@ -325,7 +322,7 @@ class PlainText
      */
     static class Line
     {
-        private final List<Word> words = new ArrayList<Word>();
+        private final List<Word> words = new ArrayList<>();
         private float lineWidth;
 
         float getWidth()
@@ -346,7 +343,7 @@ class PlainText
             for (Word word : words)
             {
                 calculatedWidth = calculatedWidth +
-                    (Float) word.getAttributes().getIterator().getAttribute(TextAttribute.WIDTH);
+                        (Float) word.getAttributes().getIterator().getAttribute(TextAttribute.WIDTH);
                 String text = word.getText();
                 if (indexOfWord == words.size() -1 && Character.isWhitespace(text.charAt(text.length()-1)))
                 {

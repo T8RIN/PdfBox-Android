@@ -21,6 +21,8 @@ import java.io.UnsupportedEncodingException;
 import java.util.List;
 import java.util.Map;
 
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentCatalog;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentNameDictionary;
@@ -40,8 +42,8 @@ public class TestEmbeddedFiles extends TestCase
         boolean ok = false;
         try
         {
-            PDDocument doc = PDDocument.load(getClass().getResourceAsStream(
-                "/pdfbox/com/tom_roush/pdfbox/pdmodel/common/null_PDComplexFileSpecification.pdf"));
+            PDDocument doc = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(getClass().getResourceAsStream(
+                "/pdfbox/com/tom_roush/pdfbox/pdmodel/common/null_PDComplexFileSpecification.pdf")));
 
             PDDocumentCatalog catalog = doc.getDocumentCatalog();
             PDDocumentNameDictionary names = catalog.getNames();
@@ -77,8 +79,8 @@ public class TestEmbeddedFiles extends TestCase
         PDEmbeddedFile dosFile = null;
         PDEmbeddedFile unixFile = null;
 
-        PDDocument doc = PDDocument.load(TestEmbeddedFiles.class.getResourceAsStream(
-            "/pdfbox/com/tom_roush/pdfbox/pdmodel/common/testPDF_multiFormatEmbFiles.pdf"));
+        PDDocument doc = Loader.loadPDF(RandomAccessReadBuffer.createBufferFromStream(TestEmbeddedFiles.class.getResourceAsStream(
+            "/pdfbox/com/tom_roush/pdfbox/pdmodel/common/testPDF_multiFormatEmbFiles.pdf")));
 
         PDDocumentCatalog catalog = doc.getDocumentCatalog();
         PDDocumentNameDictionary names = catalog.getNames();

@@ -19,6 +19,7 @@ package com.tom_roush.pdfbox.contentstream.operator.state;
 import java.util.List;
 
 import com.tom_roush.pdfbox.cos.COSBase;
+import com.tom_roush.pdfbox.contentstream.PDFStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor;
@@ -30,10 +31,15 @@ import com.tom_roush.pdfbox.contentstream.operator.OperatorProcessor;
  */
 public class Save extends OperatorProcessor
 {
+    public Save(PDFStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> arguments)
     {
-        context.saveGraphicsState();
+        getContext().saveGraphicsState();
     }
 
     @Override

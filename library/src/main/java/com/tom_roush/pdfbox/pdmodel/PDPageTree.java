@@ -16,24 +16,24 @@
  */
 package com.tom_roush.pdfbox.pdmodel;
 
-import android.util.Log;
-
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Iterator;
-import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Queue;
-import java.util.Set;
-
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSInteger;
 import com.tom_roush.pdfbox.cos.COSName;
+
 import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Set;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 
 /**
  * The page tree, which defines the ordering of pages in the document in an efficient manner.
@@ -42,10 +42,11 @@ import com.tom_roush.pdfbox.pdmodel.common.COSObjectable;
  */
 public class PDPageTree implements COSObjectable, Iterable<PDPage>
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDPageTree.class);
     private final COSDictionary root;
     private final PDDocument document; // optional
 
-    private final Set<COSDictionary> pageSet = new HashSet<COSDictionary>();
+    private final Set<COSDictionary> pageSet = new HashSet<>();
 
     /**
      * Constructor for embedding.
@@ -106,7 +107,7 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
      */
     public static COSBase getInheritableAttribute(COSDictionary node, COSName key)
     {
-        return getInheritableAttribute(node, key, new HashSet<COSDictionary>());
+        return getInheritableAttribute(node, key, new HashSet<>());
     }
 
     private static COSBase getInheritableAttribute(COSDictionary node, COSName key, Set<COSDictionary> visited)
@@ -122,15 +123,10 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
         {
             return value;
         }
-
-        COSBase base = node.getDictionaryObject(COSName.PARENT, COSName.P);
-        if (base instanceof COSDictionary)
+        COSDictionary parent = node.getCOSDictionary(COSName.PARENT, COSName.P);
+        if (parent != null && COSName.PAGES.equals(parent.getCOSName(COSName.TYPE)))
         {
-            COSDictionary parent = (COSDictionary) base;
-            if (COSName.PAGES.equals(parent.getDictionaryObject(COSName.TYPE)))
-            {
-                return getInheritableAttribute(parent, key, visited);
-            }
+            return getInheritableAttribute(parent, key, visited);
         }
 
         return null;
@@ -160,7 +156,7 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
         }
 
         int size = kids.size();
-        List<COSDictionary> result = new ArrayList<COSDictionary>(size);
+        List<COSDictionary> result = new ArrayList<>(size);
 
         for (int i = 0; i < size; i++)
         {
@@ -169,18 +165,20 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
             {
                 result.add((COSDictionary) base);
             }
-            else if (base == null)
-            {
-                Log.w("PdfBox-Android", "replaced null entry with an empty page");
-                COSDictionary emptyPage = new COSDictionary();
-                emptyPage.setItem(COSName.TYPE, COSName.PAGE);
-                kids.set(i, emptyPage);
-                result.add(emptyPage);
-            }
             else
             {
-                Log.w("PdfBox-Android", "COSDictionary expected, but got " +
-                    base.getClass().getSimpleName());
+                if (base == null)
+                {
+                    LOG.warn("replaced null entry with an empty page");
+                    COSDictionary emptyPage = new COSDictionary();
+                    emptyPage.setItem(COSName.TYPE, COSName.PAGE);
+                    kids.set(i, emptyPage);
+                    result.add(emptyPage);
+                }
+                else
+                {
+                    LOG.warn("COSDictionary expected, but got " + base.getClass().getSimpleName());
+                }
             }
         }
 
@@ -192,8 +190,8 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
      */
     private final class PageIterator implements Iterator<PDPage>
     {
-        private final Queue<COSDictionary> queue = new ArrayDeque<COSDictionary>();
-        private Set<COSDictionary> set = new HashSet<COSDictionary>();
+        private final Queue<COSDictionary> queue = new ArrayDeque<>();
+        private Set<COSDictionary> set = new HashSet<>();
 
         private PageIterator(COSDictionary node)
         {
@@ -211,7 +209,7 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
                     if (set.contains(kid))
                     {
                         // PDFBOX-5009, PDFBOX-3953: prevent stack overflow with malformed PDFs
-                        Log.e("PdfBox-Android", "This page tree node has already been visited");
+                        LOG.error("This page tree node has already been visited");
                         continue;
                     }
                     else if (kid.containsKey(COSName.KIDS))
@@ -229,7 +227,7 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
                 }
                 else
                 {
-                    Log.e("PdfBox-Android", "Page skipped due to an invalid or missing type "
+                    LOG.error("Page skipped due to an invalid or missing type "
                             + (node == null ? "(null)" : node.getCOSName(COSName.TYPE)));
                 }
             }
@@ -267,9 +265,9 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
      * Returns the page at the given index.
      *
      * @param index zero-based index
+     * @return the page at the given index
      *
-     * @throws IllegalStateException if the requested index isn't found or doesn't point to a valid
-     * page dictionary
+     * @throws IllegalStateException if the requested index isn't found or doesn't point to a valid page dictionary
      * @throws IndexOutOfBoundsException if the requested index is higher than the page count
      */
     public PDPage get(int index)
@@ -316,7 +314,7 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
         {
             pageSet.clear();
             throw new IllegalStateException(
-                "Possible recursion found when searching for page " + pageNum);
+                    "Possible recursion found when searching for page " + pageNum);
         }
         else
         {
@@ -382,12 +380,13 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
     /**
      * Returns true if the node is a page tree node (i.e. and intermediate).
      */
-    private boolean isPageTreeNode(COSDictionary node )
+    private boolean isPageTreeNode(COSDictionary node)
     {
         // some files such as PDFBOX-2250-229205.pdf don't have Pages set as the Type, so we have
         // to check for the presence of Kids too
         return node != null &&
-            (node.getCOSName(COSName.TYPE) == COSName.PAGES || node.containsKey(COSName.KIDS));
+                (COSName.PAGES.equals(node.getCOSName(COSName.TYPE))
+                        || node.containsKey(COSName.KIDS));
     }
 
     /**
@@ -434,7 +433,7 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
 
         private SearchContext(PDPage page)
         {
-            this.searched = page.getCOSObject();
+            searched = page.getCOSObject();
         }
 
         private void visitPage(COSDictionary current)
@@ -447,7 +446,7 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
     /**
      * Returns the number of leaf nodes (page objects) that are descendants of this root within the page tree.
      *
-     * @return the number of leaf nodes.
+     * @return the number of leaf nodes, 0 if not present
      */
     public int getCount()
     {
@@ -486,14 +485,14 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
     private void remove(COSDictionary node)
     {
         // remove from parent's kids
-        COSDictionary parent = (COSDictionary) node.getDictionaryObject(COSName.PARENT, COSName.P);
+        COSDictionary parent = node.getCOSDictionary(COSName.PARENT, COSName.P);
         COSArray kids = parent.getCOSArray(COSName.KIDS);
         if (kids.removeObject(node))
         {
             // update ancestor counts
             do
             {
-                node = (COSDictionary) node.getDictionaryObject(COSName.PARENT, COSName.P);
+                node = node.getCOSDictionary(COSName.PARENT, COSName.P);
                 if (node != null)
                 {
                     node.setInt(COSName.COUNT, node.getInt(COSName.COUNT) - 1);
@@ -523,7 +522,7 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
         // update ancestor counts
         do
         {
-            node = (COSDictionary) node.getDictionaryObject(COSName.PARENT, COSName.P);
+            node = node.getCOSDictionary(COSName.PARENT, COSName.P);
             if (node != null)
             {
                 node.setInt(COSName.COUNT, node.getInt(COSName.COUNT) + 1);
@@ -543,13 +542,13 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
     public void insertBefore(PDPage newPage, PDPage nextPage)
     {
         COSDictionary nextPageDict = nextPage.getCOSObject();
-        COSDictionary parentDict = nextPageDict.getCOSDictionary(COSName.PARENT);
+        COSDictionary parentDict = nextPageDict.getCOSDictionary(COSName.PARENT, COSName.P);
         COSArray kids = parentDict.getCOSArray(COSName.KIDS);
         boolean found = false;
         for (int i = 0; i < kids.size(); ++i)
         {
             COSDictionary pageDict = (COSDictionary) kids.getObject(i);
-            if (pageDict.equals(nextPage.getCOSObject()))
+            if (pageDict == nextPage.getCOSObject())
             {
                 kids.add(i, newPage.getCOSObject());
                 newPage.getCOSObject().setItem(COSName.PARENT, parentDict);
@@ -575,13 +574,13 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
     public void insertAfter(PDPage newPage, PDPage prevPage)
     {
         COSDictionary prevPageDict = prevPage.getCOSObject();
-        COSDictionary parentDict = prevPageDict.getCOSDictionary(COSName.PARENT);
+        COSDictionary parentDict = prevPageDict.getCOSDictionary(COSName.PARENT, COSName.P);
         COSArray kids = parentDict.getCOSArray(COSName.KIDS);
         boolean found = false;
         for (int i = 0; i < kids.size(); ++i)
         {
             COSDictionary pageDict = (COSDictionary) kids.getObject(i);
-            if (pageDict.equals(prevPage.getCOSObject()))
+            if (pageDict == prevPage.getCOSObject())
             {
                 kids.add(i + 1, newPage.getCOSObject());
                 newPage.getCOSObject().setItem(COSName.PARENT, parentDict);
@@ -602,7 +601,7 @@ public class PDPageTree implements COSObjectable, Iterable<PDPage>
         {
             int cnt = parentDict.getInt(COSName.COUNT);
             parentDict.setInt(COSName.COUNT, cnt + 1);
-            parentDict = parentDict.getCOSDictionary(COSName.PARENT);
+            parentDict = parentDict.getCOSDictionary(COSName.PARENT, COSName.P);
         }
         while (parentDict != null);
     }

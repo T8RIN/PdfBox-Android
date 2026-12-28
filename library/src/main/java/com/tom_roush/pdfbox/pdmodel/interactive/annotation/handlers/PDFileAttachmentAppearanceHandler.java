@@ -16,11 +16,9 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation.handlers;
 
-import android.util.Log;
-
 import java.io.IOException;
 
-import com.tom_roush.pdfbox.io.IOUtils;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.pdmodel.PDAppearanceContentStream;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
@@ -34,6 +32,8 @@ import com.tom_roush.pdfbox.util.Matrix;
  */
 public class PDFileAttachmentAppearanceHandler extends PDAbstractAppearanceHandler
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDFileAttachmentAppearanceHandler.class);
+
     public PDFileAttachmentAppearanceHandler(PDAnnotation annotation)
     {
         super(annotation);
@@ -48,16 +48,13 @@ public class PDFileAttachmentAppearanceHandler extends PDAbstractAppearanceHandl
     public void generateNormalAppearance()
     {
         PDAnnotationFileAttachment annotation = (PDAnnotationFileAttachment) getAnnotation();
-
         PDRectangle rect = getRectangle();
         if (rect == null)
         {
             return;
         }
-        PDAppearanceContentStream contentStream  = null;
-        try
+        try (PDAppearanceContentStream contentStream = getNormalAppearanceAsContentStream())
         {
-            contentStream = getNormalAppearanceAsContentStream();
             setOpacity(contentStream, annotation.getConstantOpacity());
 
             // minimum code of PDTextAppearanceHandler.adjustRectAndBBox()
@@ -69,30 +66,25 @@ public class PDFileAttachmentAppearanceHandler extends PDAbstractAppearanceHandl
 
             // test case: pdf_commenting_new.pdf page 7
             String attachmentName = annotation.getAttachmentName();
-            if ("Paperclip".equals(attachmentName))
+            switch (attachmentName)
             {
-                drawPaperclip(contentStream);
-            }
-            else if ("Graph".equals(attachmentName))
-            {
-                drawGraph(contentStream);
-            }
-            else if ("Tag".equals(attachmentName))
-            {
-                drawTag(contentStream);
-            }
-            else
-            {
-                drawPushPin(contentStream);
+                case "Paperclip":
+                    drawPaperclip(contentStream);
+                    break;
+                case "Graph":
+                    drawGraph(contentStream);
+                    break;
+                case "Tag":
+                    drawTag(contentStream);
+                    break;
+                default:
+                    drawPushPin(contentStream);
+                    break;
             }
         }
         catch (IOException e)
         {
-            Log.e("PdfBox-Android", e.getMessage(), e);
-        }
-        finally
-        {
-            IOUtils.closeQuietly(contentStream);
+            LOG.error(e);
         }
     }
 

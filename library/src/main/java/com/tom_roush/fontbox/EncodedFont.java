@@ -17,7 +17,6 @@
 
 package com.tom_roush.fontbox;
 
-import java.io.IOException;
 import com.tom_roush.fontbox.encoding.Encoding;
 
 /**
@@ -29,6 +28,8 @@ public interface EncodedFont
 {
     /**
      * Returns the PostScript Encoding vector for the font.
+     *
+     * @return the encoding
      */
-    Encoding getEncoding() throws IOException;
+    Encoding getEncoding();
 }

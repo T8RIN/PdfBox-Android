@@ -15,10 +15,11 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.Security;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDDocumentCatalog;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
@@ -27,6 +28,7 @@ import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission;
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import com.tom_roush.pdfbox.pdmodel.font.PDFont;
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font;
+import com.tom_roush.pdfbox.pdmodel.font.Standard14Fonts;
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory;
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject;
@@ -41,8 +43,6 @@ import com.tom_roush.pdfbox.rendering.ImageType;
 import com.tom_roush.pdfbox.rendering.PDFRenderer;
 import com.tom_roush.pdfbox.text.PDFTextStripper;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
-
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
 
 public class MainActivity extends Activity {
     File root;
@@ -86,65 +86,27 @@ public class MainActivity extends Activity {
      * Creates a new PDF from scratch and saves it to a file
      */
     public void createPdf(View v) {
-        PDDocument document = new PDDocument();
-        PDPage page = new PDPage();
-        document.addPage(page);
+        try (PDDocument document = new PDDocument();
+             InputStream falcon = assetManager.open("falcon.jpg");
+             InputStream overlay = assetManager.open("trans.png")) {
+            PDPage page = new PDPage();
+            document.addPage(page);
 
-        // Create a new font object selecting one of the PDF base fonts
-        PDFont font = PDType1Font.HELVETICA;
-        // Or a custom font
-//        try
-//        {
-//            // Replace MyFontFile with the path to the asset font you'd like to use.
-//            // Or use LiberationSans "com/tom_roush/pdfbox/resources/ttf/LiberationSans-Regular.ttf"
-//            font = PDType0Font.load(document, assetManager.open("MyFontFile.TTF"));
-//        }
-//        catch (IOException e)
-//        {
-//            Log.e("PdfBox-Android-Sample", "Could not load font", e);
-//        }
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                drawGreeting(content);
+                content.addRect(5, 500, 100, 100);
+                content.setNonStrokingColor(0f, 1f, 125 / 255f);
+                content.fill();
 
-        PDPageContentStream contentStream;
+                PDImageXObject image = JPEGFactory.createFromStream(document, falcon);
+                content.drawImage(image, 20, 20);
+                Bitmap alphaImage = BitmapFactory.decodeStream(overlay);
+                content.drawImage(LosslessFactory.createFromImage(document, alphaImage), 20, 20);
+            }
 
-        try {
-            // Define a content stream for adding to the PDF
-            contentStream = new PDPageContentStream(document, page);
-
-            // Write Hello World in blue text
-            contentStream.beginText();
-            contentStream.setNonStrokingColor(15, 38, 192);
-            contentStream.setFont(font, 12);
-            contentStream.newLineAtOffset(100, 700);
-            contentStream.showText("Hello World");
-            contentStream.endText();
-
-            // Load in the images
-            InputStream in = assetManager.open("falcon.jpg");
-            InputStream alpha = assetManager.open("trans.png");
-
-            // Draw a green rectangle
-            contentStream.addRect(5, 500, 100, 100);
-            contentStream.setNonStrokingColor(0, 255, 125);
-            contentStream.fill();
-
-            // Draw the falcon base image
-            PDImageXObject ximage = JPEGFactory.createFromStream(document, in);
-            contentStream.drawImage(ximage, 20, 20);
-
-            // Draw the red overlay image
-            Bitmap alphaImage = BitmapFactory.decodeStream(alpha);
-            PDImageXObject alphaXimage = LosslessFactory.createFromImage(document, alphaImage);
-            contentStream.drawImage(alphaXimage, 20, 20 );
-
-            // Make sure that the content stream is closed:
-            contentStream.close();
-
-            // Save the final pdf document to a file
-            String path = root.getAbsolutePath() + "/Created.pdf";
-            document.save(path);
-            document.close();
-            tv.setText("Successfully wrote PDF to " + path);
-
+            File pdf = new File(root, "Created.pdf");
+            document.save(pdf);
+            tv.setText("Successfully wrote PDF to " + pdf);
         } catch (IOException e) {
             Log.e("PdfBox-Android-Sample", "Exception thrown while creating PDF", e);
         }
@@ -155,9 +117,8 @@ public class MainActivity extends Activity {
      */
     public void renderFile(View v) {
         // Render the page and save it to an image file
-        try {
-            // Load in an already created PDF
-            PDDocument document = PDDocument.load(assetManager.open("Created.pdf"));
+        try (InputStream input = assetManager.open("Created.pdf");
+             PDDocument document = Loader.loadPDF(new RandomAccessReadBuffer(input))) {
             // Create a renderer for the document
             PDFRenderer renderer = new PDFRenderer(document);
             // Render the image to an RGB Bitmap
@@ -166,9 +127,9 @@ public class MainActivity extends Activity {
             // Save the render result to an image
             String path = root.getAbsolutePath() + "/render.jpg";
             File renderFile = new File(path);
-            FileOutputStream fileOut = new FileOutputStream(renderFile);
-            pageImage.compress(Bitmap.CompressFormat.JPEG, 100, fileOut);
-            fileOut.close();
+            try (FileOutputStream fileOut = new FileOutputStream(renderFile)) {
+                pageImage.compress(Bitmap.CompressFormat.JPEG, 100, fileOut);
+            }
             tv.setText("Successfully rendered image to " + path);
             // Optional: display the render result on screen
             displayRenderedImage();
@@ -183,9 +144,8 @@ public class MainActivity extends Activity {
      * Fills in a PDF form and saves the result
      */
     public void fillForm(View v) {
-        try {
-            // Load the document and get the AcroForm
-            PDDocument document = PDDocument.load(assetManager.open("FormTest.pdf"));
+        try (InputStream input = assetManager.open("FormTest.pdf");
+             PDDocument document = Loader.loadPDF(new RandomAccessReadBuffer(input))) {
             PDDocumentCatalog docCatalog = document.getDocumentCatalog();
             PDAcroForm acroForm = docCatalog.getAcroForm();
 
@@ -211,9 +171,8 @@ public class MainActivity extends Activity {
             ((PDComboBox) dropdown).setValue("Hello");
 
             String path = root.getAbsolutePath() + "/FilledForm.pdf";
-            tv.setText("Saved filled form to " + path);
             document.save(path);
-            document.close();
+            tv.setText("Saved filled form to " + path);
         } catch (IOException e) {
             Log.e("PdfBox-Android-Sample", "Exception thrown while filling form fields", e);
         }
@@ -223,87 +182,49 @@ public class MainActivity extends Activity {
      * Strips the text from a PDF and displays the text on screen
      */
     public void stripText(View v) {
-        String parsedText = null;
-        PDDocument document = null;
-        try {
-            document = PDDocument.load(assetManager.open("Hello.pdf"));
-        } catch(IOException e) {
-            Log.e("PdfBox-Android-Sample", "Exception thrown while loading document to strip", e);
-        }
-
-        try {
-            PDFTextStripper pdfStripper = new PDFTextStripper();
-            pdfStripper.setStartPage(0);
-            pdfStripper.setEndPage(1);
-            parsedText = "Parsed text: " + pdfStripper.getText(document);
-        }
-        catch (IOException e)
-        {
+        try (InputStream input = assetManager.open("Hello.pdf");
+             PDDocument document = Loader.loadPDF(new RandomAccessReadBuffer(input))) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            stripper.setEndPage(1);
+            tv.setText("Parsed text: " + stripper.getText(document));
+        } catch (IOException e) {
             Log.e("PdfBox-Android-Sample", "Exception thrown while stripping text", e);
-        } finally {
-            try {
-                if (document != null) document.close();
-            }
-            catch (IOException e)
-            {
-                Log.e("PdfBox-Android-Sample", "Exception thrown while closing document", e);
-            }
         }
-        tv.setText(parsedText);
     }
 
     /**
-     * Creates a simple pdf and encrypts it
+     * Creates a simple PDF and encrypts it with AES-256.
      */
-    public void createEncryptedPdf(View v)
-    {
-        String path = root.getAbsolutePath() + "/crypt.pdf";
+    public void createEncryptedPdf(View v) {
+        AccessPermission permissions = new AccessPermission();
+        permissions.setCanPrint(false);
+        StandardProtectionPolicy policy = new StandardProtectionPolicy("12345", "hi", permissions);
+        policy.setEncryptionKeyLength(256);
 
-        int keyLength = 128; // 128 bit is the highest currently supported
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                drawGreeting(content);
+            }
 
-        // Limit permissions of those without the password
-        AccessPermission ap = new AccessPermission();
-        ap.setCanPrint(false);
-
-        // Sets the owner password and user password
-        StandardProtectionPolicy spp = new StandardProtectionPolicy("12345", "hi", ap);
-
-        // Setups up the encryption parameters
-        spp.setEncryptionKeyLength(keyLength);
-        spp.setPermissions(ap);
-        BouncyCastleProvider provider = new BouncyCastleProvider();
-        Security.addProvider(provider);
-
-        PDFont font = PDType1Font.HELVETICA;
-        PDDocument document = new PDDocument();
-        PDPage page = new PDPage();
-
-        document.addPage(page);
-
-        try
-        {
-            PDPageContentStream contentStream = new PDPageContentStream(document, page);
-
-            // Write Hello World in blue text
-            contentStream.beginText();
-            contentStream.setNonStrokingColor(15, 38, 192);
-            contentStream.setFont(font, 12);
-            contentStream.newLineAtOffset(100, 700);
-            contentStream.showText("Hello World");
-            contentStream.endText();
-            contentStream.close();
-
-            // Save the final pdf document to a file
-            document.protect(spp); // Apply the protections to the PDF
-            document.save(path);
-            document.close();
-            tv.setText("Successfully wrote PDF to " + path);
-
-        }
-        catch (IOException e)
-        {
+            document.protect(policy);
+            File pdf = new File(root, "crypt.pdf");
+            document.save(pdf);
+            tv.setText("Successfully wrote PDF to " + pdf);
+        } catch (IOException e) {
             Log.e("PdfBox-Android-Sample", "Exception thrown while creating PDF for encryption", e);
         }
+    }
+
+    private void drawGreeting(PDPageContentStream content) throws IOException {
+        PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        content.beginText();
+        content.setNonStrokingColor(15 / 255f, 38 / 255f, 192 / 255f);
+        content.setFont(font, 12);
+        content.newLineAtOffset(100, 700);
+        content.showText("Hello World");
+        content.endText();
     }
 
     /**

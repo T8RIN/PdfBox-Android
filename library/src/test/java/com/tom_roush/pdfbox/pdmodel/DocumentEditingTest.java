@@ -20,6 +20,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
+import com.tom_roush.pdfbox.io.IOUtils;
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSInteger;
@@ -81,11 +83,11 @@ public class DocumentEditingTest
         byte[] input = encrypted.toByteArray();
         MemoryUsageSetting memory = MemoryUsageSetting.setupTempFileOnly().setTempDir(scratch.getRoot());
         assertThrows(InvalidPasswordException.class,
-            () -> PDDocument.load(new ByteArrayInputStream(input), "wrong", memory));
+            () -> Loader.loadPDF(IOUtils.createBuffer(new ByteArrayInputStream(input), memory.streamCache), "wrong", memory.streamCache));
         assertEquals(0, scratch.getRoot().list().length);
 
         ByteArrayOutputStream edited = new ByteArrayOutputStream();
-        try (PDDocument document = PDDocument.load(new ByteArrayInputStream(input), "reader", memory))
+        try (PDDocument document = Loader.loadPDF(IOUtils.createBuffer(new ByteArrayInputStream(input), memory.streamCache), "reader", memory.streamCache))
         {
             assertTrue(document.isEncrypted());
             assertTrue(scratch.getRoot().list().length > 0);
@@ -96,7 +98,7 @@ public class DocumentEditingTest
         }
         assertEquals(0, scratch.getRoot().list().length);
 
-        try (PDDocument document = PDDocument.load(edited.toByteArray()))
+        try (PDDocument document = Loader.loadPDF(edited.toByteArray()))
         {
             assertFalse(document.isEncrypted());
             assertEquals(text, document.getDocumentInformation().getTitle());
@@ -126,7 +128,7 @@ public class DocumentEditingTest
             imported.setAnnotations(page.getAnnotations());
             target.save(output);
         }
-        try (PDDocument document = PDDocument.load(output.toByteArray()))
+        try (PDDocument document = Loader.loadPDF(output.toByteArray()))
         {
             PDPage page = document.getPage(0);
             assertEquals(90, page.getRotation());

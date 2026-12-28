@@ -19,6 +19,7 @@ package com.tom_roush.pdfbox.pdmodel.graphics.color;
 import android.graphics.Bitmap;
 
 import java.io.IOException;
+import java.io.InputStream;
 
 import com.tom_roush.pdfbox.cos.COSName;
 
@@ -36,6 +37,31 @@ public class PDDeviceCMYK extends PDDeviceColorSpace
    static
    {
       INSTANCE = new PDDeviceCMYK();
+   }
+
+   private static final class DefaultProfile
+   {
+      static final ICCProfile PROFILE = load();
+
+      private static ICCProfile load()
+      {
+         try (InputStream input = PDDeviceCMYK.class.getResourceAsStream(
+             "/com/tom_roush/pdfbox/resources/icc/CGATS001Compat-v2-micro.icc"))
+         {
+            return input == null ? null : ICCProfile.read(input, 4);
+         }
+         catch (IOException ignored)
+         {
+            return null;
+         }
+      }
+   }
+
+   private ICCProfile profile;
+
+   protected void init() throws IOException
+   {
+      profile = DefaultProfile.PROFILE;
    }
 
    private final PDColor initialColor = new PDColor(new float[] { 0, 0, 0, 1 }, this);
@@ -71,6 +97,15 @@ public class PDDeviceCMYK extends PDDeviceColorSpace
    @Override
    public float[] toRGB(float[] value) throws IOException
    {
+      if (profile == null)
+      {
+         init();
+      }
+      if (profile != null)
+      {
+         return profile.toRGB(value);
+      }
+      // Allow builds which deliberately strip the bundled ICC profile.
       float c = value[0];
       float m = value[1];
       float y = value[2];

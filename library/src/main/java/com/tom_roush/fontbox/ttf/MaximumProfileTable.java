@@ -18,9 +18,8 @@ package com.tom_roush.fontbox.ttf;
 
 import java.io.IOException;
 
-
 /**
- * A table in a true type font.
+ * This 'maxp'-table is a required table in a TrueType font.
  *
  * @author Ben Litchfield
  */
@@ -47,9 +46,8 @@ public class MaximumProfileTable extends TTFTable
     private int maxComponentElements;
     private int maxComponentDepth;
 
-    MaximumProfileTable(TrueTypeFont font)
+    MaximumProfileTable()
     {
-        super(font);
     }
 
     /**

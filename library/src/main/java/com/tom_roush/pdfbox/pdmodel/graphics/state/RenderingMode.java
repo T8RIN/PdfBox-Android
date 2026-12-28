@@ -79,6 +79,8 @@ public enum RenderingMode
 
     /**
      * Returns the integer value of this mode, as used in a PDF file.
+     *
+     * @return the integer value of this mode
      */
     public int intValue()
     {
@@ -86,35 +88,41 @@ public enum RenderingMode
     }
 
     /**
-     * Returns true is this mode fills text.
+     * Returns true if this mode fills text.
+     *
+     * @return true if this mode fills text
      */
     public boolean isFill()
     {
         return this == FILL ||
-            this == FILL_STROKE ||
-            this == FILL_CLIP ||
-            this == FILL_STROKE_CLIP;
+               this == FILL_STROKE ||
+               this == FILL_CLIP ||
+               this == FILL_STROKE_CLIP;
     }
 
     /**
-     * Returns true is this mode strokes text.
+     * Returns true if this mode strokes text.
+     *
+     * @return true if this mode strokes text
      */
     public boolean isStroke()
     {
         return this == STROKE ||
-            this == FILL_STROKE ||
-            this == STROKE_CLIP ||
-            this == FILL_STROKE_CLIP;
+               this == FILL_STROKE ||
+               this == STROKE_CLIP ||
+               this == FILL_STROKE_CLIP;
     }
 
     /**
-     * Returns true is this mode clips text.
+     * Returns true if this mode clips text.
+     *
+     * @return true if this mode clips text
      */
     public boolean isClip()
     {
         return this == FILL_CLIP ||
-            this == STROKE_CLIP ||
-            this == FILL_STROKE_CLIP ||
-            this == NEITHER_CLIP;
+               this == STROKE_CLIP ||
+               this == FILL_STROKE_CLIP ||
+               this == NEITHER_CLIP;
     }
 }

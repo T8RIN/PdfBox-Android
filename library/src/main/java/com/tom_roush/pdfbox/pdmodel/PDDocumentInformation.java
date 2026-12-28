@@ -72,15 +72,15 @@ public class PDDocumentInformation implements COSObjectable
      * <p>
      * Allows to retrieve the
      * low level date for validation purposes.
-     * </p> 
+     * </p>
      *
      * @param propertyKey the dictionaries key
      * @return the properties value
      */
-    public Object getPropertyStringValue(String propertyKey)
-    {
-        return info.getString(propertyKey);
-    }
+     public Object getPropertyStringValue(String propertyKey)
+     {
+         return info.getString(propertyKey);
+     }
 
     /**
      * This will get the title of the document.  This will return null if no title exists.
@@ -261,7 +261,7 @@ public class PDDocumentInformation implements COSObjectable
      */
     public Set<String> getMetadataKeys()
     {
-        Set<String> keys = new TreeSet<String>();
+        Set<String> keys = new TreeSet<>();
         for (COSName key : info.keySet())
         {
             keys.add(key.getName());
@@ -309,7 +309,7 @@ public class PDDocumentInformation implements COSObjectable
             !value.equals( "Unknown" ) )
         {
             throw new IllegalArgumentException( "Valid values for trapped are " +
-                "'True', 'False', or 'Unknown'" );
+                                        "'True', 'False', or 'Unknown'" );
         }
 
         info.setName( COSName.TRAPPED, value );

@@ -16,19 +16,27 @@
  */
 package com.tom_roush.pdfbox.multipdf;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
+import com.tom_roush.pdfbox.Loader;
 import com.tom_roush.pdfbox.cos.COSBase;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.io.IOUtils;
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
 import com.tom_roush.pdfbox.multipdf.PDFMergerUtility.AcroFormMergeMode;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
+import com.tom_roush.pdfbox.pdmodel.PDPage;
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDField;
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDNonTerminalField;
+import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -36,6 +44,7 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assume.assumeTrue;
 
 /**
@@ -67,8 +76,8 @@ public class MergeAcroFormsTest
         merger.setDestinationFileName(pdfOutput.getAbsolutePath());
         merger.addSource(toBeMerged);
         merger.addSource(toBeMerged);
-        merger.mergeDocuments(null);
         merger.setAcroFormMergeMode(AcroFormMergeMode.PDFBOX_LEGACY_MODE);
+        merger.mergeDocuments(null);
 
         PDDocument compliantDocument = null;
         PDDocument toBeCompared = null;
@@ -76,8 +85,8 @@ public class MergeAcroFormsTest
 
         try
         {
-            compliantDocument = PDDocument.load(new File(IN_DIR,"PDFBoxLegacyMerge-SameMerged.pdf"));
-            toBeCompared = PDDocument.load(new File(OUT_DIR,"PDFBoxLegacyMerge-SameMerged.pdf"));
+            compliantDocument = Loader.loadPDF(new File(IN_DIR,"PDFBoxLegacyMerge-SameMerged.pdf"));
+            toBeCompared = Loader.loadPDF(new File(OUT_DIR,"PDFBoxLegacyMerge-SameMerged.pdf"));
 
 
             PDAcroForm compliantAcroForm = compliantDocument.getDocumentCatalog().getAcroForm();
@@ -129,8 +138,8 @@ public class MergeAcroFormsTest
 
         try
         {
-            compliantDocument = PDDocument.load(new File(IN_DIR,"AcrobatMerge-TextFieldsOnly-SameMerged.pdf"));
-            toBeCompared = PDDocument.load(new File(OUT_DIR,"PDFBoxJoinFieldsMerge-TextFieldsOnly-SameMerged.pdf"));
+            compliantDocument = Loader.loadPDF(new File(IN_DIR,"AcrobatMerge-TextFieldsOnly-SameMerged.pdf"));
+            toBeCompared = Loader.loadPDF(new File(OUT_DIR,"PDFBoxJoinFieldsMerge-TextFieldsOnly-SameMerged.pdf"));
 
 
             PDAcroForm compliantAcroForm = compliantDocument.getDocumentCatalog().getAcroForm();
@@ -161,6 +170,78 @@ public class MergeAcroFormsTest
         }
     }
 
+
+    @Test
+    public void joinNestedFieldsKeepsWidgetsOnTheirPages() throws IOException
+    {
+        byte[] pair = joinForms(customerForm("name"), customerForm("name", "email"));
+        try (PDDocument document = Loader.loadPDF(joinForms(pair, pair)))
+        {
+            PDAcroForm form = document.getDocumentCatalog().getAcroForm(null);
+            assertEquals(1, form.getFields().size());
+            PDNonTerminalField customer = (PDNonTerminalField) form.getField("customer");
+            assertEquals(2, customer.getChildren().size());
+            assertWidgets(document, form.getField("customer.name"), 0, 0, 1, 2, 3);
+            assertWidgets(document, form.getField("customer.email"), 1, 1, 3);
+        }
+    }
+
+    private void assertWidgets(PDDocument document, PDField field, int annotation, int... pages)
+            throws IOException
+    {
+        List<PDAnnotationWidget> widgets = field.getWidgets();
+        assertEquals(pages.length, widgets.size());
+        for (int i = 0; i < pages.length; i++)
+        {
+            PDPage page = document.getPage(pages[i]);
+            COSDictionary widget = widgets.get(i).getCOSObject();
+            assertSame(field.getCOSObject(), widget.getCOSDictionary(COSName.PARENT));
+            assertSame(page.getCOSObject(), widget.getCOSDictionary(COSName.P));
+            assertSame(widget, page.getAnnotations().get(annotation).getCOSObject());
+        }
+    }
+
+    private byte[] joinForms(byte[] first, byte[] second) throws IOException
+    {
+        PDFMergerUtility merger = new PDFMergerUtility();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        merger.setDestinationStream(output);
+        merger.setAcroFormMergeMode(AcroFormMergeMode.JOIN_FORM_FIELDS_MODE);
+        merger.addSource(new RandomAccessReadBuffer(first));
+        merger.addSource(new RandomAccessReadBuffer(second));
+        merger.mergeDocuments(IOUtils.createTempFileOnlyStreamCache());
+        return output.toByteArray();
+    }
+
+    private byte[] customerForm(String... names) throws IOException
+    {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (PDDocument document = new PDDocument())
+        {
+            PDPage page = new PDPage();
+            document.addPage(page);
+            PDAcroForm form = new PDAcroForm(document);
+            document.getDocumentCatalog().setAcroForm(form);
+            PDNonTerminalField customer = new PDNonTerminalField(form);
+            customer.setPartialName("customer");
+            form.getFields().add(customer);
+            List<PDField> children = new ArrayList<>();
+            for (String name : names)
+            {
+                PDTextField field = new PDTextField(form);
+                field.setPartialName(name);
+                field.getCOSObject().setItem(COSName.PARENT, customer);
+                PDAnnotationWidget widget = field.getWidgets().get(0);
+                widget.setRectangle(new PDRectangle(10, 20 + 30 * children.size(), 100, 20));
+                widget.setPage(page);
+                page.getAnnotations().add(widget);
+                children.add(field);
+            }
+            customer.setChildren(children);
+            document.save(output);
+        }
+        return output.toByteArray();
+    }
 
     private void compareFieldProperties(PDField sourceField, PDField toBeComapredField)
     {
@@ -194,39 +275,29 @@ public class MergeAcroFormsTest
     @Test
     public void testAnnotsEntry() throws IOException {
 
-        InputStream s1 = null;
-        InputStream s2 = null;
         // Merge the PDFs form PDFBOX-1031
         PDFMergerUtility merger = new PDFMergerUtility();
-        try {
-            File f1 = new File(TARGET_PDF_DIR, "PDFBOX-1031-1.pdf");
-            assumeTrue(f1.exists());
-            s1 = new FileInputStream(f1);
+        File f1 = new File(TARGET_PDF_DIR, "PDFBOX-1031-1.pdf");
+        assumeTrue(f1.exists());
 
-            File f2 = new File(TARGET_PDF_DIR, "PDFBOX-1031-2.pdf");
-            assumeTrue(f2.exists());
-            s2 = new FileInputStream(f2);
+        File f2 = new File(TARGET_PDF_DIR, "PDFBOX-1031-2.pdf");
+        assumeTrue(f2.exists());
 
-            File pdfOutput = new File(OUT_DIR, "PDFBOX-1031.pdf");
-            merger.setDestinationFileName(pdfOutput.getAbsolutePath());
-            merger.addSource(s1);
-            merger.addSource(s2);
-            merger.mergeDocuments(null);
+        File pdfOutput = new File(OUT_DIR, "PDFBOX-1031.pdf");
+        merger.setDestinationFileName(pdfOutput.getAbsolutePath());
+        merger.addSource(f1);
+        merger.addSource(f2);
+        merger.mergeDocuments(null);
 
-            // Test merge result
-            PDDocument mergedPDF = PDDocument.load(pdfOutput);
+        try (PDDocument mergedPDF = Loader.loadPDF(pdfOutput))
+        {
             assertEquals("There shall be 2 pages", 2, mergedPDF.getNumberOfPages());
 
             assertNotNull("There shall be an /Annots entry for the first page", mergedPDF.getPage(0).getCOSObject().getDictionaryObject(COSName.ANNOTS));
             assertEquals("There shall be 1 annotation for the first page", 1, mergedPDF.getPage(0).getAnnotations().size());
 
             assertNotNull("There shall be an /Annots entry for the second page", mergedPDF.getPage(1).getCOSObject().getDictionaryObject(COSName.ANNOTS));
-            assertEquals("There shall be 1 annotation for the second page", 1, mergedPDF.getPage(0).getAnnotations().size());
-
-            mergedPDF.close();
-        } finally {
-            IOUtils.closeQuietly(s1);
-            IOUtils.closeQuietly(s2);
+            assertEquals("There shall be 1 annotation for the second page", 1, mergedPDF.getPage(1).getAnnotations().size());
         }
     }
 
@@ -236,27 +307,22 @@ public class MergeAcroFormsTest
     @Test
     public void testAPEntry() throws IOException {
 
-        InputStream is1 = null;
-        InputStream is2 = null;
         // Merge the PDFs form PDFBOX-1100
         PDFMergerUtility merger = new PDFMergerUtility();
 
-        try {
-            File file1 = new File(TARGET_PDF_DIR, "PDFBOX-1100-1.pdf");
-            assumeTrue(file1.exists());
-            is1 = new FileInputStream(file1);
+        File file1 = new File(TARGET_PDF_DIR, "PDFBOX-1100-1.pdf");
+        assumeTrue(file1.exists());
 
-            File file2 = new File(TARGET_PDF_DIR, "PDFBOX-1100-2.pdf");
-            assumeTrue(file2.exists());
-            is2 = new FileInputStream(file2);
-            File pdfOutput = new File(OUT_DIR, "PDFBOX-1100.pdf");
-            merger.setDestinationFileName(pdfOutput.getAbsolutePath());
-            merger.addSource(is1);
-            merger.addSource(is2);
-            merger.mergeDocuments(null);
+        File file2 = new File(TARGET_PDF_DIR, "PDFBOX-1100-2.pdf");
+        assumeTrue(file2.exists());
+        File pdfOutput = new File(OUT_DIR, "PDFBOX-1100.pdf");
+        merger.setDestinationFileName(pdfOutput.getAbsolutePath());
+        merger.addSource(file1);
+        merger.addSource(file2);
+        merger.mergeDocuments(null);
 
-            // Test merge result
-            PDDocument mergedPDF = PDDocument.load(pdfOutput);
+        try (PDDocument mergedPDF = Loader.loadPDF(pdfOutput))
+        {
             assertEquals("There shall be 2 pages", 2, mergedPDF.getNumberOfPages());
 
             PDAcroForm acroForm = mergedPDF.getDocumentCatalog().getAcroForm();
@@ -268,11 +334,6 @@ public class MergeAcroFormsTest
             formField = acroForm.getField("Testfeld2");
             assertNotNull("There shall be an /AP entry for the field", formField.getCOSObject().getDictionaryObject(COSName.AP));
             assertNotNull("There shall be a /V entry for the field", formField.getCOSObject().getDictionaryObject(COSName.V));
-
-            mergedPDF.close();
-        } finally {
-            IOUtils.closeQuietly(is1);
-            IOUtils.closeQuietly(is2);
         }
     }
 }

@@ -134,14 +134,14 @@ public class AccessPermission
     public boolean isOwnerPermission()
     {
         return (this.canAssembleDocument()
-            && this.canExtractContent()
-            && this.canExtractForAccessibility()
-            && this.canFillInForm()
-            && this.canModify()
-            && this.canModifyAnnotations()
-            && this.canPrint()
-            && this.canPrintFaithful()
-        );
+                && this.canExtractContent()
+                && this.canExtractForAccessibility()
+                && this.canFillInForm()
+                && this.canModify()
+                && this.canModifyAnnotations()
+                && this.canPrint()
+                && this.canPrintFaithful()
+                );
     }
 
     /**
@@ -395,41 +395,6 @@ public class AccessPermission
      *
      * @return true If supplied with the user password they are allowed to print the document in a
      * faithful format.
-     *
-     * @deprecated use {@link #canPrintFaithful() }
-     */
-    @Deprecated
-    public boolean canPrintDegraded()
-    {
-        return isPermissionBitOn(FAITHFUL_PRINT_BIT);
-    }
-
-    /**
-     * Set if the user can print the document in a faithful format or in a degraded format (if print
-     * is enabled). The PDF version must be 1.5 or higher.
-     * <p>
-     * This method will have no effect if the object is in read only mode.
-     *
-     * @param canPrintFaithful A boolean determining if the user can print the document in a
-     * faithful format.
-     *
-     * @deprecated use {@link #setCanPrintFaithful(boolean)}
-     */
-    @Deprecated
-    public void setCanPrintDegraded(boolean canPrintFaithful)
-    {
-        if (!readOnly)
-        {
-            setPermissionBit(FAITHFUL_PRINT_BIT, canPrintFaithful);
-        }
-    }
-
-    /**
-     * This will tell if the user can print the document in a faithful format or in a degraded
-     * format (if print is enabled).
-     *
-     * @return true If supplied with the user password they are allowed to print the document in a
-     * degraded format.
      */
     public boolean canPrintFaithful()
     {
@@ -443,7 +408,7 @@ public class AccessPermission
      * This method will have no effect if the object is in read only mode.
      *
      * @param canPrintFaithful A boolean determining if the user can print the document in a
-     * degraded format.
+     * faithful format.
      */
     public void setCanPrintFaithful(boolean canPrintFaithful)
     {

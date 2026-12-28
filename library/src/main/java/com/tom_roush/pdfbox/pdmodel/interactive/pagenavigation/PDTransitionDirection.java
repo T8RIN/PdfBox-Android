@@ -48,13 +48,13 @@ public enum PDTransitionDirection
      * Relevant only for the Fly transition when the value of SS is not 1.0
      */
     NONE(0)
+    {
+        @Override
+        public COSBase getCOSBase()
         {
-            @Override
-            public COSBase getCOSBase()
-            {
-                return COSName.NONE;
-            }
-        };
+            return COSName.NONE;
+        }
+    };
 
     private final int degrees;
 

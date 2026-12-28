@@ -18,8 +18,7 @@ package com.tom_roush.pdfbox.util.filetypedetector;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
-
-import com.tom_roush.pdfbox.util.Charsets;
+import java.nio.charset.StandardCharsets;
 
 /**
  * @author Drew Noakes
@@ -38,38 +37,38 @@ public final class FileTypeDetector
 
     static
     {
-        root = new ByteTrie<FileType>();
+        root = new ByteTrie<>();
         root.setDefaultValue(FileType.UNKNOWN);
 
         // https://en.wikipedia.org/wiki/List_of_file_signatures
 
-        byte[] iiBytes = "II".getBytes(Charsets.ISO_8859_1);
-        byte[] mmBytes = "MM".getBytes(Charsets.ISO_8859_1);
+        byte[] iiBytes = "II".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] mmBytes = "MM".getBytes(StandardCharsets.ISO_8859_1);
         root.addPath(FileType.JPEG, new byte[]{(byte)0xff, (byte)0xd8});
         root.addPath(FileType.TIFF, iiBytes, new byte[]{0x2a, 0x00});
         root.addPath(FileType.TIFF, mmBytes, new byte[]{0x00, 0x2a});
-        root.addPath(FileType.PSD, "8BPS".getBytes(Charsets.ISO_8859_1));
+        root.addPath(FileType.PSD, "8BPS".getBytes(StandardCharsets.ISO_8859_1));
         root.addPath(FileType.PNG, new byte[]{(byte)0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52});
         // TODO technically there are other very rare magic numbers for OS/2 BMP files...
-        root.addPath(FileType.BMP, "BM".getBytes(Charsets.ISO_8859_1));
-        root.addPath(FileType.GIF, "GIF87a".getBytes(Charsets.ISO_8859_1));
-        root.addPath(FileType.GIF, "GIF89a".getBytes(Charsets.ISO_8859_1));
+        root.addPath(FileType.BMP, "BM".getBytes(StandardCharsets.ISO_8859_1));
+        root.addPath(FileType.GIF, "GIF87a".getBytes(StandardCharsets.ISO_8859_1));
+        root.addPath(FileType.GIF, "GIF89a".getBytes(StandardCharsets.ISO_8859_1));
         root.addPath(FileType.ICO, new byte[]{0x00, 0x00, 0x01, 0x00});
         // multiple PCX versions, explicitly listed
         root.addPath(FileType.PCX, new byte[]{0x0A, 0x00, 0x01});
         root.addPath(FileType.PCX, new byte[]{0x0A, 0x02, 0x01});
         root.addPath(FileType.PCX, new byte[]{0x0A, 0x03, 0x01});
         root.addPath(FileType.PCX, new byte[]{0x0A, 0x05, 0x01});
-        root.addPath(FileType.RIFF, "RIFF".getBytes(Charsets.ISO_8859_1));
+        root.addPath(FileType.RIFF, "RIFF".getBytes(StandardCharsets.ISO_8859_1));
 
         // https://github.com/drewnoakes/metadata-extractor/issues/217
-        //root.addPath(FileType.ARW, "II".getBytes(Charsets.ISO_8859_1), new byte[]{0x2a, 0x00, 0x08, 0x00})
-        root.addPath(FileType.CRW, iiBytes, new byte[]{0x1a, 0x00, 0x00, 0x00}, "HEAPCCDR".getBytes(Charsets.ISO_8859_1));
+        // root.addPath(FileType.ARW, "II".getBytes(StandardCharsets.ISO_8859_1), new byte[]{0x2a, 0x00, 0x08, 0x00})
+        root.addPath(FileType.CRW, iiBytes, new byte[]{0x1a, 0x00, 0x00, 0x00}, "HEAPCCDR".getBytes(StandardCharsets.ISO_8859_1));
         root.addPath(FileType.CR2, iiBytes, new byte[]{0x2a, 0x00, 0x10, 0x00, 0x00, 0x00, 0x43, 0x52});
         root.addPath(FileType.NEF, mmBytes, new byte[]{0x00, 0x2a, 0x00, 0x00, 0x00, (byte)0x80, 0x00});
-        root.addPath(FileType.ORF, "IIRO".getBytes(Charsets.ISO_8859_1), new byte[]{(byte)0x08, 0x00});
-        root.addPath(FileType.ORF, "IIRS".getBytes(Charsets.ISO_8859_1), new byte[]{(byte)0x08, 0x00});
-        root.addPath(FileType.RAF, "FUJIFILMCCD-RAW".getBytes(Charsets.ISO_8859_1));
+        root.addPath(FileType.ORF, "IIRO".getBytes(StandardCharsets.ISO_8859_1), new byte[]{(byte)0x08, 0x00});
+        root.addPath(FileType.ORF, "IIRS".getBytes(StandardCharsets.ISO_8859_1), new byte[]{(byte)0x08, 0x00});
+        root.addPath(FileType.RAF, "FUJIFILMCCD-RAW".getBytes(StandardCharsets.ISO_8859_1));
         root.addPath(FileType.RW2, iiBytes, new byte[]{0x55, 0x00});
     }
 
@@ -114,7 +113,7 @@ public final class FileTypeDetector
         return root.find(bytes);
     }
 
-    public static FileType detectFileType(final byte[] fileBytes) throws IOException
+    public static FileType detectFileType(final byte[] fileBytes)
     {
         return root.find(fileBytes);
     }

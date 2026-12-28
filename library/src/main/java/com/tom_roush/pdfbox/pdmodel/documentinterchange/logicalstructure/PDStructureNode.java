@@ -84,6 +84,7 @@ public abstract class PDStructureNode implements COSObjectable
     /**
      * {@inheritDoc}
      */
+    @Override
     public COSDictionary getCOSObject()
     {
         return dictionary;
@@ -106,7 +107,7 @@ public abstract class PDStructureNode implements COSObjectable
      */
     public List<Object> getKids()
     {
-        List<Object> kidObjects = new ArrayList<Object>();
+        List<Object> kidObjects = new ArrayList<>();
         COSBase k = this.getCOSObject().getDictionaryObject(COSName.K);
         if (k instanceof COSArray)
         {
@@ -142,7 +143,7 @@ public abstract class PDStructureNode implements COSObjectable
     }
 
     /**
-     * Appends a structure element kid.
+     * Appends a structure element kid and sets the parent property (/P) to this.
      *
      * @param structureElement the structure element
      */
@@ -272,10 +273,10 @@ public abstract class PDStructureNode implements COSObjectable
     }
 
     /**
-     * Removes a structure element kid.
+     * Removes a structure element kid and if successful also removes the parent property (/P).
      *
      * @param structureElement the structure element
-     * @return <code>true</code> if the kid was removed, <code>false</code> otherwise
+     * @return <code>true</code> if the kid was removed, <code>false</code> otherwise.
      */
     public boolean removeKid(PDStructureElement structureElement)
     {
@@ -394,21 +395,24 @@ public abstract class PDStructureNode implements COSObjectable
     private COSObjectable createObjectFromDic(COSDictionary kidDic)
     {
         String type = kidDic.getNameAsString(COSName.TYPE);
-        if ((type == null) || PDStructureElement.TYPE.equals(type))
+        if (type == null)
         {
             // A structure element dictionary denoting another structure element
             return new PDStructureElement(kidDic);
         }
-        else if (PDObjectReference.TYPE.equals(type))
+        switch (type)
         {
-            // An object reference dictionary denoting a PDF object
-            return new PDObjectReference(kidDic);
+            case PDStructureElement.TYPE:
+                // A structure element dictionary denoting another structure element
+                return new PDStructureElement(kidDic);
+            case PDObjectReference.TYPE:
+                // An object reference dictionary denoting a PDF object
+                return new PDObjectReference(kidDic);
+            case PDMarkedContentReference.TYPE:
+                // A marked-content reference dictionary denoting a marked-content sequence
+                return new PDMarkedContentReference(kidDic);
+            default:
+                return null;
         }
-        else if (PDMarkedContentReference.TYPE.equals(type))
-        {
-            // A marked-content reference dictionary denoting a marked-content sequence
-            return new PDMarkedContentReference(kidDic);
-        }
-        return null;
     }
 }

@@ -26,7 +26,6 @@ import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.cos.COSNull;
 import com.tom_roush.pdfbox.pdmodel.PDResources;
-import com.tom_roush.pdfbox.pdmodel.common.COSArrayList;
 import com.tom_roush.pdfbox.pdmodel.common.function.PDFunction;
 
 /**
@@ -331,10 +330,10 @@ public class PDDeviceN extends PDSpecialColorSpace
      * Returns the list of colorants.
      * @return the list of colorants
      */
-    public final List<String> getColorantNames()
+    public List<String> getColorantNames()
     {
         COSArray names = (COSArray)array.getObject(COLORANT_NAMES);
-        return COSArrayList.convertCOSNameCOSArrayToList(names);
+        return names.toCOSNameStringList();
     }
 
     /**
@@ -352,7 +351,7 @@ public class PDDeviceN extends PDSpecialColorSpace
      */
     public void setColorantNames(List<String> names)
     {
-        COSArray namesArray = COSArrayList.convertStringListToCOSNameCOSArray(names);
+        COSArray namesArray = COSArray.ofCOSNames(names);
         array.set(COLORANT_NAMES, namesArray);
     }
 

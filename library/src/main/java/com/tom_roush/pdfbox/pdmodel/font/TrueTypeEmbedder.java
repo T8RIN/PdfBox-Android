@@ -19,19 +19,7 @@ package com.tom_roush.pdfbox.pdmodel.font;
 
 import android.graphics.Path;
 import android.graphics.RectF;
-
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.Arrays;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
 import com.tom_roush.fontbox.ttf.CmapLookup;
-import com.tom_roush.fontbox.ttf.CmapSubtable;
 import com.tom_roush.fontbox.ttf.HeaderTable;
 import com.tom_roush.fontbox.ttf.HorizontalHeaderTable;
 import com.tom_roush.fontbox.ttf.OS2WindowsMetricsTable;
@@ -41,11 +29,20 @@ import com.tom_roush.fontbox.ttf.TTFSubsetter;
 import com.tom_roush.fontbox.ttf.TrueTypeFont;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSName;
-import com.tom_roush.pdfbox.io.IOUtils;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.common.PDStream;
-import com.tom_roush.pdfbox.util.Charsets;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Common functionality for embedding TrueType fonts.
@@ -69,23 +66,17 @@ abstract class TrueTypeEmbedder implements Subsetter
     protected TrueTypeFont ttf;
     protected PDFontDescriptor fontDescriptor;
 
-    /**
-     * For API backwards compatibility.
-     *
-     * @deprecated
-     */
-    @Deprecated
-    protected final CmapSubtable cmap;
-
     protected final CmapLookup cmapLookup;
-    private final Set<Integer> subsetCodePoints = new LinkedHashSet<Integer>();
+    private final Set<Integer> subsetCodePoints = new LinkedHashSet<>();
     private final boolean embedSubset;
+
+    private final Set<Integer> allGlyphIds = new HashSet<>();
 
     /**
      * Creates a new TrueType font for embedding.
      */
     TrueTypeEmbedder(PDDocument document, COSDictionary dict, TrueTypeFont ttf,
-        boolean embedSubset) throws IOException
+                     boolean embedSubset) throws IOException
     {
         this.document = document;
         this.embedSubset = embedSubset;
@@ -105,7 +96,7 @@ abstract class TrueTypeEmbedder implements Subsetter
             InputStream is = ttf.getOriginalData();
             byte[] b = new byte[4];
             is.mark(b.length);
-            if (is.read(b) == b.length && new String(b, Charsets.US_ASCII).equals("ttcf"))
+            if (is.read(b) == b.length && new String(b, StandardCharsets.US_ASCII).equals("ttcf"))
             {
                 is.close();
                 throw new IOException("Full embedding of TrueType font collections not supported");
@@ -127,19 +118,16 @@ abstract class TrueTypeEmbedder implements Subsetter
         dict.setName(COSName.BASE_FONT, ttf.getName());
 
         // choose a Unicode "cmap"
-        cmap = ttf.getUnicodeCmap();
         cmapLookup = ttf.getUnicodeCmapLookup();
     }
 
-    public void buildFontFile2(InputStream ttfStream) throws IOException
+    public final void buildFontFile2(InputStream ttfStream) throws IOException
     {
         PDStream stream = new PDStream(document, ttfStream, COSName.FLATE_DECODE);
 
         // as the stream was closed within the PDStream constructor, we have to recreate it
-        InputStream input = null;
-        try
+        try (InputStream input = stream.createInputStream())
         {
-            input = stream.createInputStream();
             ttf = new TTFParser().parseEmbedded(input);
             if (!isEmbeddingPermitted(ttf))
             {
@@ -150,10 +138,6 @@ abstract class TrueTypeEmbedder implements Subsetter
                 fontDescriptor = createFontDescriptor(ttf);
             }
         }
-        finally
-        {
-            IOUtils.closeQuietly(input);
-        }
         stream.getCOSObject().setLong(COSName.LENGTH1, ttf.getOriginalDataSize());
         fontDescriptor.setFontFile2(stream);
     }
@@ -161,7 +145,7 @@ abstract class TrueTypeEmbedder implements Subsetter
     /**
      * Returns true if the fsType in the OS/2 table permits embedding.
      */
-    boolean isEmbeddingPermitted(TrueTypeFont ttf) throws IOException
+    final boolean isEmbeddingPermitted(TrueTypeFont ttf) throws IOException
     {
         OS2WindowsMetricsTable os2 = ttf.getOS2Windows();
         if (os2 != null)
@@ -175,7 +159,7 @@ abstract class TrueTypeEmbedder implements Subsetter
                 return false;
             }
             else if ((fsType & OS2WindowsMetricsTable.FSTYPE_BITMAP_ONLY) ==
-                OS2WindowsMetricsTable.FSTYPE_BITMAP_ONLY)
+                                 OS2WindowsMetricsTable.FSTYPE_BITMAP_ONLY)
             {
                 // bitmap embedding only
                 return false;
@@ -194,7 +178,7 @@ abstract class TrueTypeEmbedder implements Subsetter
         {
             int fsType = os2.getFsType();
             if ((fsType & OS2WindowsMetricsTable.FSTYPE_NO_SUBSETTING) ==
-                OS2WindowsMetricsTable.FSTYPE_NO_SUBSETTING)
+                          OS2WindowsMetricsTable.FSTYPE_NO_SUBSETTING)
             {
                 return false;
             }
@@ -279,9 +263,9 @@ abstract class TrueTypeEmbedder implements Subsetter
             Path capHPath = ttf.getPath("H");
             if (capHPath != null)
             {
-                RectF capHPathBounds = new RectF();
-                capHPath.computeBounds(capHPathBounds, true);
-                fd.setCapHeight(Math.round(capHPathBounds.bottom) * scaling);
+                RectF bounds = new RectF();
+                capHPath.computeBounds(bounds, true);
+                fd.setCapHeight(Math.round(bounds.bottom) * scaling);
             }
             else
             {
@@ -291,9 +275,9 @@ abstract class TrueTypeEmbedder implements Subsetter
             Path xPath = ttf.getPath("x");
             if (xPath != null)
             {
-                RectF xPathBounds = new RectF();
-                xPath.computeBounds(xPathBounds, true);
-                fd.setXHeight(Math.round(xPathBounds.bottom) * scaling);
+                RectF bounds = new RectF();
+                xPath.computeBounds(bounds, true);
+                fd.setXHeight(Math.round(bounds.bottom) * scaling);
             }
             else
             {
@@ -306,17 +290,6 @@ abstract class TrueTypeEmbedder implements Subsetter
         fd.setStemV(fd.getFontBoundingBox().getWidth() * .13f);
 
         return fd;
-    }
-
-    /**
-     * Returns the FontBox font.
-     *
-     * @deprecated
-     */
-    @Deprecated
-    public TrueTypeFont getTrueTypeFont()
-    {
-        return ttf;
     }
 
     /**
@@ -345,6 +318,11 @@ abstract class TrueTypeEmbedder implements Subsetter
         return subsetCodePoints;
     }
 
+    public void addGlyphIds(Set<Integer> glyphIds)
+    {
+        allGlyphIds.addAll(glyphIds);
+    }
+
     @Override
     public void subset() throws IOException
     {
@@ -365,6 +343,11 @@ abstract class TrueTypeEmbedder implements Subsetter
         subsetter.forceInvisible('\u200C'); // ZWNJ
         subsetter.forceInvisible('\u2060'); // WJ
         subsetter.forceInvisible('\uFEFF'); // ZWNBSP
+
+        if (!allGlyphIds.isEmpty())
+        {
+            subsetter.addGlyphIds(allGlyphIds);
+        }
 
         // calculate deterministic tag based on the chosen subset
         Map<Integer, Integer> gidToCid = subsetter.getGIDMap();
@@ -392,7 +375,7 @@ abstract class TrueTypeEmbedder implements Subsetter
      * Rebuild a font subset.
      */
     protected abstract void buildSubset(InputStream ttfSubset, String tag,
-        Map<Integer, Integer> gidToCid) throws IOException;
+                                     Map<Integer, Integer> gidToCid) throws IOException;
 
     /**
      * Returns an uppercase 6-character unique tag for the given subset.

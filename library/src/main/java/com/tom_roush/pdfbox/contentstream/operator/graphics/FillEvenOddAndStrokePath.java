@@ -16,14 +16,14 @@
  */
 package com.tom_roush.pdfbox.contentstream.operator.graphics;
 
-import android.graphics.Path;
-
-import java.io.IOException;
 import java.util.List;
 
+import com.tom_roush.pdfbox.cos.COSBase;
+import com.tom_roush.pdfbox.contentstream.PDFGraphicsStreamEngine;
 import com.tom_roush.pdfbox.contentstream.operator.Operator;
 import com.tom_roush.pdfbox.contentstream.operator.OperatorName;
-import com.tom_roush.pdfbox.cos.COSBase;
+
+import java.io.IOException;
 
 /**
  * B* Fill and then stroke the path, using the even-odd rule to determine the region to fill.
@@ -31,10 +31,15 @@ import com.tom_roush.pdfbox.cos.COSBase;
  */
 public final class FillEvenOddAndStrokePath extends GraphicsOperatorProcessor
 {
+    public FillEvenOddAndStrokePath(PDFGraphicsStreamEngine context)
+    {
+        super(context);
+    }
+
     @Override
     public void process(Operator operator, List<COSBase> operands) throws IOException
     {
-        context.fillAndStrokePath(Path.FillType.EVEN_ODD);
+        getGraphicsContext().fillAndStrokePath(PDFGraphicsStreamEngine.WIND_EVEN_ODD);
     }
 
     @Override

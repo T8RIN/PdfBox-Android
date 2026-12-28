@@ -16,7 +16,9 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.annotation;
 
+import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSName;
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField;
@@ -24,6 +26,8 @@ import org.junit.Test;
 
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 /**
  * Test for the PDAnnotation classes.
@@ -51,4 +55,19 @@ public class PDAnnotationTest
         assertEquals(PDAnnotationWidget.SUB_TYPE, annotation.getCOSObject().getNameAsString(COSName.SUBTYPE));
     }
 
+    @Test
+    public void caretWithOptionalColor()
+    {
+        PDAnnotationCaret caret = new PDAnnotationCaret();
+        caret.setRectangle(new PDRectangle(10, 20, 40, 30));
+        caret.constructAppearances();
+        assertNotNull(caret.getNormalAppearanceStream());
+        assertEquals(46f, caret.getNormalAppearanceStream().getBBox().getWidth(), 0f);
+
+        PDAnnotationCaret transparent = new PDAnnotationCaret();
+        transparent.setRectangle(new PDRectangle(10, 20, 40, 30));
+        transparent.getCOSObject().setItem(COSName.C, new COSArray());
+        transparent.constructAppearances();
+        assertNull(transparent.getNormalAppearanceStream());
+    }
 }

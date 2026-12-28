@@ -15,13 +15,13 @@
  */
 package com.tom_roush.fontbox.cff;
 
+import com.tom_roush.pdfbox.io.RandomAccessReadBuffer;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
-
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -91,7 +91,7 @@ public class CFFParserTest
         }
 
         CFFParser parser = new CFFParser();
-        return parser.parse(content.toByteArray());
+        return parser.parse(new RandomAccessReadBuffer(content.toByteArray()));
     }
 
     private void assertNumberList(String message, int[] expected, List<Number> found)

@@ -16,18 +16,18 @@
  */
 package com.tom_roush.pdfbox.text;
 
-import android.util.Log;
-
 import java.io.BufferedInputStream;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.LineNumberReader;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.text.Bidi;
 import java.text.Normalizer;
-import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -41,7 +41,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.contentstream.operator.markedcontent.BeginMarkedContentSequence;
 import com.tom_roush.pdfbox.contentstream.operator.markedcontent.BeginMarkedContentSequenceWithProperties;
 import com.tom_roush.pdfbox.contentstream.operator.markedcontent.EndMarkedContentSequence;
@@ -51,10 +51,10 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.PDPage;
 import com.tom_roush.pdfbox.pdmodel.PDPageTree;
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle;
+import com.tom_roush.pdfbox.util.Matrix;
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
 import com.tom_roush.pdfbox.pdmodel.interactive.pagenavigation.PDThreadBead;
 import com.tom_roush.pdfbox.util.IterativeMergeSort;
-import com.tom_roush.pdfbox.util.Matrix;
 
 /**
  * This class will take a pdf document and strip out all of the text and ignore the formatting and such. Please note; it
@@ -71,6 +71,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     private static float defaultIndentThreshold = 2.0f;
     private static float defaultDropThreshold = 2.5f;
 
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDFTextStripper.class);
+
     // enable the ability to set the default indent/drop thresholds
     // with -D system properties:
     // pdftextstripper.indent
@@ -80,7 +82,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         String strDrop = null, strIndent = null;
         try
         {
-            String className = PDFTextStripper.class.getSimpleName().toLowerCase(Locale.ROOT);
+            String className = PDFTextStripper.class.getSimpleName().toLowerCase();
             String prop = className + ".indent";
             strIndent = System.getProperty(prop);
             prop = className + ".drop";
@@ -90,8 +92,9 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         {
             // PDFBOX-1946 when run in an applet
             // ignore and use default
+            LOG.debug("Couldn't read system properties - using defaults", e);
         }
-        if (strIndent != null && strIndent.length() > 0)
+        if (strIndent != null && !strIndent.isEmpty())
         {
             try
             {
@@ -102,7 +105,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 // ignore and use default
             }
         }
-        if (strDrop != null && strDrop.length() > 0)
+        if (strDrop != null && !strDrop.isEmpty())
         {
             try
             {
@@ -118,7 +121,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     /**
      * The platform's line separator.
      */
-    protected final String LINE_SEPARATOR = System.getProperty("line.separator");
+    protected static final String LINE_SEPARATOR = System.lineSeparator();
 
     private String lineSeparator = LINE_SEPARATOR;
     private String wordSeparator = " ";
@@ -144,11 +147,6 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     private boolean sortByPosition = false;
     private boolean addMoreFormatting = false;
     private boolean ignoreContentStreamSpaceGlyphs = false;
-    private boolean handleRotatedText;
-
-    private static final float ROTATED_SIN = 0.035f; // approximately two degrees
-    private static final float ROTATED_BASELINE_TOLERANCE = 2f;
-    private static final float ROTATED_WORD_GAP = 0.25f;
 
     private float indentThreshold = defaultIndentThreshold;
     private float dropThreshold = defaultDropThreshold;
@@ -158,6 +156,12 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     private float averageCharTolerance = .3f;
 
     private List<PDRectangle> beadRectangles = null;
+
+    private boolean handleRotatedText;
+
+    private static final float ROTATED_SIN = 0.035f; // approximately two degrees
+    private static final float ROTATED_BASELINE_TOLERANCE = 2f;
+    private static final float ROTATED_WORD_GAP = 0.25f;
 
     // An outer ActualText replaces all glyphs up to the matching EMC, including nested spans.
     private int actualTextDepth;
@@ -177,9 +181,9 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      * </ol>
      * Most PDFs won't have any beads, so charactersByArticle will contain a single entry.
      */
-    protected ArrayList<List<TextPosition>> charactersByArticle = new ArrayList<List<TextPosition>>();
+    protected ArrayList<List<TextPosition>> charactersByArticle = new ArrayList<>();
 
-    private Map<String, TreeMap<Float, TreeSet<Float>>> characterListMapping = new HashMap<String, TreeMap<Float, TreeSet<Float>>>();
+    private final Map<String, TreeMap<Float, TreeSet<Float>>> characterListMapping = new HashMap<>();
 
     protected PDDocument document;
     protected Writer output;
@@ -191,14 +195,12 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
     /**
      * Instantiate a new PDFTextStripper object.
-     *
-     * @throws IOException If there is an error loading the properties.
      */
-    public PDFTextStripper() throws IOException
+    public PDFTextStripper()
     {
-        addOperator(new BeginMarkedContentSequenceWithProperties());
-        addOperator(new BeginMarkedContentSequence());
-        addOperator(new EndMarkedContentSequence());
+        addOperator(new BeginMarkedContentSequenceWithProperties(this));
+        addOperator(new BeginMarkedContentSequence(this));
+        addOperator(new EndMarkedContentSequence(this));
     }
 
     /**
@@ -225,10 +227,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     {
         currentPageNo = 1;
         document = null;
-        if (charactersByArticle != null)
-        {
-            charactersByArticle.clear();
-        }
+        charactersByArticle.clear();
         characterListMapping.clear();
     }
 
@@ -267,7 +266,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     protected void processPages(PDPageTree pages) throws IOException
     {
         PDPage startBookmarkPage = startBookmark == null ? null
-            : startBookmark.findDestinationPage(document);
+                : startBookmark.findDestinationPage(document);
         if (startBookmarkPage != null)
         {
             startBookmarkPageNumber = pages.indexOf(startBookmarkPage) + 1;
@@ -279,7 +278,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         }
 
         PDPage endBookmarkPage = endBookmark == null ? null
-            : endBookmark.findDestinationPage(document);
+                : endBookmark.findDestinationPage(document);
         if (endBookmarkPage != null)
         {
             endBookmarkPageNumber = pages.indexOf(endBookmarkPage) + 1;
@@ -291,8 +290,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         }
 
         if (startBookmarkPageNumber == -1 && startBookmark != null && endBookmarkPageNumber == -1
-            && endBookmark != null
-            && startBookmark.getCOSObject() == endBookmark.getCOSObject())
+                && endBookmark != null
+                && startBookmark.getCOSObject() == endBookmark.getCOSObject())
         {
             // this is a special case where both the start and end bookmark
             // are the same but point to nothing. In this case
@@ -345,8 +344,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     public void processPage(PDPage page) throws IOException
     {
         if (currentPageNo >= startPage && currentPageNo <= endPage
-            && (startBookmarkPageNumber == -1 || currentPageNo >= startBookmarkPageNumber)
-            && (endBookmarkPageNumber == -1 || currentPageNo <= endBookmarkPageNumber))
+                && (startBookmarkPageNumber == -1 || currentPageNo >= startBookmarkPageNumber)
+                && (endBookmarkPageNumber == -1 || currentPageNo <= endBookmarkPageNumber))
         {
             actualTextDepth = 0;
             actualText = null;
@@ -371,11 +370,13 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 {
                     if (numberOfArticleSections < originalSize)
                     {
+                        //TODO Looks like decrement (--i) needed because next value will be ignored.
+                        // This segment is never reached in tests?!
                         charactersByArticle.remove(i);
                     }
                     else
                     {
-                        charactersByArticle.add(new ArrayList<TextPosition>());
+                        charactersByArticle.add(new ArrayList<>());
                     }
                 }
             }
@@ -383,13 +384,14 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
             super.processPage(page);
             writePage();
             endPage(page);
+            page.removePageResourceFromCache();
         }
     }
 
     private void fillBeadRectangles(PDPage page)
     {
         List<PDThreadBead> threadBeads = page.getThreadBeads();
-        beadRectangles = new ArrayList<PDRectangle>(threadBeads.size());
+        beadRectangles = new ArrayList<>(threadBeads.size());
         for (PDThreadBead bead : threadBeads)
         {
             if (bead == null || bead.getRectangle() == null)
@@ -412,7 +414,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
             // adjust for cropbox
             PDRectangle cropBox = page.getCropBox();
-            if (cropBox.getLowerLeftX() != 0 || cropBox.getLowerLeftY() != 0)
+            if (Float.compare(cropBox.getLowerLeftX(), 0) != 0 || Float.compare(cropBox.getLowerLeftY(), 0) != 0)
             {
                 rect.setLowerLeftX(rect.getLowerLeftX() - cropBox.getLowerLeftX());
                 rect.setLowerLeftY(rect.getLowerLeftY() - cropBox.getLowerLeftY());
@@ -510,7 +512,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
         boolean startOfPage = true; // flag to indicate start of page
         boolean startOfArticle;
-        if (charactersByArticle.size() > 0)
+        if (!charactersByArticle.isEmpty())
         {
             writePageStart();
         }
@@ -555,7 +557,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
             // Now cycle through to print the text.
             // We queue up a line at a time before we print so that we can convert
             // the line from presentation form to logical form (if needed).
-            List<LineItem> line = new ArrayList<LineItem>();
+            List<LineItem> line = new ArrayList<>();
 
             Iterator<TextPosition> textIter = textList.iterator();
             // PDF files don't always store spaces. We will need to guess where we should add
@@ -616,7 +618,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 // space character with some margin.
                 float wordSpacing = position.getWidthOfSpace();
                 float deltaSpace;
-                if (wordSpacing == 0 || Float.isNaN(wordSpacing))
+                if (Float.compare(wordSpacing, 0) == 0 || Float.isNaN(wordSpacing))
                 {
                     deltaSpace = Float.MAX_VALUE;
                 }
@@ -650,7 +652,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 // Compares the values obtained by the average method and the wordSpacing method
                 // and picks the smaller number.
                 float expectedStartOfNextWordX = EXPECTED_START_OF_NEXT_WORD_X_RESET_VALUE;
-                if (endOfLastTextX != END_OF_LAST_TEXT_X_RESET_VALUE)
+                if (Float.compare(endOfLastTextX, END_OF_LAST_TEXT_X_RESET_VALUE) != 0)
                 {
                     expectedStartOfNextWordX = endOfLastTextX + Math.min(deltaSpace, deltaCharWidth);
                 }
@@ -677,28 +679,28 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                         writeLine(normalize(line));
                         line.clear();
                         lastLineStartPosition = handleLineSeparation(current, lastPosition,
-                            lastLineStartPosition, maxHeightForLine);
+                                lastLineStartPosition, maxHeightForLine);
                         expectedStartOfNextWordX = EXPECTED_START_OF_NEXT_WORD_X_RESET_VALUE;
                         maxYForLine = MAX_Y_FOR_LINE_RESET_VALUE;
                         maxHeightForLine = MAX_HEIGHT_FOR_LINE_RESET_VALUE;
                         minYTopForLine = MIN_Y_TOP_FOR_LINE_RESET_VALUE;
                     }
                     // test if our TextPosition starts after a new word would be expected to start
-                    if (expectedStartOfNextWordX != EXPECTED_START_OF_NEXT_WORD_X_RESET_VALUE
-                        && expectedStartOfNextWordX < positionX
-                        // only bother adding a word separator if the last character was not a word separator
-                        && (wordSeparator.isEmpty() || //
-                        (lastPosition.getTextPosition().getUnicode() != null
-                            && !lastPosition.getTextPosition().getUnicode()
-                            .endsWith(wordSeparator))))
+                    if (Float.compare(expectedStartOfNextWordX, EXPECTED_START_OF_NEXT_WORD_X_RESET_VALUE) != 0
+                            && expectedStartOfNextWordX < positionX
+                            // only bother adding a word separator if the last character was not a word separator
+                            && (wordSeparator.isEmpty() || //
+                                    (lastPosition.getTextPosition().getUnicode() != null
+                                            && !lastPosition.getTextPosition().getUnicode()
+                                                    .endsWith(wordSeparator))))
                     {
                         line.add(LineItem.getWordSeparator());
                     }
                     // if there is at least the equivalent of one space
                     // between the last character and the current one,
-                    // reset the max line height as the font size may have completely changed
+                    // reset the max line height as the font size may have completely changed.
                     if (Math.abs(position.getX()
-                        - lastPosition.getTextPosition().getX()) > (wordSpacing + deltaSpace))
+                            - lastPosition.getTextPosition().getX()) > (wordSpacing + deltaSpace))
                     {
                         maxYForLine = MAX_Y_FOR_LINE_RESET_VALUE;
                         maxHeightForLine = MAX_HEIGHT_FOR_LINE_RESET_VALUE;
@@ -736,7 +738,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 previousAveCharWidth = averageCharWidth;
             }
             // print the final line
-            if (line.size() > 0)
+            if (!line.isEmpty())
             {
                 writeLine(normalize(line));
                 writeParagraphEnd();
@@ -756,71 +758,6 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
             }
         }
         writePageEnd();
-    }
-
-    private boolean hasFontOrSizeChanged(TextPosition current, TextPosition last)
-    {
-        if (last == null)
-        {
-            return false;
-        }
-        // compare font sizes
-        if (Float.compare(current.getFontSize(), last.getFontSize()) != 0)
-        {
-            return true;
-        }
-        // compare font instances, may not work if the resource cache is disabled
-        if (current.getFont() == last.getFont())
-        {
-            return false;
-        }
-        String currentFontName = current.getFont().getName();
-        String lastFontName = last.getFont().getName();
-        if (currentFontName != null)
-        {
-            // compare font names
-            return !currentFontName.equals(lastFontName);
-        }
-        if (lastFontName != null)
-        {
-            // currentFontName is null but lastFontName isn't -> font changes
-            return true;
-        }
-        // both fonts don't have a name -> compare hashes
-        return current.getFont().hashCode() != last.getFont().hashCode();
-    }
-
-    private boolean overlap(float y1, float height1, float y2, float height2)
-    {
-        return within(y1, y2, .1f) || y2 <= y1 && y2 >= y1 - height1
-            || y1 <= y2 && y1 >= y2 - height2;
-    }
-
-    /**
-     * Remove all space characters if contained within the adjacent letters
-     */
-    private void removeContainedSpaces(List<TextPosition> textList)
-    {
-        Iterator<TextPosition> iterator = textList.iterator();
-
-        if (!iterator.hasNext())
-        {
-            return;
-        }
-        TextPosition previousPosition = iterator.next();
-
-        while (iterator.hasNext())
-        {
-            TextPosition position = iterator.next();
-            if (" ".equals(position.getUnicode()) && previousPosition.completelyContains(position))
-            {
-                iterator.remove();
-            }
-            else
-            {
-                previousPosition = position;
-            }
-        }
     }
 
     private boolean collectRotatedText(TextPosition text, List<RotatedTextRun> rotatedTextRuns)
@@ -886,6 +823,71 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         float lastBaseline;
         float lastAlongEnd;
         float lastAdvance = 1f;
+    }
+
+    private boolean hasFontOrSizeChanged(TextPosition current, TextPosition last)
+    {
+        if (last == null)
+        {
+            return false;
+        }
+        // compare font sizes
+        if (Float.compare(current.getFontSize(), last.getFontSize()) != 0)
+        {
+            return true;
+        }
+        // compare font instances, may not work if the resource cache is disabled
+        if (current.getFont() == last.getFont())
+        {
+            return false;
+        }
+        String currentFontName = current.getFont().getName();
+        String lastFontName = last.getFont().getName();
+        if (currentFontName != null)
+        {
+            // compare font names
+            return !currentFontName.equals(lastFontName);
+        }
+        if (lastFontName != null)
+        {
+            // currentFontName is null but lastFontName isn't -> font changes
+            return true;
+        }
+        // both fonts don't have a name -> compare hashes
+        return current.getFont().hashCode() != last.getFont().hashCode();
+    }
+
+    private boolean overlap(float y1, float height1, float y2, float height2)
+    {
+        return within(y1, y2, .1f) || y2 <= y1 && y2 >= y1 - height1
+                || y1 <= y2 && y1 >= y2 - height2;
+    }
+
+    /**
+     * Remove all space characters if contained within the adjacent letters
+     */
+    private void removeContainedSpaces(List<TextPosition> textList)
+    {
+        Iterator<TextPosition> iterator = textList.iterator();
+
+        if (!iterator.hasNext())
+        {
+            return;
+        }
+        TextPosition previousPosition = iterator.next();
+
+        while (iterator.hasNext())
+        {
+            TextPosition position = iterator.next();
+            if (" ".equals(position.getUnicode()) && previousPosition.completelyContains(position))
+            {
+                iterator.remove();
+            }
+            else
+            {
+                previousPosition = position;
+            }
+        }
     }
 
     /**
@@ -1006,12 +1008,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
             float textX = text.getX();
             float textY = text.getY();
             TreeMap<Float, TreeSet<Float>> sameTextCharacters = characterListMapping
-                .get(textCharacter);
-            if (sameTextCharacters == null)
-            {
-                sameTextCharacters = new TreeMap<Float, TreeSet<Float>>();
-                characterListMapping.put(textCharacter, sameTextCharacters);
-            }
+                    .computeIfAbsent(textCharacter, k -> new TreeMap<>());
             // RDD - Here we compute the value that represents the end of the rendered
             // text. This value is used to determine whether subsequent text rendered
             // on the same line overwrites the current text.
@@ -1026,7 +1023,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
             float tolerance = text.getWidth() / textCharacter.length() / 3.0f;
 
             SortedMap<Float, TreeSet<Float>> xMatches = sameTextCharacters.subMap(textX - tolerance,
-                textX + tolerance);
+                    textX + tolerance);
             for (TreeSet<Float> xMatch : xMatches.values())
             {
                 SortedSet<Float> yMatches = xMatch.subSet(textY - tolerance, textY + tolerance);
@@ -1038,12 +1035,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
             }
             if (!suppressCharacter)
             {
-                TreeSet<Float> ySet = sameTextCharacters.get(textX);
-                if (ySet == null)
-                {
-                    ySet = new TreeSet<Float>();
-                    sameTextCharacters.put(textX, ySet);
-                }
+                TreeSet<Float> ySet = sameTextCharacters.computeIfAbsent(textX, k -> new TreeSet<>());
                 ySet.add(textY);
                 showCharacter = true;
             }
@@ -1069,17 +1061,17 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                             foundArticleDivisionIndex = i * 2 + 1;
                         }
                         else if ((x < rect.getLowerLeftX() || y < rect.getUpperRightY())
-                            && notFoundButFirstLeftAndAboveArticleDivisionIndex == -1)
+                                && notFoundButFirstLeftAndAboveArticleDivisionIndex == -1)
                         {
                             notFoundButFirstLeftAndAboveArticleDivisionIndex = i * 2;
                         }
                         else if (x < rect.getLowerLeftX()
-                            && notFoundButFirstLeftArticleDivisionIndex == -1)
+                                && notFoundButFirstLeftArticleDivisionIndex == -1)
                         {
                             notFoundButFirstLeftArticleDivisionIndex = i * 2;
                         }
                         else if (y < rect.getUpperRightY()
-                            && notFoundButFirstAboveArticleDivisionIndex == -1)
+                                && notFoundButFirstAboveArticleDivisionIndex == -1)
                         {
                             notFoundButFirstAboveArticleDivisionIndex = i * 2;
                         }
@@ -1175,7 +1167,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     {
         if (startPageValue <= 0)
         {
-            Log.w("PdfBox-Android", "Parameter must be 1-based, but is " + startPageValue);
+            LOG.warn("Parameter must be 1-based, but is " + startPageValue);
         }
         startPage = startPageValue;
     }
@@ -1201,7 +1193,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     {
         if (endPageValue <= 0)
         {
-            Log.w("PdfBox-Android", "Parameter must be 1-based, but is " + endPageValue);
+            LOG.warn("Parameter must be 1-based, but is " + endPageValue);
         }
         endPage = endPageValue;
     }
@@ -1685,8 +1677,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      * @throws IOException if something went wrong
      */
     private PositionWrapper handleLineSeparation(PositionWrapper current,
-        PositionWrapper lastPosition, PositionWrapper lastLineStartPosition,
-        float maxHeightForLine) throws IOException
+            PositionWrapper lastPosition, PositionWrapper lastLineStartPosition,
+            float maxHeightForLine) throws IOException
     {
         current.setLineStart();
         isParagraphSeparation(current, lastPosition, lastLineStartPosition, maxHeightForLine);
@@ -1737,7 +1729,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      * @param maxHeightForLine max height for text positions since lasLineStartPosition.
      */
     private void isParagraphSeparation(PositionWrapper position, PositionWrapper lastPosition,
-        PositionWrapper lastLineStartPosition, float maxHeightForLine)
+            PositionWrapper lastLineStartPosition, float maxHeightForLine)
     {
         boolean result = false;
         if (lastLineStartPosition == null)
@@ -1747,13 +1739,13 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         else
         {
             float yGap = Math.abs(position.getTextPosition().getYDirAdj()
-                - lastPosition.getTextPosition().getYDirAdj());
+                    - lastPosition.getTextPosition().getYDirAdj());
             float newYVal = multiplyFloat(getDropThreshold(), maxHeightForLine);
             // do we need to flip this for rtl?
             float xGap = position.getTextPosition().getXDirAdj()
-                - lastLineStartPosition.getTextPosition().getXDirAdj();
+                    - lastLineStartPosition.getTextPosition().getXDirAdj();
             float newXVal = multiplyFloat(getIndentThreshold(),
-                position.getTextPosition().getWidthOfSpace());
+                    position.getTextPosition().getWidthOfSpace());
             float positionWidth = multiplyFloat(0.25f, position.getTextPosition().getWidth());
 
             if (yGap > newYVal)
@@ -1900,8 +1892,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      * numerals, etc. Not meant to be comprehensive.
      */
     private static final String[] LIST_ITEM_EXPRESSIONS = { "\\.", "\\d+\\.", "\\[\\d+\\]",
-        "\\d+\\)", "[A-Z]\\.", "[a-z]\\.", "[A-Z]\\)", "[a-z]\\)", "[IVXL]+\\.",
-        "[ivxl]+\\.", };
+            "\\d+\\)", "[A-Z]\\.", "[a-z]\\.", "[A-Z]\\)", "[a-z]\\)", "[IVXL]+\\.",
+            "[ivxl]+\\.", };
 
     private List<Pattern> listOfPatterns = null;
 
@@ -1938,7 +1930,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
     {
         if (listOfPatterns == null)
         {
-            listOfPatterns = new ArrayList<Pattern>(LIST_ITEM_EXPRESSIONS.length);
+            listOfPatterns = new ArrayList<>(LIST_ITEM_EXPRESSIONS.length);
             for (String expression : LIST_ITEM_EXPRESSIONS)
             {
                 Pattern p = Pattern.compile(expression);
@@ -1979,7 +1971,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      * @throws IOException if something went wrong
      */
     private void writeLine(List<WordWithTextPositions> line)
-        throws IOException
+            throws IOException
     {
         int numberOfStrings = line.size();
         for (int i = 0; i < numberOfStrings; i++)
@@ -2001,9 +1993,9 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      */
     private List<WordWithTextPositions> normalize(List<LineItem> line)
     {
-        List<WordWithTextPositions> normalized = new ArrayList<WordWithTextPositions>();
+        List<WordWithTextPositions> normalized = new ArrayList<>();
         StringBuilder lineBuilder = new StringBuilder();
-        List<TextPosition> wordPositions = new ArrayList<TextPosition>();
+        List<TextPosition> wordPositions = new ArrayList<>();
 
         for (LineItem item : line)
         {
@@ -2023,7 +2015,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      * characters, the order of the characters in a word or words in a line may wrong, due to RTL and LTR marks and
      * characters!
      *
-     Based on
+     * Based on
      * <a href="http://www.nesterovsky-bros.com/weblog/2013/07/28/VisualToLogicalConversionInJava.aspx">an
      * article "Visual to logical conversion in Java"</a>.
      *
@@ -2047,8 +2039,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
         for (int i = 0; i < runCount; i++)
         {
-            levels[i] = (byte)bidi.getRunLevel(i);
-            runs[i] = i;
+           levels[i] = (byte)bidi.getRunLevel(i);
+           runs[i] = i;
         }
 
         // reorder individual parts based on their levels
@@ -2059,9 +2051,9 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
 
         for (int i = 0; i < runCount; i++)
         {
-            int index = runs[i];
-            int start = bidi.getRunStart(index);
-            int end = bidi.getRunLimit(index);
+           int index = runs[i];
+           int start = bidi.getRunStart(index);
+           int end = bidi.getRunLimit(index);
 
             int level = levels[index];
 
@@ -2096,40 +2088,21 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
         return result.toString();
     }
 
-    private static Map<Character, Character> MIRRORING_CHAR_MAP = new HashMap<Character, Character>();
+    private static final Map<Character, Character> MIRRORING_CHAR_MAP = new HashMap<>();
 
     static
     {
         String path = "com/tom_roush/pdfbox/resources/text/BidiMirroring.txt";
-        InputStream input = null;
-        try
+        try (InputStream resourceAsStream = PDFBoxResourceLoader.isReady() ?
+                PDFBoxResourceLoader.getStream(path) : PDFTextStripper.class.getResourceAsStream("/" + path);
+             InputStream input = new BufferedInputStream(resourceAsStream))
         {
-            if (PDFBoxResourceLoader.isReady())
-            {
-                input = new BufferedInputStream(PDFBoxResourceLoader.getStream(path));
-            }
-            else
-            {
-                input = new BufferedInputStream(PDFTextStripper.class.getResourceAsStream("/" + path));
-            }
-
             parseBidiFile(input);
         }
         catch (IOException e)
         {
-            Log.w("PdfBox-Android", "Could not parse BidiMirroring.txt, mirroring char map will be empty: "
-                + e.getMessage());
-        }
-        finally
-        {
-            try
-            {
-                input.close();
-            }
-            catch (IOException e)
-            {
-                Log.e("PdfBox-Android", "Could not close BidiMirroring.txt ", e);
-            }
+            LOG.warn("Could not parse BidiMirroring.txt, mirroring char map will be empty: "
+                    + e.getMessage(), e);
         }
     }
 
@@ -2141,7 +2114,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      */
     private static void parseBidiFile(InputStream inputStream) throws IOException
     {
-        LineNumberReader rd = new LineNumberReader(new InputStreamReader(inputStream, "US-ASCII"));
+        LineNumberReader rd = new LineNumberReader(new InputStreamReader(inputStream, StandardCharsets.US_ASCII));
 
         do
         {
@@ -2175,8 +2148,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 // initialize the MIRRORING_CHAR_MAP
                 MIRRORING_CHAR_MAP.put(fields[0], fields[1]);
             }
-
-        } while (true);
+        }
+        while (true);
     }
 
     /**
@@ -2219,7 +2192,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
                 // They add an extra U+0627 character to compensate.
                 // This removes the extra character for those fonts.
                 if (c == 0xFDF2 && q > 0
-                    && (word.charAt(q - 1) == 0x0627 || word.charAt(q - 1) == 0xFE8D))
+                        && (word.charAt(q - 1) == 0x0627 || word.charAt(q - 1) == 0xFE8D))
                 {
                     builder.append("\u0644\u0644\u0647");
                 }
@@ -2259,12 +2232,12 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      * @return The StringBuilder that must be used when calling this method.
      */
     private StringBuilder normalizeAdd(List<WordWithTextPositions> normalized,
-        StringBuilder lineBuilder, List<TextPosition> wordPositions, LineItem item)
+            StringBuilder lineBuilder, List<TextPosition> wordPositions, LineItem item)
     {
         if (item.isWordSeparator())
         {
             normalized.add(
-                createWord(lineBuilder.toString(), new ArrayList<TextPosition>(wordPositions)));
+                    createWord(lineBuilder.toString(), new ArrayList<>(wordPositions)));
             lineBuilder = new StringBuilder();
             wordPositions.clear();
         }
@@ -2282,7 +2255,7 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      */
     private static final class LineItem
     {
-        public static LineItem WORD_SEPARATOR = new LineItem();
+        public static final LineItem WORD_SEPARATOR = new LineItem();
 
         public static LineItem getWordSeparator()
         {
@@ -2320,8 +2293,8 @@ public class PDFTextStripper extends LegacyPDFStreamEngine
      */
     private static final class WordWithTextPositions
     {
-        String text;
-        List<TextPosition> textPositions;
+        final String text;
+        final List<TextPosition> textPositions;
 
         WordWithTextPositions(String word, List<TextPosition> positions)
         {

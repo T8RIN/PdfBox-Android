@@ -16,8 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel.graphics.state;
 
-import android.graphics.Paint;
-
 import java.io.IOException;
 
 import com.tom_roush.pdfbox.cos.COSArray;
@@ -111,7 +109,8 @@ public class PDExtendedGraphicsState implements COSObjectable
             }
             else if( key.equals( COSName.OPM ) )
             {
-                gs.setOverprintMode( defaultIfNull( getOverprintMode(), 0 ) );
+                Integer overprintMode = getOverprintMode();
+                gs.setOverprintMode(overprintMode != null ? overprintMode : 0);
             }
             else if( key.equals( COSName.OP ) )
             {
@@ -177,7 +176,7 @@ public class PDExtendedGraphicsState implements COSObjectable
             {
                 if (dict.containsKey(COSName.TR2))
                 {
-                    // "If both TR and TR2 are present in the same graphics state parameter dictionary, 
+                    // "If both TR and TR2 are present in the same graphics state parameter dictionary,
                     // TR2 shall take precedence."
                     continue;
                 }
@@ -240,19 +239,9 @@ public class PDExtendedGraphicsState implements COSObjectable
      *
      * @return null or the LC value of the dictionary.
      */
-    public Paint.Cap getLineCapStyle()
+    public int getLineCapStyle()
     {
-        switch(dict.getInt( COSName.LC ))
-        {
-            case 0:
-                return Paint.Cap.BUTT;
-            case 1:
-                return Paint.Cap.ROUND;
-            case 2:
-                return Paint.Cap.SQUARE;
-            default:
-                return null;
-        }
+        return dict.getInt(COSName.LC);
     }
 
     /**
@@ -270,19 +259,9 @@ public class PDExtendedGraphicsState implements COSObjectable
      *
      * @return null or the LJ value in the dictionary.
      */
-    public Paint.Join getLineJoinStyle()
+    public int getLineJoinStyle()
     {
-        switch(dict.getInt( COSName.LJ ))
-        {
-            case 0:
-                return Paint.Join.MITER;
-            case 1:
-                return Paint.Join.ROUND;
-            case 2:
-                return Paint.Join.BEVEL;
-            default:
-                return null;
-        }
+        return dict.getInt(COSName.LJ);
     }
 
     /**
@@ -324,11 +303,11 @@ public class PDExtendedGraphicsState implements COSObjectable
     public PDLineDashPattern getLineDashPattern()
     {
         PDLineDashPattern retval = null;
-        COSBase dp = dict.getDictionaryObject( COSName.D );
-        if( dp instanceof COSArray  && ((COSArray)dp).size() == 2)
+        COSArray dp = dict.getCOSArray(COSName.D);
+        if (dp != null && dp.size() == 2)
         {
-            COSBase dashArray = ((COSArray)dp).getObject(0);
-            COSBase phase = ((COSArray)dp).getObject(1);
+            COSBase dashArray = dp.getObject(0);
+            COSBase phase = dp.getObject(1);
             if (dashArray instanceof COSArray && phase instanceof COSNumber)
             {
                 retval = new PDLineDashPattern((COSArray) dashArray, ((COSNumber) phase).intValue());
@@ -421,18 +400,24 @@ public class PDExtendedGraphicsState implements COSObjectable
      *
      * @return The overprint control mode or null if one has not been set.
      */
-    public Float getOverprintMode()
+    public Integer getOverprintMode()
     {
-        return getFloatItem(COSName.OPM);
+        Integer retval = null;
+        COSBase base = dict.getDictionaryObject(COSName.OPM);
+        if (base instanceof COSNumber)
+        {
+            COSNumber value = (COSNumber) base;
+            retval = value.intValue();
+        }
+        return retval;
     }
 
     /**
      * This will set the overprint mode(OPM).
      *
-     * @param overprintMode The overprint mode. It will be truncated to an integer. This parameter
-     * will be an integer in version 3.
+     * @param overprintMode The overprint mode
      */
-    public void setOverprintMode(Float overprintMode)
+    public void setOverprintMode(Integer overprintMode)
     {
         if (overprintMode == null)
         {
@@ -440,7 +425,7 @@ public class PDExtendedGraphicsState implements COSObjectable
         }
         else
         {
-            dict.setInt(COSName.OPM, overprintMode.intValue());
+            dict.setInt(COSName.OPM, overprintMode);
         }
     }
 
@@ -451,14 +436,8 @@ public class PDExtendedGraphicsState implements COSObjectable
      */
     public PDFontSetting getFontSetting()
     {
-        PDFontSetting setting = null;
-        COSBase base = dict.getDictionaryObject(COSName.FONT);
-        if (base instanceof COSArray)
-        {
-            COSArray font = (COSArray) base;
-            setting = new PDFontSetting(font);
-        }
-        return setting;
+        COSArray font = dict.getCOSArray(COSName.FONT);
+        return font != null ? new PDFontSetting(font) : null;
     }
 
     /**
@@ -608,11 +587,11 @@ public class PDExtendedGraphicsState implements COSObjectable
     /**
      * Set the blending mode.
      *
-     * @param bm
+     * @param bm blend mode
      */
     public void setBlendMode(BlendMode bm)
     {
-        dict.setItem(COSName.BM, BlendMode.getCOSName(bm));
+        dict.setItem(COSName.BM, bm.getCOSName());
     }
 
     /**
@@ -628,7 +607,7 @@ public class PDExtendedGraphicsState implements COSObjectable
 
     /**
 
-     /**
+    /**
      * This will get the text knockout flag.
      *
      * @return The text knockout flag.
@@ -658,6 +637,7 @@ public class PDExtendedGraphicsState implements COSObjectable
     private Float getFloatItem( COSName key )
     {
         Float retval = null;
+
         COSBase base = dict.getDictionaryObject(key);
         if (base instanceof COSNumber)
         {

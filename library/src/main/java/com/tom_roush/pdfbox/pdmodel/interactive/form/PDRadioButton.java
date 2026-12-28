@@ -16,7 +16,6 @@
  */
 package com.tom_roush.pdfbox.pdmodel.interactive.form;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -110,7 +109,7 @@ public final class PDRadioButton extends PDButton
      * This will get the selected export values.
      * <p>
      * A RadioButton might have an export value to allow field values
-     * which can not be encoded as PDFDocEncoding or for the same export value 
+     * which can not be encoded as PDFDocEncoding or for the same export value
      * being assigned to multiple RadioButtons in a group.<br>
      * To define an export value the RadioButton must define options {@link #setExportValues(List)}
      * which correspond to the individual items within the RadioButton.</p>
@@ -119,12 +118,11 @@ public final class PDRadioButton extends PDButton
      * is no such entry the fields value</p>
      *
      * @return the export value of the field.
-     * @throws IOException in case the fields value can not be retrieved
      */
-    public List<String> getSelectedExportValues() throws IOException
+    public List<String> getSelectedExportValues()
     {
         List<String> exportValues = getExportValues();
-        List<String> selectedExportValues = new ArrayList<String>();
+        List<String> selectedExportValues = new ArrayList<>();
         if (exportValues.isEmpty())
         {
             selectedExportValues.add(getValue());

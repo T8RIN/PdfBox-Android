@@ -17,18 +17,6 @@
 
 package com.tom_roush.pdfbox.pdmodel.font;
 
-import android.util.Log;
-
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
-
 import com.tom_roush.fontbox.cff.CFFCIDFont;
 import com.tom_roush.fontbox.cff.CFFCharset;
 import com.tom_roush.fontbox.cff.CFFFont;
@@ -40,12 +28,22 @@ import com.tom_roush.fontbox.ttf.OpenTypeFont;
 import com.tom_roush.fontbox.ttf.TrueTypeFont;
 import com.tom_roush.fontbox.ttf.VerticalHeaderTable;
 import com.tom_roush.fontbox.ttf.VerticalMetricsTable;
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import com.tom_roush.pdfbox.cos.COSArray;
 import com.tom_roush.pdfbox.cos.COSDictionary;
 import com.tom_roush.pdfbox.cos.COSInteger;
 import com.tom_roush.pdfbox.cos.COSName;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.pdmodel.common.PDStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Embedded PDCIDFontType2 builder. Helper class to populate a PDCIDFontType2 and its parent
@@ -56,6 +54,8 @@ import com.tom_roush.pdfbox.pdmodel.common.PDStream;
  */
 final class PDCIDFontType2Embedder extends TrueTypeEmbedder
 {
+
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PDCIDFontType2Embedder.class);
 
     private final PDDocument document;
     private final PDType0Font parent;
@@ -73,7 +73,7 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
      * @throws IOException if the TTF could not be read
      */
     PDCIDFontType2Embedder(PDDocument document, COSDictionary dict, TrueTypeFont ttf,
-        boolean embedSubset, PDType0Font parent, boolean vertical) throws IOException
+            boolean embedSubset, PDType0Font parent, boolean vertical) throws IOException
     {
         super(document, dict, ttf, embedSubset);
         this.document = document;
@@ -104,16 +104,12 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
      */
     @Override
     protected void buildSubset(InputStream ttfSubset, String tag, Map<Integer, Integer> gidToCid)
-        throws IOException
+            throws IOException
     {
         // build CID2GIDMap, because the content stream has been written with the old GIDs
-        TreeMap<Integer, Integer> cidToGid = new TreeMap<Integer, Integer>();
-        for (Map.Entry<Integer, Integer> entry : gidToCid.entrySet())
-        {
-            int newGID = entry.getKey();
-            int oldGID = entry.getValue();
-            cidToGid.put(oldGID, newGID);
-        }
+        TreeMap<Integer, Integer> cidToGid = new TreeMap<>();
+        gidToCid.forEach((newGID, oldGID) -> cidToGid.put(oldGID, newGID));
+
         // build unicode mapping before subsetting as the subsetted font won't have a cmap
         buildToUnicodeCMap(gidToCid);
         // build vertical metrics before subsetting as the subsetted font won't have vhea, vmtx
@@ -135,13 +131,13 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
         // When several code points map to one glyph, prefer the one actually used in the
         // document (first occurrence wins) instead of cmapLookup.getCharCodes(gid).get(0),
         // which is the lowest code point and often an unexpected compatibility character.
-        Map<Integer, Integer> inputCodePointByGID = new HashMap<Integer, Integer>();
+        Map<Integer, Integer> inputCodePointByGID = new HashMap<>();
         for (int codePoint : getSubsetCodePoints())
         {
             int inputGid = cmapLookup.getGlyphId(codePoint);
-            if (inputGid > 0 && inputCodePointByGID.get(inputGid) == null)
+            if (inputGid > 0)
             {
-                inputCodePointByGID.put(inputGid, codePoint);
+                inputCodePointByGID.putIfAbsent(inputGid, codePoint);
             }
         }
 
@@ -345,12 +341,12 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
         COSArray widths = new COSArray();
         COSArray ws = new COSArray();
         int prev = Integer.MIN_VALUE;
-        // Use a sorted list to get an optimal width array  
-        Set<Integer> keys = cidToGid.keySet();
+        // Use a sorted list to get an optimal width array
         HorizontalMetricsTable horizontalMetricsTable = ttf.getHorizontalMetrics();
-        for (int cid : keys)
+        for (Map.Entry<Integer, Integer> entry : cidToGid.entrySet())
         {
-            int gid = cidToGid.get(cid);
+            int cid = entry.getKey();
+            int gid = entry.getValue();
             long width = Math.round(horizontalMetricsTable.getAdvanceWidth(gid) * scaling);
             if (width == 1000)
             {
@@ -375,7 +371,7 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
         VerticalHeaderTable vhea = ttf.getVerticalHeader();
         if (vhea == null)
         {
-            Log.w("PdfBox-Android", "Font to be subset is set to vertical, but has no 'vhea' table");
+            LOG.warn("Font to be subset is set to vertical, but has no 'vhea' table");
             return false;
         }
 
@@ -586,7 +582,7 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
         int[] gidMetrics = new int[cidMax * 4];
         GlyphTable glyphTable = ttf.getGlyph();
         VerticalMetricsTable verticalMetricsTable = ttf.getVerticalMetrics();
-        HorizontalMetricsTable horizontalMetricsTable = ttf.getHorizontalMetrics();
+        HorizontalMetricsTable htable = ttf.getHorizontalMetrics();
         for (int cid = 0; cid < cidMax; cid++)
         {
             GlyphData glyph = glyphTable.getGlyph(cid);
@@ -598,7 +594,7 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
             {
                 gidMetrics[cid * 4] = cid;
                 gidMetrics[cid * 4 + 1] = verticalMetricsTable.getAdvanceHeight(cid);
-                gidMetrics[cid * 4 + 2] = horizontalMetricsTable.getAdvanceWidth(cid);
+                gidMetrics[cid * 4 + 2] = htable.getAdvanceWidth(cid);
                 gidMetrics[cid * 4 + 3] = glyph.getYMaximum() + verticalMetricsTable.getTopSideBearing(cid);
             }
         }
@@ -610,7 +606,7 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
     {
         if (values.length < 4)
         {
-            throw new IllegalArgumentException("length of values must be >= 4");
+            throw new IllegalArgumentException("length of values must be at least 4");
         }
 
         float scaling = 1000f / ttf.getHeader().getUnitsPerEm();
@@ -640,63 +636,63 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
 
             switch (state)
             {
-                case FIRST:
-                    if (cid == lastCid + 1 && w1Value == lastW1Value && vxValue == lastVxValue && vyValue == lastVyValue)
-                    {
-                        state = State.SERIAL;
-                    }
-                    else if (cid == lastCid + 1)
-                    {
-                        state = State.BRACKET;
-                        inner = new COSArray();
-                        inner.add(COSInteger.get(lastW1Value));
-                        inner.add(COSInteger.get(lastVxValue));
-                        inner.add(COSInteger.get(lastVyValue));
-                    }
-                    else
-                    {
-                        inner = new COSArray();
-                        inner.add(COSInteger.get(lastW1Value));
-                        inner.add(COSInteger.get(lastVxValue));
-                        inner.add(COSInteger.get(lastVyValue));
-                        outer.add(inner);
-                        outer.add(COSInteger.get(cid));
-                    }
-                    break;
-                case BRACKET:
-                    if (cid == lastCid + 1 && w1Value == lastW1Value && vxValue == lastVxValue && vyValue == lastVyValue)
-                    {
-                        state = State.SERIAL;
-                        outer.add(inner);
-                        outer.add(COSInteger.get(lastCid));
-                    }
-                    else if (cid == lastCid + 1)
-                    {
-                        inner.add(COSInteger.get(lastW1Value));
-                        inner.add(COSInteger.get(lastVxValue));
-                        inner.add(COSInteger.get(lastVyValue));
-                    }
-                    else
-                    {
-                        state = State.FIRST;
-                        inner.add(COSInteger.get(lastW1Value));
-                        inner.add(COSInteger.get(lastVxValue));
-                        inner.add(COSInteger.get(lastVyValue));
-                        outer.add(inner);
-                        outer.add(COSInteger.get(cid));
-                    }
-                    break;
-                case SERIAL:
-                    if (cid != lastCid + 1 || w1Value != lastW1Value || vxValue != lastVxValue || vyValue != lastVyValue)
-                    {
-                        outer.add(COSInteger.get(lastCid));
-                        outer.add(COSInteger.get(lastW1Value));
-                        outer.add(COSInteger.get(lastVxValue));
-                        outer.add(COSInteger.get(lastVyValue));
-                        outer.add(COSInteger.get(cid));
-                        state = State.FIRST;
-                    }
-                    break;
+            case FIRST:
+                if (cid == lastCid + 1 && w1Value == lastW1Value && vxValue == lastVxValue && vyValue == lastVyValue)
+                {
+                    state = State.SERIAL;
+                }
+                else if (cid == lastCid + 1)
+                {
+                    state = State.BRACKET;
+                    inner = new COSArray();
+                    inner.add(COSInteger.get(lastW1Value));
+                    inner.add(COSInteger.get(lastVxValue));
+                    inner.add(COSInteger.get(lastVyValue));
+                }
+                else
+                {
+                    inner = new COSArray();
+                    inner.add(COSInteger.get(lastW1Value));
+                    inner.add(COSInteger.get(lastVxValue));
+                    inner.add(COSInteger.get(lastVyValue));
+                    outer.add(inner);
+                    outer.add(COSInteger.get(cid));
+                }
+                break;
+            case BRACKET:
+                if (cid == lastCid + 1 && w1Value == lastW1Value && vxValue == lastVxValue && vyValue == lastVyValue)
+                {
+                    state = State.SERIAL;
+                    outer.add(inner);
+                    outer.add(COSInteger.get(lastCid));
+                }
+                else if (cid == lastCid + 1)
+                {
+                    inner.add(COSInteger.get(lastW1Value));
+                    inner.add(COSInteger.get(lastVxValue));
+                    inner.add(COSInteger.get(lastVyValue));
+                }
+                else
+                {
+                    state = State.FIRST;
+                    inner.add(COSInteger.get(lastW1Value));
+                    inner.add(COSInteger.get(lastVxValue));
+                    inner.add(COSInteger.get(lastVyValue));
+                    outer.add(inner);
+                    outer.add(COSInteger.get(cid));
+                }
+                break;
+            case SERIAL:
+                if (cid != lastCid + 1 || w1Value != lastW1Value || vxValue != lastVxValue || vyValue != lastVyValue)
+                {
+                    outer.add(COSInteger.get(lastCid));
+                    outer.add(COSInteger.get(lastW1Value));
+                    outer.add(COSInteger.get(lastVxValue));
+                    outer.add(COSInteger.get(lastVyValue));
+                    outer.add(COSInteger.get(cid));
+                    state = State.FIRST;
+                }
+                break;
             }
             lastW1Value = w1Value;
             lastVxValue = vxValue;
@@ -706,25 +702,25 @@ final class PDCIDFontType2Embedder extends TrueTypeEmbedder
 
         switch (state)
         {
-            case FIRST:
-                inner = new COSArray();
-                inner.add(COSInteger.get(lastW1Value));
-                inner.add(COSInteger.get(lastVxValue));
-                inner.add(COSInteger.get(lastVyValue));
-                outer.add(inner);
-                break;
-            case BRACKET:
-                inner.add(COSInteger.get(lastW1Value));
-                inner.add(COSInteger.get(lastVxValue));
-                inner.add(COSInteger.get(lastVyValue));
-                outer.add(inner);
-                break;
-            case SERIAL:
-                outer.add(COSInteger.get(lastCid));
-                outer.add(COSInteger.get(lastW1Value));
-                outer.add(COSInteger.get(lastVxValue));
-                outer.add(COSInteger.get(lastVyValue));
-                break;
+        case FIRST:
+            inner = new COSArray();
+            inner.add(COSInteger.get(lastW1Value));
+            inner.add(COSInteger.get(lastVxValue));
+            inner.add(COSInteger.get(lastVyValue));
+            outer.add(inner);
+            break;
+        case BRACKET:
+            inner.add(COSInteger.get(lastW1Value));
+            inner.add(COSInteger.get(lastVxValue));
+            inner.add(COSInteger.get(lastVyValue));
+            outer.add(inner);
+            break;
+        case SERIAL:
+            outer.add(COSInteger.get(lastCid));
+            outer.add(COSInteger.get(lastW1Value));
+            outer.add(COSInteger.get(lastVxValue));
+            outer.add(COSInteger.get(lastVyValue));
+            break;
         }
         return outer;
     }

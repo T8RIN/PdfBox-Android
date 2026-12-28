@@ -37,7 +37,7 @@ final class CCITTFaxFilter extends Filter
 {
     @Override
     public DecodeResult decode(InputStream encoded, OutputStream decoded,
-        COSDictionary parameters, int index) throws IOException
+                                         COSDictionary parameters, int index) throws IOException
     {
         // get decode parameters
         COSDictionary decodeParms = getDecodeParams(parameters, index);
@@ -173,7 +173,7 @@ final class CCITTFaxFilter extends Filter
     }
 
     void readFromDecoderStream(CCITTFaxDecoderStream decoderStream, byte[] result)
-        throws IOException
+            throws IOException
     {
         int pos = 0;
         int read;
@@ -197,12 +197,12 @@ final class CCITTFaxFilter extends Filter
 
     @Override
     protected void encode(InputStream input, OutputStream encoded, COSDictionary parameters)
-        throws IOException
+            throws IOException
     {
         int cols = parameters.getInt(COSName.COLUMNS);
         int rows = parameters.getInt(COSName.ROWS);
         CCITTFaxEncoderStream ccittFaxEncoderStream =
-            new CCITTFaxEncoderStream(encoded, cols, rows, TIFFExtension.FILL_LEFT_TO_RIGHT);
+                new CCITTFaxEncoderStream(encoded, cols, rows, TIFFExtension.FILL_LEFT_TO_RIGHT);
         IOUtils.copy(input, ccittFaxEncoderStream);
     }
 }

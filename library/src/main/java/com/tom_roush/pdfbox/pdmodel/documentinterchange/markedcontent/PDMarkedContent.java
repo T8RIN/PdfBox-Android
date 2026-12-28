@@ -65,7 +65,7 @@ public class PDMarkedContent
     {
         this.tag = tag == null ? null : tag.getName();
         this.properties = properties;
-        this.contents = new ArrayList<Object>();
+        this.contents = new ArrayList<>();
     }
 
 
@@ -194,8 +194,8 @@ public class PDMarkedContent
     public String toString()
     {
         return "tag=" + this.tag +
-            ", properties=" + this.properties +
-            ", contents=" + this.contents;
+                ", properties=" + this.properties +
+                ", contents=" + this.contents;
     }
 
 }

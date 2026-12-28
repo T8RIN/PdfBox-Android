@@ -16,17 +16,17 @@
  */
 package com.tom_roush.fontbox.ttf;
 
-import android.util.Log;
-
+import com.tom_roush.pdfbox.android.PDFBoxLog;
 import java.io.IOException;
 
 /**
- * A table in a true type font.
+ * This 'post'-table is a required table in a TrueType-font.
  *
  * @author Ben Litchfield
  */
 public class PostScriptTable extends TTFTable
 {
+    private static final PDFBoxLog LOG = PDFBoxLog.getLog(PostScriptTable.class);
     private float formatType;
     private float italicAngle;
     private short underlinePosition;
@@ -43,9 +43,9 @@ public class PostScriptTable extends TTFTable
      */
     public static final String TAG = "post";
 
-    PostScriptTable(TrueTypeFont font)
+    PostScriptTable()
     {
-        super(font);
+        super();
     }
 
     /**
@@ -70,17 +70,14 @@ public class PostScriptTable extends TTFTable
 
         if (data.getCurrentPosition() == data.getOriginalDataSize())
         {
-            Log.w("PdfBox-Android", "No PostScript name data is provided for the font " + ttf.getName());
+            LOG.warn("No PostScript name data is provided for the font " + ttf.getName());
         }
-        else if (formatType == 1.0f)
+        else if (Float.compare(formatType, 1.0f) == 0)
         {
-            /*
-             * This TrueType font file contains exactly the 258 glyphs in the standard Macintosh TrueType.
-             */
-            glyphNames = new String[WGL4Names.NUMBER_OF_MAC_GLYPHS];
-            System.arraycopy(WGL4Names.MAC_GLYPH_NAMES, 0, glyphNames, 0, WGL4Names.NUMBER_OF_MAC_GLYPHS);
+            // This TrueType font file contains exactly the 258 glyphs in the standard Macintosh TrueType.
+            glyphNames = WGL4Names.getAllNames();
         }
-        else if (formatType == 2.0f)
+        else if (Float.compare(formatType, 2.0f) == 0)
         {
             int numGlyphs = data.readUnsignedShort();
             int[] glyphNameIndex = new int[numGlyphs];
@@ -111,8 +108,8 @@ public class PostScriptTable extends TTFTable
                     catch (IOException ex)
                     {
                         // PDFBOX-4851: EOF
-                        Log.w("PdfBox-Android", "Error reading names in PostScript table at entry " + i + " of " +
-                            nameArray.length + ", setting remaining entries to .notdef", ex);
+                        LOG.warn("Error reading names in PostScript table at entry " + i + " of " +
+                                 nameArray.length + ", setting remaining entries to .notdef", ex);
                         for (int j = i; j < nameArray.length; ++j)
                         {
                             nameArray[j] = ".notdef";
@@ -126,9 +123,9 @@ public class PostScriptTable extends TTFTable
                 int index = glyphNameIndex[i];
                 if (index >= 0 && index < WGL4Names.NUMBER_OF_MAC_GLYPHS)
                 {
-                    glyphNames[i] = WGL4Names.MAC_GLYPH_NAMES[index];
+                    glyphNames[i] = WGL4Names.getGlyphName(index);
                 }
-                else if (index >= WGL4Names.NUMBER_OF_MAC_GLYPHS && index <= 32767)
+                else if (index >= WGL4Names.NUMBER_OF_MAC_GLYPHS && index <= 32767 && nameArray != null)
                 {
                     glyphNames[i] = nameArray[index - WGL4Names.NUMBER_OF_MAC_GLYPHS];
                 }
@@ -140,7 +137,7 @@ public class PostScriptTable extends TTFTable
                 }
             }
         }
-        else if (formatType == 2.5f)
+        else if (Float.compare(formatType, 2.5f) == 0)
         {
             int[] glyphNameIndex = new int[ttf.getNumberOfGlyphs()];
             for (int i = 0; i < glyphNameIndex.length; i++)
@@ -154,7 +151,7 @@ public class PostScriptTable extends TTFTable
                 int index = glyphNameIndex[i];
                 if (index >= 0 && index < WGL4Names.NUMBER_OF_MAC_GLYPHS)
                 {
-                    String name = WGL4Names.MAC_GLYPH_NAMES[index];
+                    String name = WGL4Names.getGlyphName(index);
                     if (name != null)
                     {
                         glyphNames[i] = name;
@@ -162,15 +159,15 @@ public class PostScriptTable extends TTFTable
                 }
                 else
                 {
-                    Log.d("PdfBox-Android", "incorrect glyph name index " + index +
-                        ", valid numbers 0.." + WGL4Names.NUMBER_OF_MAC_GLYPHS);
+                    LOG.debug("incorrect glyph name index " + index +
+                              ", valid numbers 0.." + WGL4Names.NUMBER_OF_MAC_GLYPHS);
                 }
             }
         }
-        else if (formatType == 3.0f)
+        else if (Float.compare(formatType, 3.0f) == 0)
         {
             // no postscript information is provided.
-            Log.d("PdfBox-Android", "No PostScript name information is provided for the font " + font.getName());
+            LOG.debug("No PostScript name information is provided for the font " + ttf.getName());
         }
         initialized = true;
     }
@@ -336,7 +333,11 @@ public class PostScriptTable extends TTFTable
     }
 
     /**
-     * @return Returns the glyph name.
+     * Returns the glyph name of the given GID.
+     *
+     * @param gid the GID of the glyph name
+     *
+     * @return the glyph name for the given glyph name or null
      */
     public String getName(int gid)
     {
